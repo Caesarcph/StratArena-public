@@ -406,6 +406,125 @@ const RESEARCH_INDEX = {
 
 const RESEARCH_ARTICLES = [
   {
+    "slug": "ea-17774-trailing-stop-tick-replay",
+    "title": {
+      "en": "Can a broker’s trailing-stop rule change a backtest? EA-17774 on October EUR/USD ticks",
+      "zh": "券商的移动止损规则会改变回测吗？EA-17774 的十月 EUR/USD 逐笔重放"
+    },
+    "summary": {
+      "en": "Two simulations used the same 1.59 million EUR/USD quotes and changed one order-modification rule. Both closed eight positions. The tighter rule produced six stop exits and two target exits, compared with seven and one under the other rule.",
+      "zh": "两次模拟使用同样的 159 万条 EUR/USD 报价，只改了一条订单修改规则。两次都平仓 8 笔。严格规则下止损 6 笔、止盈 2 笔，另一种规则下分别为 7 笔和 1 笔。"
+    },
+    "date": "2026-12-01",
+    "dataAsOf": "2026-10-30",
+    "readTime": "5 min read",
+    "category": "Execution Research",
+    "featured": true,
+    "homeFeaturedOrder": 1,
+    "tags": ["MetaTrader 5", "EUR/USD", "Execution", "Reproducibility"],
+    "sections": [
+      {
+        "heading": {"en": "The test", "zh": "实验设计"},
+        "paragraphs": [
+          {
+            "en": "Quant Arena examined Nevalyashka3_1, listed as EA-17774 in the MQL5 CodeBase. While a position is open, the EA can move its stop as price moves in its favor. Its source does not use the result of the stop-modification call to undo the sizing adjustment it may make on that tick. An execution model therefore needs an explicit rule for handling a refused amendment.",
+            "zh": "Quant Arena 研究了 MQL5 CodeBase 中编号为 EA-17774 的 Nevalyashka3_1。开仓后，价格往有利方向移动时，EA 可以调整止损。源代码在那次报价上可能调整下单手数，修改止损被拒绝时也没有根据返回结果把手数改回去。因此执行模型需要明确如何处理修改失败。"
+          },
+          {
+            "en": "We held the quotes, starting account and strategy logic fixed. The first model accepted a trailing-stop amendment even if the unchanged target was already within 20 price points of the current executable quote. The second checked that distance and refused the amendment when it was below 20 points. A five-decimal EUR/USD price point in this model is 0.00001.",
+            "zh": "两次模拟使用同一组报价、初始账户和策略逻辑。第一种模型允许修改止损，即使原止盈价距当前可成交报价已经不足 20 点。第二种模型检查这个距离，少于 20 点就拒绝修改。这里用的是五位小数的 EUR/USD 报价，1 点为 0.00001。"
+          }
+        ]
+      },
+      {
+        "heading": {"en": "Quotes and execution assumptions", "zh": "报价与执行假设"},
+        "paragraphs": [
+          {
+            "en": "The source was Dukascopy historical EUR/USD bid and ask quotes. We checked 525 active hours and 1,813,285 quote records. Each hour’s bid open, high, low and close matched the provider’s hourly series. The first 48 active hours were reserved as pre-window data. The scored interval started at 00:00 UTC on October 5, 2026, and ended before 21:00 UTC on October 30, 2026. It used 1,588,245 quotes.",
+            "zh": "数据来自 Dukascopy 的 EUR/USD 历史买卖报价。我们核验了 525 个活跃小时、1,813,285 条报价。逐笔重建的每根买价小时线开、高、低、收都和提供方的小时线对应。前 48 个活跃小时留作窗口前数据。计分区间从 2026 年 10 月 5 日 00:00 UTC 到 10 月 30 日 21:00 UTC（不含），纳入 1,588,245 条报价。"
+          },
+          {
+            "en": "The offline model starts with USD 10,000 and 1:100 leverage on a simulated hedging account. A buy opens at the ask and a sell at the bid. Stop exits use the executable quote. Target exits use the target price when the quote reaches it. The model assumes immediate full fills and omits fees and swaps. It replays the reported spread but does not simulate liquidity or trade-server behavior.",
+            "zh": "离线模型使用模拟对冲账户，初始资金 10,000 美元，杠杆 1:100。做多按卖价开仓，做空按买价开仓。止损按可成交一侧报价退出，止盈在报价到达目标时按目标价退出。模型假设立即全部成交，不扣佣金和隔夜费。模拟保留原始报价的买卖价差，没有模拟流动性或服务器行为。"
+          }
+        ]
+      },
+      {
+        "heading": {"en": "One execution assumption changed the exit mix", "zh": "一条执行假设改变了退出分布"},
+        "paragraphs": [
+          {
+            "en": {
+              "type": "table",
+              "caption": "EA-17774 simulated events, October 2026 EUR/USD",
+              "headers": ["Rule on stop amendments", "Entries", "Exits", "Stops", "Targets", "Accepted updates", "Rejected updates"],
+              "rows": [
+                ["Allow the unchanged target", "9", "8", "7", "1", "27", "0"],
+                ["Check the 20-point distance", "9", "8", "6", "2", "31", "79"]
+              ]
+            },
+            "zh": {
+              "type": "table",
+              "caption": "EA-17774 模拟事件统计，2026 年 10 月 EUR/USD",
+              "headers": ["止损修改规则", "开仓", "平仓", "止损", "止盈", "修改成功", "修改被拒"],
+              "rows": [
+                ["允许保持原止盈价", "9", "8", "7", "1", "27", "0"],
+                ["检查止盈价的 20 点距离", "9", "8", "6", "2", "31", "79"]
+              ]
+            }
+          },
+          {
+            "en": "Both simulations had one remaining open position. The strict rule rejected 79 requests, and later ticks followed a different path with the retained stop. The two runs no longer visited all the same positions and prices, so the stricter run could still record more accepted updates overall. An exit classified as a stop can also be above the entry price after the stop has trailed. The count of stop exits cannot stand in for the number of losing trades.",
+            "zh": "两次模拟结束时都还有一个未平仓头寸。严格规则下有 79 次修改请求被拒，旧止损继续有效，后续报价触发的路径随之变化。因为两次模拟的后续头寸与价格路径出现差异，严格版本仍可能累计更多成功的修改。移动止损也可能在盈利区间触发，因此止损退出次数不能当作亏损笔数。"
+          }
+        ]
+      },
+      {
+        "heading": {"en": "Reproduce the two runs", "zh": "复现两次模拟"},
+        "paragraphs": [
+          {
+            "en": "Save both files below in the same directory. With Python 3.10 or newer, run the command from that directory. The first command uses saved original hourly files. The second downloads missing hours directly from Dukascopy. If the provider rate-limits the download, run it later with the same quote directory to reuse the verified hours. The manifest lists each compressed hour’s SHA-256 digest and identifies the exact MQL5 source archive used for this review.",
+            "zh": "把下面两个文件保存到同一目录，在该目录使用 Python 3.10 或更新版本运行命令。第一行使用已经保存的原始小时文件。第二行会从 Dukascopy 下载缺少的小时文件。若遇到限流，可稍后用同一个报价目录重新运行，已核验的小时文件会继续使用。清单提供每小时压缩文件的 SHA-256 校验值，以及本次研究所用 MQL5 源码归档的指纹。"
+          },
+          {
+            "en": {"type": "code", "text": "python replay.py --quotes eurusd-quotes\npython replay.py --quotes eurusd-quotes --fetch-missing"},
+            "zh": {"type": "code", "text": "python replay.py --quotes eurusd-quotes\npython replay.py --quotes eurusd-quotes --fetch-missing"}
+          },
+          {
+            "en": {
+              "type": "resources",
+              "items": [
+                {"href": "/data/research/ea-17774/replay.py", "label": "Download the Python replay"},
+                {"href": "/data/research/ea-17774/manifest.json", "label": "Download the input and result manifest"},
+                {"href": "/ea-pages/EA-17774.html", "label": "Read the EA source review"}
+              ]
+            },
+            "zh": {
+              "type": "resources",
+              "items": [
+                {"href": "/data/research/ea-17774/replay.py", "label": "下载 Python 重放程序"},
+                {"href": "/data/research/ea-17774/manifest.json", "label": "下载输入及结果清单"},
+                {"href": "/ea-pages/zh/EA-17774.html", "label": "查看 EA 源码审阅"}
+              ]
+            }
+          },
+          {
+            "en": "The replay verifies the original file fingerprints and checks both event-ledger hashes against the manifest. Each branch also repeats the first 790,285 scored quotes separately and checks that its entry, exit and trailing-stop events agree with that prefix of the full run.",
+            "zh": "重放程序会校验原始文件指纹，并逐一比对两种执行模型的事件账本哈希。每种模型还会单独重跑最前面的 790,285 条计分报价，确认开仓、平仓和移动止损事件与完整运行的同期记录一致。"
+          }
+        ]
+      },
+      {
+        "heading": {"en": "What a broker test still needs to confirm", "zh": "券商环境仍需核验的项目"},
+        "paragraphs": [
+          {
+            "en": "This one-month replay isolates the effect of an order-modification rule under two explicit models. A MetaTrader comparison would need the same source version and quote window, the broker’s contract specifications and stop rules, and trade logs that capture modification requests and return codes. Until that comparison exists, the results are simulated execution diagnostics and remain outside the EA performance ranking.",
+            "zh": "这次单月重放只比较了两种明确执行模型中，一条订单修改规则所造成的差异。若要与 MetaTrader 实测比较，需要匹配源码版本和报价窗口，确认券商的合约规格及止损规则，再取得能记录修改请求和返回代码的交易日志。现有结果用于分析模拟执行差异，暂不纳入 EA 业绩排行。"
+          }
+        ]
+      }
+    ]
+  },
+  {
   "slug": "trading-costs-backtest-impact",
   "title": {
     "en": "Legacy cost approximation — superseded by exact recorded replay",
@@ -1239,9 +1358,11 @@ const RESEARCH_ARTICLES = [
       "zh": "2021 年 11 月到 2026 年 11 月，黄金涨了一倍多，又从 2026 年 1 月的高点跌了 28%。这五年里，56 个规则化策略只有 3 个比直接持有黄金 ETF 赚得多。但有 55 个策略的最大回撤更小，11 个的夏普比率更高；而且趋势和波动率类策略在黄金上的表现明显好于在标普 500 上。"
     },
     "date": "2026-11-17",
+    "updated": "2026-12-01",
     "readTime": "4 min read",
     "category": "Market Study",
-    "featured": false,
+    "featured": true,
+    "homeFeaturedOrder": 2,
     "tags": [
       "Gold",
       "Volatility",
@@ -1258,6 +1379,40 @@ const RESEARCH_ARTICLES = [
           {
             "en": "Every strategy on Quant Arena runs under the same rules: daily data, signals at the close executed on the next session, walk-forward optimization that re-fits parameters on past data every six months, full allocation without leverage, and no trading costs unless stated. This study uses the 56 strategies that trade gold through GLD, the largest gold ETF, from 3 November 2021 to 3 November 2026. Buy-and-hold means owning GLD for the whole period.",
             "zh": "Quant Arena 上的每个策略都按同一套规则回测：日线数据，收盘时出信号、下一个交易日执行，用滚动前推优化每六个月只用过去的数据重新选参数，满仓、不加杠杆，除非特别说明都不计交易成本。这次看的是在 GLD（规模最大的黄金 ETF）上交易的 56 个策略，时间从 2021 年 11 月 3 日到 2026 年 11 月 3 日。“买入持有”就是这五年一直拿着 GLD。"
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "Sources and how to check the result",
+          "zh": "数据来源与复核方法"
+        },
+        "paragraphs": [
+          {
+            "en": "The study uses GLD daily adjusted closing prices from Yahoo Finance through yfinance. GLD is the ETF proxy here. For a benchmark check, use GLD’s November 3, 2021 and November 3, 2026 adjusted closes. Divide the end value by the start value, subtract one for total return, and annualize the ratio over the five-year window. The strategy comparison uses the same endpoints and no trading costs.",
+            "zh": "本研究用 yfinance 读取 Yahoo Finance 的 GLD 日线复权收盘价。GLD 是本次使用的黄金 ETF。复核基准时，取 2021 年 11 月 3 日和 2026 年 11 月 3 日的复权收盘价，用终值除以初值，减 1 得到总收益，再按五年换算成年化收益。策略对比使用相同起止日，未扣交易成本。"
+          },
+          {
+            "en": "The linked GLD evidence pages show current versions of the underlying strategies and their available evidence. This article preserves the November 3 research snapshot. Vendor revisions and newer walk-forward windows may change results. An archived input manifest for exact reproduction of this article’s results is unavailable.",
+            "zh": "下方 GLD 证据页展示的是策略当前版本以及可查的研究材料。本文保留截至 11 月 3 日的研究快照。数据供应商修订历史报价或后续滚动窗口都可能改变结果。本文暂无可用于逐项精确复现的原始输入清单。"
+          },
+          {
+            "en": {
+              "type": "resources",
+              "items": [
+                {"href": "/methodology/", "label": "Walk-forward test methodology"},
+                {"href": "/evidence/reg-01-regime-switch/gld/", "label": "GLD evidence for Regime Switch"},
+                {"href": "/evidence/risk-03-stop-loss-overlay/gld/", "label": "GLD evidence for Stop Loss Overlay"}
+              ]
+            },
+            "zh": {
+              "type": "resources",
+              "items": [
+                {"href": "/zh/methodology/", "label": "滚动前推测试方法"},
+                {"href": "/zh/evidence/reg-01-regime-switch/gld/", "label": "市场状态切换策略的 GLD 证据"},
+                {"href": "/zh/evidence/risk-03-stop-loss-overlay/gld/", "label": "止损叠加策略的 GLD 证据"}
+              ]
+            }
           }
         ]
       },
@@ -4322,9 +4477,11 @@ const RESEARCH_ARTICLES = [
       "zh": "只在价格位于 200 日均线之上时持有，在 10 个市场里最大回撤都比买入持有小，9 个市场夏普更高；但在美股、黄金和比特币上收益落后，而且合计切换了 1,140 次（未扣交易成本）。"
     },
     "date": "2026-11-12",
+    "updated": "2026-12-01",
     "readTime": "5 min read",
     "category": "Trend Following",
-    "featured": false,
+    "featured": true,
+    "homeFeaturedOrder": 3,
     "tags": [
       "200-Day Moving Average",
       "Trend",
@@ -4361,6 +4518,38 @@ const RESEARCH_ARTICLES = [
           {
             "en": "The checker counts the rule as working only if it cuts the maximum drawdown by at least a quarter and improves the Sharpe ratio, in the full period and in both halves of it. The switch counts, whipsaw years and worst-stretch figures below were computed for this article from the same data and the same convention.",
             "zh": "检验器只有在规则把最大回撤至少缩小四分之一、同时夏普比率更高，并且在完整区间及前后两半都成立时，才算它有效。下文的切换次数、反复被洗出的年份和最糟阶段的数字，是为本文用同一份数据、同一套约定算出来的。"
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "How to repeat the rule",
+          "zh": "怎样复算这条规则"
+        },
+        "paragraphs": [
+          {
+            "en": "Use daily adjusted closes from the same market and compute the trailing mean of 200 observed closes, including the current close. Start in cash. Set the next session’s holding to 100% above the mean or 0% below it, and keep the previous holding when the close equals the mean. For the 1% band, switch in only above 101% of the average and switch out only below 99%. Apply the holding to the following close-to-close return.",
+            "zh": "使用同一标的的日线复权收盘价，计入当日收盘价计算最近 200 根日线的均值。起初持有现金。价格高于均线时，下个交易日满仓，低于均线时空仓，恰好等于均线时保持原仓位。采用 1% 缓冲带的变体时，超过均线的 101% 才进场，低于 99% 才退出。用该仓位乘以下一期收盘到收盘的收益率。"
+          },
+          {
+            "en": "Rebase both the resulting equity curve and the buy-and-hold benchmark at the same first evaluated date. Compare annualized return, maximum drawdown and Sharpe ratio over matching samples. The linked Claim Checker continues to refresh. Its latest numbers may differ from this article’s November 11, 2026 snapshot.",
+            "zh": "在同一个首个评价日将资金曲线和买入持有基准设为同一起点。在相同样本上比较年化收益、最大回撤和夏普比率。下方 Claim Checker 会继续刷新，最新数值可能和本文截至 2026 年 11 月 11 日的快照不同。"
+          },
+          {
+            "en": {
+              "type": "resources",
+              "items": [
+                {"href": "/claims/price-above-200-day-ma/", "label": "Inspect the rule and latest per-market results"},
+                {"href": "/methodology/", "label": "Read the data and accounting methodology"}
+              ]
+            },
+            "zh": {
+              "type": "resources",
+              "items": [
+                {"href": "/zh/claims/price-above-200-day-ma/", "label": "查看规则与各市场的最新结果"},
+                {"href": "/zh/methodology/", "label": "查看数据来源与回测计算方法"}
+              ]
+            }
           }
         ]
       },
@@ -5753,6 +5942,7 @@ RESEARCH_ARTICLES.unshift(...[
     "readTime": "10 min",
     "category": "Evidence series",
     "featured": true,
+    "homeFeaturedOrder": 4,
     "tags": [
       "Reproducibility",
       "Costs",

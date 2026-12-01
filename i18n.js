@@ -145,8 +145,8 @@ const TRANSLATIONS = {
     "home.feature_details_desc": "Equity curves, benchmark overlays, and copyable pseudocode.",
     "home.feature_methodology_title": "Transparent Ranking Logic",
     "home.feature_methodology_desc": "Explainable metrics and a stable Arena Score model.",
-    "home.latest_research_title": "Latest Research",
-    "home.latest_research_desc": "Long-form strategy analysis and methodology notes.",
+    "home.latest_research_title": "Featured research",
+    "home.latest_research_desc": "Original tests with data, assumptions and reproducible results.",
     "home.featured_articles_title": "Featured Articles",
     "home.featured_articles_desc": "Deep dives into core strategies and ranking logic.",
     "home.learn_method_title": "Learn the Method",
@@ -654,8 +654,8 @@ const TRANSLATIONS = {
     "home.feature_details_desc": "权益曲线、基准叠加和可复制伪代码。",
     "home.feature_methodology_title": "透明的排名逻辑",
     "home.feature_methodology_desc": "可解释指标与稳定的竞技场评分模型。",
-    "home.latest_research_title": "最新研究",
-    "home.latest_research_desc": "长篇策略分析与方法论笔记。",
+    "home.latest_research_title": "精选研究",
+    "home.latest_research_desc": "带有数据、假设和复现方法的原创回测。",
     "home.featured_articles_title": "精选文章",
     "home.featured_articles_desc": "深入拆解核心策略与排名逻辑。",
     "home.learn_method_title": "了解方法",
@@ -1101,7 +1101,8 @@ function updateStaticText() {
   if (logoText) logoText.textContent = t('meta.site_name');
   // Links to pre-rendered sections: point them at the /zh/ copy when the page is in Chinese.
   document.querySelectorAll('a[data-static]').forEach((el) => {
-    el.setAttribute('href', `/${getLang() === 'zh' ? 'zh/' : ''}${el.dataset.static}`);
+    const path = getLang() === 'zh' ? el.dataset.staticZh || `zh/${el.dataset.static}` : el.dataset.static;
+    el.setAttribute('href', `/${path}`);
   });
   document.querySelectorAll('[data-i18n]').forEach((el) => {
     el.textContent = t(el.dataset.i18n);

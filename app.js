@@ -41,16 +41,6 @@ const BENCHMARK_OPTIONS = [
   { value: "60-40", labelKey: "benchmark.60_40" },
   { value: "risk-parity", labelKey: "benchmark.risk_parity" }
 ];
-const AD_CLIENT_ID = "ca-pub-7668092478424830";
-const ADSENSE_SCRIPT_ID = "adsense-script";
-const CONTENT_ROUTES = new Set([
-  "research",
-  "about",
-  "methodology",
-  "faq",
-  "privacy-policy",
-  "terms"
-]);
 const PAGE_META = {
   home: {
     titleKey: "meta.home_title",
@@ -481,6 +471,8 @@ function strategySlug(strategy) {
 const NOINDEX_PAGES = new Set(["favorites", "compare", "ea-ranking", "lab"]);
 // App views with a static, fully rendered version (scripts/generate_static_pages.py).
 const STATIC_TWINS = {
+  "ea-ranking": "ea-ranking/",
+  compare: "compare/",
   arena: "arena/",
   strategies: "strategies/",
   about: "about/",
@@ -565,7 +557,7 @@ function buildCanonicalUrl(route) {
   if (route.page === "ea-detail") {
     const id = route.params.get("id") || "";
     if (/^EA-\d+$/.test(id)) {
-      return new URL(`ea-pages/${id}.html`, base).toString();
+      return new URL(`ea-pages/${zhPrefix}${id}.html`, base).toString();
     }
   }
   base.searchParams.set("page", route.page);
@@ -671,24 +663,6 @@ function updatePageMeta(route, canonicalUrl) {
   canonicalTag.setAttribute("href", canonicalUrl || window.location.href);
   const robotsTag = ensureMetaTag("robots");
   robotsTag.setAttribute("content", NOINDEX_PAGES.has(route.page) ? "noindex, follow" : "index, follow");
-}
-
-function ensureAdSense(route) {
-  if (!CONTENT_ROUTES.has(route.page)) return;
-  if (document.getElementById(ADSENSE_SCRIPT_ID)) return;
-  const script = document.createElement("script");
-  script.id = ADSENSE_SCRIPT_ID;
-  script.async = true;
-  script.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${AD_CLIENT_ID}`;
-  script.crossOrigin = "anonymous";
-  document.head.appendChild(script);
-}
-
-function forceAdFreeReload(route) {
-  if (CONTENT_ROUTES.has(route.page)) return false;
-  if (!document.getElementById(ADSENSE_SCRIPT_ID)) return false;
-  window.location.replace(window.location.href);
-  return true;
 }
 
 function initTheme() {
@@ -839,12 +813,8 @@ function render() {
   if (normalized.redirected) {
     return;
   }
-  if (forceAdFreeReload(route)) {
-    return;
-  }
   highlightNav(route.page);
   updatePageMeta(route, normalized.canonicalUrl);
-  ensureAdSense(route);
 
   const app = document.getElementById("app");
   if (!store.strategies.length) {
@@ -1090,11 +1060,9 @@ function renderHome() {
     .slice(0, 5);
   const updates = store.changelog.slice(0, 5);
   const researchArticles = sortResearchArticles(getResearchArticles());
-  const featuredArticles = researchArticles.filter((article) => article.featured);
-  const homeArticles = [
-    ...featuredArticles.slice(0, 1),
-    ...researchArticles.filter((article) => !featuredArticles.slice(0, 1).includes(article))
-  ].slice(0, 3);
+  const homeArticles = researchArticles.filter((article) => Number.isInteger(article.homeFeaturedOrder))
+    .sort((a, b) => a.homeFeaturedOrder - b.homeFeaturedOrder);
+  const zhPrefix = getLang() === "zh" ? "zh/" : "";
   const marketCount = (store.performance.instruments || []).filter(
     (item) => !store.strategies.some((s) => s.portfolioSymbol === item.symbol)
   ).length;
@@ -1104,13 +1072,12 @@ function renderHome() {
     ? observedDates[0] : `${observedDates[0]} – ${observedDates[observedDates.length - 1]}`) : null;
   const recentHtml = typeof renderRecentlyViewed === "function" ? renderRecentlyViewed() : "";
   const explore = [
-    { href: "?page=arena", icon: HOME_ICONS.arena, title: t("nav.arena"), desc: t("home.explore_arena_desc") },
-    { href: "?page=ea-arena", icon: HOME_ICONS.ea, title: t("nav.ea_arena"), desc: t("home.ea_promo_desc", { count: store.eaCatalog.length }) },
-    { href: "?page=ea-ranking", icon: HOME_ICONS.ranking, title: t("nav.ea_ranking"), desc: t("home.explore_ranking_desc") },
-    { href: "?page=compare", icon: HOME_ICONS.compare, title: t("nav.compare"), desc: t("home.explore_compare_desc") }
+    { href: `/${zhPrefix}arena/`, icon: HOME_ICONS.arena, title: t("nav.arena"), desc: t("home.explore_arena_desc") },
+    { href: getLang() === "zh" ? "/ea-pages/zh/category/" : "/ea-pages/category/", icon: HOME_ICONS.ea, title: t("nav.ea_arena"), desc: t("home.ea_promo_desc", { count: store.eaCatalog.length }) },
+    { href: `/${zhPrefix}ea-ranking/`, icon: HOME_ICONS.ranking, title: t("nav.ea_ranking"), desc: t("home.explore_ranking_desc") },
+    { href: `/${zhPrefix}compare/`, icon: HOME_ICONS.compare, title: t("nav.compare"), desc: t("home.explore_compare_desc") }
   ];
 
-  const zhPrefix = getLang() === "zh" ? "zh/" : "";
   const features = ["market", "claims", "events", "famous", "code", "versus", "github", "tools"].map((key) => ({
     href: `/${zhPrefix}${key}/`, kind: t(`home.feat_${key}_kind`), title: t(`nav.${key}`), desc: t(`home.feat_${key}_desc`)
   }));
@@ -1122,8 +1089,8 @@ function renderHome() {
         <h1>${t("meta.site_name")}</h1>
         <p>${t("home.hero_desc")}</p>
         <div class="hero-actions">
-          <a class="button primary" href="?page=arena">${t("home.explore_arena")}</a>
-          <a class="button ghost" href="?page=strategies">${t("home.browse_strategies")}</a>
+          <a class="button primary" href="/${zhPrefix}arena/">${t("home.explore_arena")}</a>
+          <a class="button ghost" href="/${zhPrefix}strategies/">${t("home.browse_strategies")}</a>
         </div>
         <button class="hero-search" type="button" onclick="openSearch()">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.2 13.2 L17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -1134,16 +1101,29 @@ function renderHome() {
       <div class="hero-panel">
         <h3>${t("home.at_a_glance")}</h3>
         <div class="hero-stats">
-          <a class="hero-stat" href="?page=strategies"><strong>${store.strategies.length}</strong><span>${t("home.stat_strategies")}</span></a>
-          <a class="hero-stat" href="?page=ea-arena"><strong>${store.eaCatalog.length.toLocaleString()}</strong><span>${t("home.stat_eas")}</span></a>
-          <a class="hero-stat" href="?page=arena"><strong>${marketCount}</strong><span>${t("home.stat_markets")}</span></a>
-          <a class="hero-stat" href="?page=research"><strong>${researchArticles.length}</strong><span>${t("home.stat_articles")}</span></a>
+          <a class="hero-stat" href="/${zhPrefix}strategies/"><strong>${store.strategies.length}</strong><span>${t("home.stat_strategies")}</span></a>
+          <a class="hero-stat" href="${explore[1].href}"><strong>${store.eaCatalog.length.toLocaleString()}</strong><span>${t("home.stat_eas")}</span></a>
+          <a class="hero-stat" href="/${zhPrefix}arena/"><strong>${marketCount}</strong><span>${t("home.stat_markets")}</span></a>
+          <a class="hero-stat" href="/${zhPrefix}research/"><strong>${researchArticles.length}</strong><span>${t("home.stat_articles")}</span></a>
         </div>
         <div class="hero-panel-foot">
           <span class="status-dot ${!hasLivePerformanceData() ? "warn" : typeof isPerformanceStale === "function" && isPerformanceStale() ? "stale" : "ok"}" aria-hidden="true"></span>
           ${updated ? t("home.data_as_of", { date: updated }) : t("home.daily_backtest")}
           <span class="muted">· ${t("home.data_source")}: yfinance</span>
         </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-header">
+        <div>
+          <h2>${t("home.latest_research_title")}</h2>
+          <p>${t("home.latest_research_desc")}</p>
+        </div>
+        <a class="button ghost small" href="/${zhPrefix}research/">${t("common.view_all")}</a>
+      </div>
+      <div class="card-grid article-grid">
+        ${homeArticles.map(renderArticleCard).join("")}
       </div>
     </section>
 
@@ -1221,7 +1201,7 @@ function renderHome() {
       <div class="card">
         <div class="card-head">
           <h3>${t("home.latest_updates_title")}</h3>
-          <a class="link small-link" href="?page=changelog">${t("common.view_all")} →</a>
+          <a class="link small-link" href="/${zhPrefix}changelog/">${t("common.view_all")} →</a>
         </div>
         <ul class="update-list">
           ${updates
@@ -1295,35 +1275,22 @@ function renderHome() {
     <section class="section">
       <div class="section-header">
         <div>
-          <h2>${t("home.latest_research_title")}</h2>
-          <p>${t("home.latest_research_desc")}</p>
-        </div>
-        <a class="button ghost small" href="?page=research">${t("common.view_all")}</a>
-      </div>
-      <div class="card-grid article-grid">
-        ${homeArticles.map(renderArticleCard).join("")}
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="section-header">
-        <div>
           <h2>${t("home.learn_method_title")}</h2>
           <p>${t("home.learn_method_desc")}</p>
         </div>
       </div>
       <div class="card-grid">
-        <a class="card link-card" href="?page=methodology">
+        <a class="card link-card" href="/${zhPrefix}methodology/">
           <div class="eyebrow">${t("nav.methodology")}</div>
           <h3>${t("home.methodology_card_title")}</h3>
           <p>${t("home.methodology_card_desc")}</p>
         </a>
-        <a class="card link-card" href="?page=about">
+        <a class="card link-card" href="/${zhPrefix}about/">
           <div class="eyebrow">${t("nav.about")}</div>
           <h3>${t("home.about_card_title")}</h3>
           <p>${t("home.about_card_desc")}</p>
         </a>
-        <a class="card link-card" href="?page=faq">
+        <a class="card link-card" href="/${zhPrefix}faq/">
           <div class="eyebrow">${t("nav.faq")}</div>
           <h3>${t("home.faq_card_title")}</h3>
           <p>${t("home.faq_card_desc")}</p>
@@ -2573,7 +2540,8 @@ function getResearchArticle(slug) {
 }
 
 function buildResearchUrl(slug) {
-  return `?page=research&slug=${encodeURIComponent(slug)}`;
+  const prefix = getLang() === "zh" ? "zh/" : "";
+  return `/${prefix}research/${encodeURIComponent(slug)}/`;
 }
 
 function renderArticleMeta(article) {

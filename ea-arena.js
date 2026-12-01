@@ -79,11 +79,10 @@ function getEACategoryLabel(value) {
   return item ? t(item.key) : value;
 }
 
-function getEABacktestStatus(value) {
-  if (!value) return getLang() === "zh" ? "待定" : "Pending";
-  if (String(value).toLowerCase() === "pending") return getLang() === "zh" ? "待定" : "Pending";
-  if (value === "unavailable") return getLang() === "zh" ? "暂无可用结果" : "No usable result";
-  return value;
+function eaCodeRiskLabel(risk) {
+  if (risk === "safe") return getLang() === "zh" ? "代码风险提示较少" : "Few code flags";
+  if (risk === "low") return getLang() === "zh" ? "代码风险较低" : "Low code risk";
+  return t(`risk.${risk}`);
 }
 
 // The EA was backtested but no market gave a reliable result (see the quality
@@ -91,7 +90,7 @@ function getEABacktestStatus(value) {
 // code-review score is not read as a good backtest.
 function eaNoBacktestBadge() {
   const zh = getLang() === "zh";
-  const title = zh ? "所有品种的回测都不可靠（零交易、交易太少、与其他 EA 相同或转换失败），详情见 EA 页" : "No market gave a reliable backtest (no trades, too few trades, identical to another EA or a failed conversion); see the EA page";
+  const title = zh ? "暂无可比较的模拟结果，状态详见 EA 页面" : "No comparable simulation is recorded. Open the EA page for its evidence status.";
   return `<span class="ea-nobt-badge" title="${title}">${zh ? "无可靠回测" : "No reliable backtest"}</span>`;
 }
 
@@ -105,7 +104,7 @@ function eaStars(rating) {
 function eaRiskBadge(risk) {
   const riskKey = risk || "na";
   const color = EA_RISK_COLORS[riskKey] || EA_RISK_COLORS.na;
-  return `<span class="ea-risk-badge" style="--risk-color:${color}">${t(`risk.${riskKey}`)}</span>`;
+  return `<span class="ea-risk-badge" style="--risk-color:${color}">${eaCodeRiskLabel(riskKey)}</span>`;
 }
 
 // Blow-up risk from data/ea_index.json (scripts/ea_risk.py): blowup = level,
@@ -123,8 +122,7 @@ const EA_BLOWUP_TEXT = {
       stacking: "Can hold up to {n} positions at once",
       stopped_out: "Hit a stop-out in our backtest (equity below 10%) on {markets}"
     },
-    low_note: "None of the usual blow-up patterns were found in the code, and the account was not stopped out in our backtests. That is not a guarantee: any EA can lose money.",
-    low_flags_note: "On its own this is not a typical blow-up pattern, and the account was not stopped out in our backtests. That is not a guarantee: any EA can lose money.",
+    low_note: "No stop-out was recorded in the comparable Python simulations. The result depends on the tested markets and assumptions.",
     method: "High: stopped out in our backtest, or martingale/grid sizing without a stop loss. Elevated: martingale or grid sizing with a stop loss, or several positions at once without a stop loss.",
     more: "What the label means and what we found →"
   },
@@ -139,8 +137,7 @@ const EA_BLOWUP_TEXT = {
       stacking: "最多可同时持有 {n} 个仓位",
       stopped_out: "在我们的回测中爆仓（净值跌破 10%）：{markets}"
     },
-    low_note: "代码里没有发现常见的爆仓模式，回测中账户也没有爆仓。但这不是保证，任何 EA 都可能亏钱。",
-    low_flags_note: "单独这一点不算典型的爆仓模式，回测中账户也没有爆仓。但这不是保证，任何 EA 都可能亏钱。",
+    low_note: "可比较的 Python 模拟未记录强平。结论限于所测品种和模拟假设。",
     method: "高：回测中爆仓，或使用马丁/网格加仓且不设止损。偏高：马丁或网格加仓但有止损，或不设止损且可同时持有多个仓位。",
     more: "标签的含义和我们的发现 →"
   }
@@ -159,18 +156,30 @@ function eaBlowupBadge(level, mode = "card") {
   return `<span class="ea-risk-badge ea-blowup-badge" style="--risk-color:${EA_BLOWUP_COLORS[level]}">${label}</span>`;
 }
 
-function renderEABlowup(ea) {
-  if (!ea || !ea.blowup) return "";
+function eaBlowupEvidence(ea, verifiedMarkets) {
+  if (!ea?.blowup || ea.is_trading === false || ea.category === "Utility") return null;
+  const blown = (ea.bm || []).filter(market => verifiedMarkets.includes(market));
+  const flags = (ea.bf || []).filter(flag => flag !== "stopped_out" || blown.length);
+  const addsToLosses = flags.includes("martingale") || flags.includes("grid");
+  const noStop = flags.includes("no_stop_loss");
+  const level = blown.length || (addsToLosses && noStop) ? "high"
+    : addsToLosses || (noStop && flags.includes("stacking")) ? "elevated" : "low";
+  return level === "low" && !verifiedMarkets.length ? null : { level, flags, blown };
+}
+
+function renderEABlowup(ea, verifiedMarkets) {
+  const risk = eaBlowupEvidence(ea, verifiedMarkets);
+  if (!risk) return "";
   const text = eaBlowupText();
-  const reasons = (ea.bf || []).map((flag) =>
+  const reasons = risk.flags.filter(flag => text.flags[flag]).map(flag =>
     text.flags[flag]
       .replace("{n}", ea.bp || "")
-      .replace("{markets}", (ea.bm || []).join(", "))
+      .replace("{markets}", risk.blown.join(", "))
   );
-  const note = ea.blowup === "low" ? `<p>${reasons.length ? text.low_flags_note : text.low_note}</p>` : "";
+  const note = risk.level === "low" ? `<p>${text.low_note}</p>` : "";
   return `
     <div class="ea-section ea-blowup" id="blow-up-risk">
-      <h2>${text.title}: ${eaBlowupBadge(ea.blowup, "full")}</h2>
+      <h2>${text.title} ${eaBlowupBadge(risk.level, "full")}</h2>
       ${reasons.length ? `<ul class="ea-risk-points">${reasons.map((r) => `<li>${escapeHtml(r)}</li>`).join("")}</ul>` : ""}
       ${note}
       <p class="muted small-note">${text.method} <a href="/${getLang() === "zh" ? "zh/" : ""}glossary/blow-up-risk/">${text.more}</a></p>
@@ -261,7 +270,7 @@ function renderEAArena(route) {
     .join("");
   const riskChips = EA_RISK_LEVELS.filter((risk) => riskCounts[risk])
     .map(
-      (risk) => `<button class="ea-chip ${s.risk === risk ? "active" : ""}" data-ea-risk="${risk}">${t(`risk.${risk}`)} <span class="ea-chip-count">${riskCounts[risk]}</span></button>`
+      (risk) => `<button class="ea-chip ${s.risk === risk ? "active" : ""}" data-ea-risk="${risk}">${eaCodeRiskLabel(risk)} <span class="ea-chip-count">${riskCounts[risk]}</span></button>`
     )
     .join("");
   const ratingChips = [1, 2, 3, 4, 5]
@@ -461,6 +470,9 @@ function renderEADetail(route) {
   }
 
   const analysis = store.eaAnalysis[id];
+  const evidence = eaEvidence(ea, analysis, store.eaBacktestIndex?.[id]);
+  const isZh = getLang() === "zh";
+  const category = evidence.state === "utility" ? "Utility" : ea.category || "Unclassified";
   const mql5Url = `https://www.mql5.com/en/code/${id.replace(/^EA-/, "")}`;
 
   function scoreBar(label, value, max) {
@@ -469,9 +481,8 @@ function renderEADetail(route) {
   }
 
   const infoItems = [
-    [getLang() === "zh" ? "策略类型" : "Strategy Type", getEACategoryLabel(ea.category || "Unclassified")],
+    [getLang() === "zh" ? "类别" : "Category", getEACategoryLabel(category)],
     [getLang() === "zh" ? "子分类" : "Sub-category", ea.sub_category || "—"],
-    [getLang() === "zh" ? "回测状态" : "Backtest Status", getEABacktestStatus(ea.backtest_status)],
     [getLang() === "zh" ? "时间框架" : "Timeframes", (ea.timeframes || []).join(", ") || "—"],
     [getLang() === "zh" ? "指标" : "Indicators", (ea.indicators || []).join(", ") || "—"],
     [getLang() === "zh" ? "作者" : "Author", ea.author || (getLang() === "zh" ? "未知" : "Unknown")],
@@ -517,7 +528,7 @@ function renderEADetail(route) {
       const riskPoints = riskPointsList.map((rp) => `<li>${rp}</li>`).join("");
       riskHtml = `
       <div class="ea-section">
-        <h2>${getLang() === "zh" ? "风险评估" : "Risk Assessment"}</h2>
+        <h2>${getLang() === "zh" ? "源码风险分析" : "Code Risk Assessment"}</h2>
         <div class="ea-risk-summary">
           <div class="ea-risk-item"><span class="ea-risk-key">${getLang() === "zh" ? "总体" : "Overall"}</span>${eaRiskBadge(ra.overall || ea.overall_risk)}</div>
           ${ra.martingale ? `<div class="ea-risk-item"><span class="ea-risk-key">${getLang() === "zh" ? "马丁格尔" : "Martingale"}</span>${eaRiskBadge(ra.martingale)}</div>` : ""}
@@ -532,7 +543,7 @@ function renderEADetail(route) {
       const sc = analysis.scores;
       scoresHtml = `
       <div class="ea-section">
-        <h2>${getLang() === "zh" ? "评估评分" : "Evaluation Scores"}</h2>
+        <h2>${getLang() === "zh" ? "AI 辅助代码分析评分" : "AI-assisted Code Review Scores"}</h2>
         ${scoreBar(getLang() === "zh" ? "代码质量" : "Code Quality", sc.code_quality || 0, 5)}
         ${scoreBar(getLang() === "zh" ? "策略逻辑" : "Strategy Logic", sc.strategy_logic || 0, 5)}
         ${scoreBar(getLang() === "zh" ? "风险管理" : "Risk Management", sc.risk_management || 0, 5)}
@@ -561,118 +572,28 @@ function renderEADetail(route) {
     ${paramsHtml}`;
   }
 
- let backtestHtml = "";
- const btRaw = store.eaBacktestIndex[id];
- if (btRaw) {
-  const isNested = btRaw && typeof btRaw === "object" && !btRaw.status && !btRaw.total_trades;
-  const isZh = getLang() === "zh";
-  let symbols, activeBt, defaultSymbol;
-  if (isNested) {
-   symbols = Object.keys(btRaw).filter(s => btRaw[s] && btRaw[s].status === "completed");
-   defaultSymbol = symbols.includes("EURUSD") ? "EURUSD" : symbols[0];
-   activeBt = btRaw[defaultSymbol];
-  } else {
-   symbols = [];
-   defaultSymbol = "";
-   activeBt = btRaw.status === "completed" ? btRaw : null;
-  }
-  if (activeBt) {
-   const pnlClass = activeBt.pnl_pct > 0 ? "ea-bt-profit" : activeBt.pnl_pct < 0 ? "ea-bt-loss" : "";
-   const hasTrades = activeBt.total_trades > 0;
-   const wrClass = activeBt.win_rate >= 50 ? "ea-bt-profit" : "ea-bt-loss";
-   const sharpeClass = activeBt.sharpe_ratio > 0 ? "ea-bt-profit" : activeBt.sharpe_ratio < 0 ? "ea-bt-loss" : "";
-   let tabsHtml = "";
-   if (symbols.length > 1) {
-    tabsHtml = `<div class="ea-bt-symbols">${symbols.map(s => {
-     const sd = btRaw[s];
-     const profit = sd && sd.pnl_pct > 0;
-     return `<button class="ea-bt-symbol-btn${s === defaultSymbol ? " active" : ""}" data-bt-symbol="${s}" data-profit="${profit}">${s}</button>`;
-    }).join("")}</div>`;
-   }
-   backtestHtml = `
-  <div class="ea-section ea-backtest-section" data-bt-default="${defaultSymbol}">
-   <h2>${isZh ? "回测结果" : "Backtest Results"}</h2>
-   ${tabsHtml}
-   ${renderBacktestQualityNote(activeBt, isZh)}
-   ${renderEAMarketCurveNote(activeBt, isZh)}
-   ${renderEAHourlyClockNote(activeBt, isZh)}
-   <div class="ea-bt-summary" id="ea-bt-summary"${isFailedConversion(activeBt) ? " hidden" : ""}>
-    <div class="ea-bt-metric ea-bt-metric-main ${pnlClass}">
-     <span class="ea-bt-label">${isZh ? "总盈亏" : "Total P&L"}</span>
-     <span class="ea-bt-value">${activeBt.pnl_pct > 0 ? "+" : ""}${activeBt.pnl_pct.toFixed(2)}%</span>
-     <span class="ea-bt-sub">$${activeBt.start_value ? activeBt.pnl.toFixed(2) : "—"}</span>
-    </div>
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "初始资金" : "Start Value"}</span>
-     <span class="ea-bt-value">$${activeBt.start_value ? activeBt.start_value.toLocaleString() : "10,000"}</span>
-    </div>
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "最终资金" : "End Value"}</span>
-     <span class="ea-bt-value">$${activeBt.end_value ? activeBt.end_value.toLocaleString() : "—"}</span>
-    </div>
-   </div>
-   <div class="ea-bt-grid" id="ea-bt-grid"${isFailedConversion(activeBt) ? " hidden" : ""}>
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "总交易数" : "Total Trades"}</span>
-     <span class="ea-bt-value">${activeBt.total_trades}</span>
-    </div>
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "胜 / 负" : "Won / Lost"}</span>
-     <span class="ea-bt-value">${activeBt.won} / ${activeBt.lost}</span>
-    </div>
-    <div class="ea-bt-metric ${hasTrades ? wrClass : ""}">
-     <span class="ea-bt-label">${isZh ? "胜率" : "Win Rate"}</span>
-     <span class="ea-bt-value">${activeBt.win_rate.toFixed(1)}%</span>
-    </div>
-    <div class="ea-bt-metric ${sharpeClass}">
-     <span class="ea-bt-label">${isZh ? "夏普比率" : "Sharpe Ratio"}</span>
-     <span class="ea-bt-value">${Number.isFinite(activeBt.sharpe_ratio) ? activeBt.sharpe_ratio.toFixed(3) : "—"}</span>
-    </div>
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "最大回撤" : "Max Drawdown"}</span>
-     <span class="ea-bt-value ea-bt-loss">${activeBt.max_drawdown_pct !== undefined ? activeBt.max_drawdown_pct.toFixed(2) : "—"}%</span>
-    </div>
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "恢复因子" : "Recovery Factor"}</span>
-     <span class="ea-bt-value">${activeBt.max_drawdown_pct ? eaRecoveryFactor(activeBt).toFixed(2) : "—"}</span>
-    </div>
-    ${eaTradeStatTiles(activeBt, isZh)}
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "年化收益" : "Annual Return"}</span>
-     <span class="ea-bt-value ${activeBt.annual_return > 0 ? "ea-bt-profit" : activeBt.annual_return < 0 ? "ea-bt-loss" : ""}">${activeBt.annual_return !== undefined ? activeBt.annual_return.toFixed(2) : "—"}%</span>
-    </div>
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "数据源" : "Data Source"}</span>
-     <span class="ea-bt-value ea-bt-small">${activeBt.data_file || "—"}</span>
-    </div>
-    ${activeBt.timestamp ? `<div class="ea-bt-metric"><span class="ea-bt-label">${isZh ? "回测时间" : "Backtest Time"}</span><span class="ea-bt-value ea-bt-small">${new Date(activeBt.timestamp).toLocaleDateString()}</span></div>` : ""}
-   </div>
-   ${!hasTrades ? `<p class="ea-bt-note">${eaNoTradeNote(activeBt, isZh)}</p>` : `<div class="ea-bt-chart-wrap"><canvas id="equity-curve-chart" class="ea-bt-chart"></canvas></div>`}
-  </div>`;
-  }
- }
-
   return `
     <section class="ea-detail-page section">
       <a class="ea-back-link" href="?page=ea-arena">← ${getLang() === "zh" ? "返回 EA 竞技场" : "Back to EA Arena"}</a>
       <div class="ea-detail-header">
         <div class="ea-detail-badges">
           <span class="ea-detail-id">${ea.id}</span>
-          ${eaCategoryBadge(ea.category || "Unclassified")}
+          ${eaCategoryBadge(category)}
           ${eaRiskBadge(ea.overall_risk)}
           ${eaStars(ea.rating)}
           ${store.eaAnalysis[id] ? `<span class="ea-analyzed-badge">${getLang() === "zh" ? "已分析" : "Analyzed"}</span>` : `<span class="ea-pending-badge">${getLang() === "zh" ? "待定" : "Pending"}</span>`}
           ${ea.absorbed_by ? `<span class="ea-absorbed-badge">${getLang() === "zh" ? "已吸收" : "Absorbed"}</span>` : ""}
         </div>
         <h1>${ea.name || (getLang() === "zh" ? "未知 EA" : "Unknown EA")}</h1>
+        ${renderEAEvidenceStatus(evidence, isZh)}
         <p class="ea-detail-desc">${ea.description || (getLang() === "zh" ? "暂无描述。" : "No description available.")}</p>
       </div>
 
       <div class="ea-info-grid">${infoItems}</div>
 
-      ${backtestHtml}
+      ${renderEASimulation(evidence, isZh)}
 
-      ${renderEABlowup(ea)}
+      ${evidence.state === "utility" ? "" : renderEABlowup(ea, evidence.markets)}
 
       ${analysis && analysis.summary ? `<div class="ea-section"><h2>${getLang() === "zh" ? "摘要" : "Summary"}</h2><p>${analysis.summary}</p></div>` : ""}
 
@@ -680,150 +601,135 @@ function renderEADetail(route) {
     </section>`;
 }
 
-function bindEADetail(route) {
- const id = route.params.get("id");
- const btRaw = store.eaBacktestIndex[id];
- if (!btRaw) return;
- const isNested = typeof btRaw === "object" && !btRaw.status && !btRaw.total_trades;
- const section = document.querySelector(".ea-backtest-section");
- if (!section) return;
- const defaultSymbol = section.dataset.btDefault || "";
- let chartRequest = 0;
- function loadSymbol(symbol) {
-  const request = ++chartRequest;
-  const summary = isNested ? btRaw[symbol] : btRaw;
-  const canvas = section.querySelector("#equity-curve-chart");
-  if (!canvas) return;
-  canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
-  const path = symbol
-   ? `data/backtest-results/${symbol}/${id}.json`
-   : `data/backtest-results/${id}.json`;
-  fetch(path, { cache: "no-cache" })
-   .then(response => response.ok ? response.json() : null)
-   .then(data => {
-    if (!matchesEACurve(summary, data)) return;
-    setTimeout(() => {
-     if (request === chartRequest && canvas.isConnected) drawEquityCurve(data.equity_curve, data.start_value);
-    }, 100);
-   })
-   .catch(() => {});
- }
- function updateMetrics(symbol) {
-  if (!isNested) return;
-  const bt = btRaw[symbol];
-  if (!bt) return;
-  const isZh = getLang() === "zh";
-  const pnlClass = bt.pnl_pct > 0 ? "ea-bt-profit" : bt.pnl_pct < 0 ? "ea-bt-loss" : "";
-  const hasTrades = bt.total_trades > 0;
-  const wrClass = hasTrades && bt.win_rate >= 50 ? "ea-bt-profit" : hasTrades ? "ea-bt-loss" : "";
-  const sharpeClass = bt.sharpe_ratio > 0 ? "ea-bt-profit" : bt.sharpe_ratio < 0 ? "ea-bt-loss" : "";
-  const summary = document.getElementById("ea-bt-summary");
-  const section = summary ? summary.closest(".ea-backtest-section") : null;
-  if (section) {
-   section.querySelectorAll(":scope > .data-notice, :scope > .ea-market-curve-note, :scope > .ea-hourly-clock-note")
-    .forEach(note => note.remove());
-   const note = renderBacktestQualityNote(bt, isZh) + renderEAMarketCurveNote(bt, isZh) + renderEAHourlyClockNote(bt, isZh);
-   if (note) summary.insertAdjacentHTML("beforebegin", note);
+const EA_MARKETS = ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD"];
+const EA_H1_CLOCK = "h1-raw-timestamps-v1";
+
+function eaEvidence(ea, analysis, raw) {
+  if ((analysis?.is_trading ?? ea.is_trading) === false || (analysis?.category || ea.category) === "Utility") {
+    return { state: "utility", records: {}, markets: [] };
   }
-  const failed = isFailedConversion(bt);
-  if (summary) summary.hidden = failed;
-  if (summary) {
-   summary.innerHTML = `
-    <div class="ea-bt-metric ea-bt-metric-main ${pnlClass}">
-     <span class="ea-bt-label">${isZh ? "总盈亏" : "Total P&L"}</span>
-     <span class="ea-bt-value">${bt.pnl_pct > 0 ? "+" : ""}${bt.pnl_pct.toFixed(2)}%</span>
-     <span class="ea-bt-sub">$${bt.start_value ? bt.pnl.toFixed(2) : "—"}</span>
-    </div>
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "初始资金" : "Start Value"}</span>
-     <span class="ea-bt-value">$${bt.start_value ? bt.start_value.toLocaleString() : "10,000"}</span>
-    </div>
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "最终资金" : "End Value"}</span>
-     <span class="ea-bt-value">$${bt.end_value ? bt.end_value.toLocaleString() : "—"}</span>
-    </div>`;
-  }
-  const grid = document.getElementById("ea-bt-grid");
-  if (grid) grid.hidden = failed;
-  if (grid) {
-   grid.innerHTML = `
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "总交易数" : "Total Trades"}</span>
-     <span class="ea-bt-value">${bt.total_trades}</span>
-    </div>
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "胜 / 负" : "Won / Lost"}</span>
-     <span class="ea-bt-value">${bt.won} / ${bt.lost}</span>
-    </div>
-    <div class="ea-bt-metric ${wrClass}">
-     <span class="ea-bt-label">${isZh ? "胜率" : "Win Rate"}</span>
-     <span class="ea-bt-value">${bt.win_rate.toFixed(1)}%</span>
-    </div>
-    <div class="ea-bt-metric ${sharpeClass}">
-     <span class="ea-bt-label">${isZh ? "夏普比率" : "Sharpe Ratio"}</span>
-     <span class="ea-bt-value">${Number.isFinite(bt.sharpe_ratio) ? bt.sharpe_ratio.toFixed(3) : "—"}</span>
-    </div>
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "最大回撤" : "Max Drawdown"}</span>
-     <span class="ea-bt-value ea-bt-loss">${bt.max_drawdown_pct !== undefined ? bt.max_drawdown_pct.toFixed(2) : "—"}%</span>
-    </div>
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "恢复因子" : "Recovery Factor"}</span>
-     <span class="ea-bt-value">${bt.max_drawdown_pct ? eaRecoveryFactor(bt).toFixed(2) : "—"}</span>
-    </div>
-    ${eaTradeStatTiles(bt, isZh)}
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "年化收益" : "Annual Return"}</span>
-     <span class="ea-bt-value ${bt.annual_return > 0 ? "ea-bt-profit" : bt.annual_return < 0 ? "ea-bt-loss" : ""}">${bt.annual_return !== undefined ? bt.annual_return.toFixed(2) : "—"}%</span>
-    </div>
-    <div class="ea-bt-metric">
-     <span class="ea-bt-label">${isZh ? "数据源" : "Data Source"}</span>
-     <span class="ea-bt-value ea-bt-small">${bt.data_file || "—"}</span>
-    </div>
-    ${bt.timestamp ? `<div class="ea-bt-metric"><span class="ea-bt-label">${isZh ? "回测时间" : "Backtest Time"}</span><span class="ea-bt-value ea-bt-small">${new Date(bt.timestamp).toLocaleDateString()}</span></div>` : ""}`;
-  }
-  const noteEl = section.querySelector(".ea-bt-note");
-  const chartWrap = section.querySelector(".ea-bt-chart-wrap");
-  if (!hasTrades) {
-   if (chartWrap) chartWrap.remove();
-   if (noteEl) {
-    noteEl.textContent = eaNoTradeNote(bt, isZh);
-   } else {
-    const note = document.createElement("p");
-    note.className = "ea-bt-note";
-    note.textContent = eaNoTradeNote(bt, isZh);
-    section.appendChild(note);
-   }
-  } else {
-   if (noteEl) noteEl.remove();
-   if (!chartWrap) {
-    const wrap = document.createElement("div");
-    wrap.className = "ea-bt-chart-wrap";
-    wrap.innerHTML = '<canvas id="equity-curve-chart" class="ea-bt-chart"></canvas>';
-    section.appendChild(wrap);
-   }
-  }
- }
- if (isNested) {
-  const symbols = Object.keys(btRaw).filter(s => btRaw[s] && btRaw[s].status === "completed");
-  section.querySelectorAll(".ea-bt-symbol-btn").forEach(btn => {
-   btn.addEventListener("click", () => {
-    const sym = btn.dataset.btSymbol;
-    section.querySelectorAll(".ea-bt-symbol-btn").forEach(b => b.classList.remove("active"));
-    btn.classList.add("active");
-    updateMetrics(sym);
-    loadSymbol(sym);
-   });
-  });
-  const defaultBt = btRaw[defaultSymbol];
-  if (defaultBt && defaultBt.total_trades > 0) loadSymbol(defaultSymbol);
- } else {
-  if (btRaw.total_trades > 0) loadSymbol("");
- }
+  const records = Object.fromEntries(EA_MARKETS.filter(symbol => raw?.[symbol] && typeof raw[symbol] === "object")
+    .map(symbol => [symbol, raw[symbol]]));
+  const markets = Object.keys(records).filter(symbol => isReliableBacktest(records[symbol]));
+  const attempts = Object.values(records);
+  const state = markets.length ? "tested" : attempts.some(result => result.status === "error" || EA_FAILED_CONVERSION.has(result.quality))
+    ? "failed" : attempts.length || raw?.status ? "limited" : "source";
+  return { state, records, markets };
 }
 
-const EA_MIN_TRADES = 10;
-const EA_H1_CLOCK = "h1-raw-timestamps-v1";
+function renderEAEvidenceStatus(evidence, isZh) {
+  const markets = evidence.markets.join(", ");
+  const copy = isZh ? {
+    tested: ["已有 Python 小时线模拟", `可比较的品种为 ${markets}。原生 MT5 执行仍待核验。`],
+    source: ["仅有源码分析", "本 EA 暂无可参考的回测记录。"],
+    failed: ["转换或运行失败", "自动运行没有得到可比较的模拟结果。"],
+    limited: ["模拟证据不足", "已记录的模拟结果无法用于比较策略表现。"],
+    utility: ["辅助工具", "此工具用于辅助交易或管理仓位，因此不报告独立策略收益。"]
+  } : {
+    tested: ["Python H1 simulation available", `Comparable markets: ${markets}. Native MT5 execution remains unverified.`],
+    source: ["Source notes only", "No usable backtest is recorded for this EA."],
+    failed: ["Conversion or run failed", "The automated run produced no comparable simulation."],
+    limited: ["Simulation inconclusive", "The recorded runs provide no comparable performance result."],
+    utility: ["Utility", "This tool assists trading or manages positions. A standalone strategy return is not reported."]
+  };
+  const [title, description] = copy[evidence.state];
+  return `<p class="data-notice ea-evidence-status" data-evidence="${evidence.state}"><strong>${title}</strong> ${description}</p>`;
+}
+
+function renderEAMarket(result, isZh) {
+  const note = renderBacktestQualityNote(result, isZh) + renderEAMarketCurveNote(result, isZh);
+  if (!isReliableBacktest(result)) {
+    return note || `<p class="small-note">${isZh ? "缺少当前小时线批次的可比较证据。" : "Comparable evidence from the current hourly batch is unavailable."}</p>`;
+  }
+  const signedClass = value => value > 0 ? "ea-bt-profit" : value < 0 ? "ea-bt-loss" : "";
+  const percent = (value, decimals = 2) => Number.isFinite(value) ? value.toFixed(decimals) + "%" : "—";
+  const cash = value => Number.isFinite(value) ? "$" + value.toLocaleString() : "—";
+  const tile = (label, value, cls = "") => `<div class="ea-bt-metric ${cls}"><span class="ea-bt-label">${label}</span><span class="ea-bt-value">${value}</span></div>`;
+  let timestamp = "";
+  if (result.timestamp) {
+    const date = new Date(result.timestamp);
+    if (Number.isFinite(date.valueOf())) timestamp = tile(isZh ? "运行日期" : "Run date", date.toLocaleDateString());
+  }
+  return `${note}${renderEAHourlyClockNote(result, isZh)}
+    <div class="ea-bt-summary" id="ea-bt-summary">
+      <div class="ea-bt-metric ea-bt-metric-main ${signedClass(result.pnl_pct)}">
+        <span class="ea-bt-label">${isZh ? "总盈亏" : "Total P&amp;L"}</span>
+        <span class="ea-bt-value">${result.pnl_pct > 0 ? "+" : ""}${percent(result.pnl_pct)}</span>
+        <span class="ea-bt-sub">${Number.isFinite(result.pnl) ? "$" + result.pnl.toFixed(2) : "—"}</span>
+      </div>
+      ${tile(isZh ? "初始资金" : "Start value", cash(result.start_value))}
+      ${tile(isZh ? "最终资金" : "End value", cash(result.end_value))}
+    </div>
+    <div class="ea-bt-grid" id="ea-bt-grid">
+      ${tile(isZh ? "总交易数" : "Trades", result.total_trades)}
+      ${tile(isZh ? "胜 / 负" : "Won / lost", Number.isInteger(result.won) && Number.isInteger(result.lost) ? result.won + " / " + result.lost : "—")}
+      ${tile(isZh ? "胜率" : "Win rate", percent(result.win_rate, 1), Number.isFinite(result.win_rate) ? signedClass(result.win_rate - 50) : "")}
+      ${tile(isZh ? "夏普比率" : "Sharpe ratio", Number.isFinite(result.sharpe_ratio) ? result.sharpe_ratio.toFixed(3) : "—", signedClass(result.sharpe_ratio))}
+      ${tile(isZh ? "最大回撤" : "Max drawdown", percent(result.max_drawdown_pct), "ea-bt-loss")}
+      ${tile(isZh ? "恢复因子" : "Recovery factor", result.max_drawdown_pct ? eaRecoveryFactor(result).toFixed(2) : "—")}
+      ${eaTradeStatTiles(result, isZh)}
+      ${tile(isZh ? "年化收益" : "Annual return", percent(result.annual_return), signedClass(result.annual_return))}
+      ${tile(isZh ? "档案数据" : "Archived input", escapeHtml(result.data_file || "—"))}
+      ${timestamp}
+    </div>
+    ${result.timestamp ? '<div class="ea-bt-chart-wrap"><canvas id="equity-curve-chart" class="ea-bt-chart"></canvas></div>' : ""}
+  `;
+}
+
+function renderEASimulation(evidence, isZh) {
+  const symbols = Object.keys(evidence.records);
+  if (!symbols.length) return "";
+  const initial = evidence.markets.includes("EURUSD") ? "EURUSD" : evidence.markets[0] || symbols[0];
+  const tabs = symbols.map(symbol => {
+    const chosen = symbol === initial;
+    const result = evidence.records[symbol];
+    const profit = isReliableBacktest(result) ? String(result.pnl_pct > 0) : "";
+    return `<button class="ea-bt-symbol-btn${chosen ? " active" : ""}" data-bt-symbol="${symbol}" data-profit="${profit}" aria-pressed="${chosen}">${symbol}</button>`;
+  }).join("");
+  return `<div class="ea-section ea-backtest-section" data-bt-default="${initial}">
+    <h2>${evidence.markets.length ? (isZh ? "Python 小时线模拟结果" : "Python H1 simulation results") : (isZh ? "各品种模拟尝试" : "Simulation attempts")}</h2>
+    ${symbols.length > 1 ? `<div class="ea-bt-symbols">${tabs}</div>` : ""}
+    <div class="ea-bt-market">${renderEAMarket(evidence.records[initial], isZh)}</div>
+  </div>`;
+}
+
+function bindEADetail(route) {
+  const id = route.params.get("id");
+  const section = document.querySelector(".ea-backtest-section");
+  const market = section?.querySelector(".ea-bt-market");
+  const records = store.eaBacktestIndex?.[id];
+  if (!market || !records) return;
+  let chartRequest = 0;
+
+  function loadSymbol(symbol) {
+    const request = ++chartRequest;
+    const summary = records[symbol];
+    const canvas = market.querySelector("#equity-curve-chart");
+    if (!canvas || !EA_MARKETS.includes(symbol) || !isReliableBacktest(summary)) return;
+    fetch(`data/backtest-results/${symbol}/${id}.json`, { cache: "no-cache" })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => {
+        if (!matchesEACurve(summary, data)) return;
+        setTimeout(() => {
+          if (request === chartRequest && canvas.isConnected) drawEquityCurve(data.equity_curve, data.start_value);
+        }, 100);
+      })
+      .catch(() => {});
+  }
+
+  const buttons = section.querySelectorAll(".ea-bt-symbol-btn");
+  buttons.forEach(button => button.addEventListener("click", () => {
+    const symbol = button.dataset.btSymbol;
+    if (!EA_MARKETS.includes(symbol) || !records[symbol]) return;
+    for (const tab of buttons) {
+      tab.classList.toggle("active", tab === button);
+      tab.setAttribute("aria-pressed", String(tab === button));
+    }
+    market.innerHTML = renderEAMarket(records[symbol], getLang() === "zh");
+    loadSymbol(symbol);
+  }));
+  loadSymbol(section.dataset.btDefault);
+}
 
 function matchesEACurve(summary, data) {
   return !!summary && !!data && summary.bar_clock === data.bar_clock
@@ -840,12 +746,12 @@ function renderEAHourlyClockNote(result, isZh) {
 }
 
 const BACKTEST_QUALITY_TEXT = {
-  no_trades: { en: "This backtest produced no trades, so the numbers below say nothing about the strategy. The automatic MQL5-to-Python conversion most likely missed its entry logic.", zh: "这次回测没有产生任何交易，下面的数字不能说明策略好坏，多半是 MQL5 自动转换时漏掉了开仓逻辑。" },
+  no_trades: { en: "The translated rules generated no trades in this market during the run.", zh: "转换后的规则在本次模拟的这个品种上没有产生交易。" },
   error: { en: "The backtest stopped with an error, so these numbers are not usable.", zh: "回测运行时报错，这些数字不可用。" },
   unsupported: { en: "This EA could not be converted automatically: its entry logic uses features the MQL5-to-Python converter does not support yet, so there is nothing meaningful to test.", zh: "这个 EA 暂时无法自动转换：它的开仓逻辑用到了 MQL5 转 Python 转换器还不支持的功能，所以没有可以测试的内容。" },
   open_position: { en: "The EA opened one position and held it until the end of the test, so there are no closed trades to evaluate; treat the P&L as a single buy-and-hold-like bet.", zh: "这个 EA 开了一笔仓位并一直持有到测试结束，没有已平仓的交易可以评估；盈亏只相当于一笔类似买入持有的单次押注。" },
   few_trades: { en: `Fewer than ${10} trades — too few to judge the strategy.`, zh: `交易少于 ${10} 笔，样本太少，不足以判断策略好坏。` },
-  approximated: { en: "This EA relies on a custom indicator the converter could not translate, so the backtest used a placeholder in its place. The numbers below do not reflect the EA's real logic.", zh: "这个 EA 依赖一个转换器无法翻译的自定义指标，回测里用了占位指标代替，下面的数字不代表 EA 的真实逻辑。" },
+  approximated: { en: "This EA relies on a custom indicator the converter could not translate, so the backtest used a placeholder in its place. Its reported metrics are omitted.", zh: "这个 EA 依赖一个转换器无法翻译的自定义指标，回测里用了占位指标代替，本页不展示该次模拟的表现数据。" },
   flat: { en: "The equity curve is essentially flat (no real P&L or drawdown); treat these numbers with caution.", zh: "权益曲线几乎是平的（没有实际盈亏和回撤），这些数字请谨慎参考。" }
 };
 
@@ -874,7 +780,7 @@ function renderEAMarketCurveNote(result, isZh) {
 }
 
 function renderBacktestQualityNote(result, isZh) {
-  const quality = result && result.quality;
+  const quality = result.status === "error" ? "error" : result.quality;
   if (quality === "conversion_issue") {
     const reason = NO_TRADE_REASON_TEXT[result.reason];
     const detail = reason ? (isZh ? reason.zh : reason.en) : "";
@@ -890,10 +796,10 @@ function renderBacktestQualityNote(result, isZh) {
       ? `在产生交易的品种上，这个 EA 与 ${twins}${more} 的已报告收益率和交易笔数相同。排名按重复结果处理。`
       : `This EA shares the same reported return and trade count with ${twins}${more} across the markets it traded. The rankings treat these as duplicate summaries.`}</span></div></div>`;
   }
-  if (quality === "ok" && (result.pnl_pct || 0) <= -89) {
+  if (isReliableBacktest(result) && result.pnl_pct <= -90) {
     return `<div class="data-notice warn" role="note"><span class="data-notice-dot" aria-hidden="true"></span><div><strong>${isZh ? "账户爆仓：" : "Account stopped out:"}</strong> <span>${isZh
       ? "净值跌破初始资金的 10%，回测按券商强平处理，之后不再交易。"
-      : "Equity fell below 10% of the starting balance, so the backtest closed the account the way a broker would and stopped trading."}</span></div></div>`;
+      : "The model triggered its stop-out rule at a threshold of 10% of starting equity."}</span></div></div>`;
   }
   const text = quality && BACKTEST_QUALITY_TEXT[quality];
   if (!text) return "";
@@ -910,26 +816,10 @@ function renderBacktestQualityNote(result, isZh) {
 // logic was lost, replaced by a placeholder, or the run failed). Their 0.00%
 // figures describe the converter, not the EA, so the metric tiles are hidden.
 const EA_FAILED_CONVERSION = new Set(["error", "unsupported", "approximated", "conversion_issue"]);
-function isFailedConversion(result) {
-  return !!result && EA_FAILED_CONVERSION.has(result.quality) && !(result.total_trades > 0);
-}
-
-function eaNoTradeNote(result, isZh) {
-  if (isFailedConversion(result)) {
-    return isZh
-      ? "这里没有可参考的数字：问题出在自动转换，不代表 EA 本身。星级评分来自 AI 对代码的分析，不是回测成绩。"
-      : "There are no usable numbers here: the automatic conversion failed, which says nothing about the EA itself. The star rating comes from an AI review of the code, not from backtest results.";
-  }
-  return isZh ? "该策略在当前数据集上未产生交易信号。可能需要调整参数或更换数据周期。" : "No trades were generated on the current dataset. Parameters or timeframe may need adjustment.";
-}
-
-// Backtest results carry a "quality" label from scripts/update_backtest_index.py.
-// Older index files without it fall back to the same rules.
 function isReliableBacktest(result) {
-  if (!result) return false;
-  if (result.quality) return result.quality === "ok";
-  const trades = result.total_trades || 0;
-  return trades >= EA_MIN_TRADES && Math.abs(result.pnl_pct || 0) >= 0.01 && (result.max_drawdown_pct || 0) > 0;
+  return !!result && result.status === "completed" && result.bar_clock === EA_H1_CLOCK
+    && result.quality === "ok" && Number.isInteger(result.total_trades) && result.total_trades > 0
+    && Number.isFinite(result.pnl_pct) && Number.isFinite(result.max_drawdown_pct);
 }
 
 // Longest losing streak, average holding time and average P&L per trade.
@@ -999,13 +889,15 @@ function renderEARanking(route) {
       return;
     }
     const ea = catalogMap[eaId] || {};
+    const evidence = eaEvidence(ea, null, data);
+    if (evidence.state === "utility") return;
     const markets = eaMarketConsistency(data);
     rows.push({
       id: eaId,
       name: ea.name || eaId,
       category: ea.category || "",
       risk: ea.overall_risk || "",
-      blowup: ea.blowup || "",
+      blowup: eaBlowupEvidence(ea, evidence.markets)?.level || "",
       rating: ea.rating || 0,
       pnl_pct: symData.pnl_pct || 0,
       sharpe_ratio: Number.isFinite(symData.sharpe_ratio) ? symData.sharpe_ratio : 0,
@@ -1101,8 +993,8 @@ function renderEARanking(route) {
       <div>
         <strong>${isZh ? "只排名有效回测。" : "Only reliable backtests are ranked."}</strong>
         <span>${isZh
-          ? `要求至少 ${EA_MIN_TRADES} 笔交易、有实际盈亏和回撤。夏普比率按权益曲线重新计算。本品种另有 ${excluded} 个结果因零交易、运行报错、数据异常或回测摘要重复而未参与排名。`
-          : `At least ${EA_MIN_TRADES} trades with real P&L and drawdown. Sharpe is recomputed from the equity curve. ${excluded} other results for this symbol were left out (no trades, run errors, flat data, or duplicate summaries).`}</span>
+          ? `仅纳入当前 Python H1 批次中通过质量检查、有交易记录和可比较盈亏及回撤的模拟结果。本品种另有 ${excluded} 个结果未参与排名。`
+          : `The current Python H1 cohort includes completed simulations that passed quality checks and have trades, comparable P&L and drawdown. ${excluded} other results for this symbol were excluded.`}</span>
       </div>
     </div>
     ${renderEAHourlyClockNote(rows[0], isZh)}
