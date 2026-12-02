@@ -5,14 +5,14 @@ const CONTENT_PAGES = {
       en: "A bilingual research platform for systematic stock strategies and MQL5 Expert Advisor analysis with backtesting.",
       zh: "一个面向系统化股票策略与 MQL5 EA 分析的双语研究平台，配备回测功能。"
     },
-    updated: "2026-11-03",
+    updated: "2026-12-02",
     sections: [
       {
         heading: { en: "Two arenas, one platform", zh: "两个竞技场，一个平台" },
         paragraphs: [
           {
-            en: "QuantArenas operates two complementary research modules. The Strategy Arena covers systematic stock strategies scored and ranked across multiple instruments and time windows using a consistent methodology. The EA Arena provides AI-analyzed MQL5 Expert Advisors sourced from the MQL5 CodeBase, each with bilingual descriptions, parameter documentation, and category classification (trading vs. utility).",
-            zh: "QuantArenas 运营两个互补的研究模块。策略竞技场覆盖在多种标的与时间窗口下评分排名的系统化股票策略。EA 竞技场提供源自 MQL5 CodeBase 的 AI 分析 MQL5 Expert Advisor，每个 EA 均配备双语描述、参数文档与类别分类（交易型 vs. 工具型）。"
+            en: "Quant Arena publishes research on systematic rules across stocks, commodities, currencies and crypto. The Strategy Arena compares daily models within the same instrument and window. The EA catalog links to the original MQL5 CodeBase entries and distinguishes trading rules from tools that manage existing positions or provide other utilities.",
+            zh: "Quant Arena 发布股票、商品、外汇和加密资产的系统化规则研究。策略竞技场在同一标的和时间窗口内比较日线模型。EA 目录链接到 MQL5 代码库的原始条目，并区分交易策略、持仓管理工具及其他辅助程序。"
           },
           {
             en: "QuantArenas is not a signal service, brokerage, or automated trading system. It does not issue buy or sell alerts, provide personalized investment recommendations, or promise results. Strategies and EAs here are research models meant to be inspected and stress tested by the reader. The goal is to make strategy behavior visible, not to offer a turnkey product or a performance guarantee.",
@@ -24,12 +24,26 @@ const CONTENT_PAGES = {
         heading: { en: "EA Arena: MQL5 analysis pipeline", zh: "EA 竞技场：MQL5 分析流水线" },
         paragraphs: [
           {
-            en: "The EA Arena analyzes MQL5 Expert Advisors using an automated pipeline powered by NVIDIA GLM-5.1. Each EA is extracted from the MQL5 CodeBase, parsed for strategy logic, and documented with bilingual (CN/EN) descriptions, parameter explanations, and category tags. Trading EAs are separated from utility indicators, scripts, and panel tools so researchers can focus on actionable strategies.",
-            zh: "EA 竞技场使用由 NVIDIA GLM-5.1 驱动的自动化流水线分析 MQL5 Expert Advisor。每个 EA 从 MQL5 CodeBase 提取后，经过策略逻辑解析，并生成双语（中/英）描述、参数说明与类别标签。交易型 EA 与工具型指标、脚本和面板程序分开归类，方便研究者聚焦可执行的策略。"
+            en: "The catalog's descriptions, parameter summaries and initial code-risk flags use language-model-assisted analysis. The original author and source link identify the MQL5 program. The evidence label on each page indicates whether we have an accepted simulation, source notes, a utility example or an unsuccessful conversion.",
+            zh: "目录中的描述、参数摘要和初步代码风险提示来自语言模型辅助分析。原作者和来源链接标识对应的 MQL5 程序。每页的证据标签说明目前有可比较的模拟结果、源码分析、辅助工具说明，还是转换未成功。"
           },
           {
-            en: "For auto-convertible EAs, the platform generates Python backtrader code from the extracted logic, backtests it on one year of hourly data for EUR/USD, GBP/USD, USD/JPY and gold, and publishes the results on each EA's page. Backtest metrics include total trades, win rate, net P&L, maximum drawdown and recovery factor, and every trading EA gets a blow-up risk label. This LLM-assisted MQ5→Python pipeline makes it possible to evaluate EAs at scale without a live MetaTrader environment.",
-            zh: "对于可自动转换的 EA，平台会从提取的逻辑生成 Python backtrader 代码，在 EUR/USD、GBP/USD、USD/JPY 和黄金一年的小时线数据上回测，并把结果发布到每个 EA 的页面。回测指标包括总交易次数、胜率、净盈亏、最大回撤和恢复因子，每个交易型 EA 还有爆仓风险标签。这种 LLM 辅助的 MQ5→Python 流水线使得无需 MetaTrader 环境即可大规模评估 EA。"
+            en: "The ranking uses completed Python conversions that passed the quality checks of the published hourly batch. Utilities and conversions without usable results remain available for reference. Quant Arena's original execution studies identify the quote source, model assumptions, and limitations for the specific strategy tested.",
+            zh: "排名只采用已完成转换且通过该小时线批次质量检查的 Python 模拟结果。辅助工具和缺少可用结果的条目仍可查阅。Quant Arena 的原创执行研究会列出所测策略使用的报价来源、模型假设及局限。"
+          },
+          {
+            en: { type: "resources", items: [
+              { label: "EA backtest ranking and inclusion rules", href: "/ea-ranking/" },
+              { label: "EA hourly batch manifest", href: "/data/ea_backtest_cohort.json" },
+              { label: "EA-17774 trailing-stop experiment", href: "/research/ea-17774-trailing-stop-tick-replay/" },
+              { label: "Historical native MT5 comparison", href: "/mt5-comparison/" }
+            ] },
+            zh: { type: "resources", items: [
+              { label: "EA 排名与纳入规则", href: "/zh/ea-ranking/" },
+              { label: "EA 小时线批次记录", href: "/data/ea_backtest_cohort.json" },
+              { label: "EA-17774 跟踪止损实验", href: "/zh/research/ea-17774-trailing-stop-tick-replay/" },
+              { label: "历史 MT5 原生对照", href: "/zh/mt5-comparison/" }
+            ] }
           }
         ]
       },
@@ -50,12 +64,12 @@ const CONTENT_PAGES = {
         heading: { en: "Data sources and transparency", zh: "数据来源与透明度" },
         paragraphs: [
           {
-            en: "Stock strategy data uses historical daily bars from public sources, collected through the yfinance interface with adjusted closes for splits and dividends. EA backtests use the most recent twelve months of hourly (H1) bars for EUR/USD, GBP/USD, USD/JPY and gold, downloaded from free public sources (yfinance, with Dukascopy as a fallback) and re-run every month. All data sources are documented, and the same instrument set is applied consistently within each module so that rankings reflect strategy differences, not data inconsistencies.",
-            zh: "股票策略数据使用来自公共来源的历史日线数据，通过 yfinance 接口采集，并采用已对拆股与分红进行调整的收盘价。EA 回测使用 EUR/USD、GBP/USD、USD/JPY 和黄金最近 12 个月的小时线（H1），数据来自免费的公共来源（yfinance，备用 Dukascopy），每月重跑一次。所有数据来源均有记录，且每个模块内使用一致的标的集合，确保排名反映策略差异，而非数据不一致。"
+            en: "The daily strategy engine obtains public market data through yfinance and uses adjusted prices where applicable. Each market's latest observation is shown separately from the build time. The EA ranking instead uses the archived hourly inputs identified by the batch manifest. Its gold market uses a futures proxy. An update to the daily site does not advance that batch's price window.",
+            zh: "日线策略引擎通过 yfinance 获取公共行情，在适用时使用复权价格。页面分别展示各市场的最新观察日期和构建时间。EA 排名使用批次记录所标识的封存小时线，黄金品种采用期货作为代理。日线网站更新时，该 EA 批次的行情窗口不会随之推进。"
           },
           {
-            en: "Because the project is static and reproducible, both pipelines prioritize determinism. Missing sessions are left as gaps, and strategies that require data not available in public feeds are excluded. The data is not a substitute for institutional feeds and may include survivorship or proxy biases. These limitations are documented so readers can interpret results as research signals rather than trading grade performance.",
-            zh: "由于该项目强调静态可复现，两条流水线均优先保证确定性。缺失交易日将保留为空缺，而需要公共数据源不支持的数据的策略会被排除。这里的数据不能替代机构级行情源，并且可能包含生存者偏差或代理偏差。我们明确记录这些限制，以便读者将结果理解为研究参考信号，而非可直接用于实盘的业绩表现。"
+            en: "The evidence index explains which strategy-market pairs have validated records. Individual studies identify their observation windows, explain the modeled fills and fees, and link to supporting files where available. Provider data can be revised and a proxy can behave differently from the instrument it represents.",
+            zh: "证据索引列明哪些策略与市场组合具备已验证记录。各专题会说明观察区间、成交与费用假设，并在具备公开文件时提供链接。数据商可能修订历史行情，代理品种的表现也可能与所代表的资产不同。"
           }
         ]
       },
@@ -63,12 +77,44 @@ const CONTENT_PAGES = {
         heading: { en: "Research goals and engineering", zh: "研究目标与工程" },
         paragraphs: [
           {
-            en: "QuantArenas is built to support structured research. Stock strategies include readable pseudocode, tags, and suggested comparisons. EA analyses include signal logic breakdowns, parameter descriptions, and backtest performance with equity curves. The platform complements academic papers and practitioner notes by giving a standardized output for exploration and comparison.",
-            zh: "QuantArenas 的构建目标是支持结构化研究。股票策略附带可读性强的伪代码、标签以及建议比较对象。EA 分析包含信号逻辑拆解、参数说明以及带有净值曲线的回测表现。平台希望通过提供标准化输出，补充学术论文与实务研究笔记的探索与比较价值。"
+            en: "Start with the rule description, then compare return and drawdown over identical periods. Where evidence is available, inspect the stored positions, price dates and benchmark alongside the published metric. Read the execution assumptions before comparing two EA simulations.",
+            zh: "先读规则说明，再比较相同区间的收益和回撤。有证据的结果可将公开指标与记录的仓位、行情日期及基准一同核查。对比两项 EA 模拟前，请先核对执行假设。"
           },
           {
-            en: "From an engineering perspective, the platform emphasizes deterministic pipelines, limited external dependencies, and open inspection of assumptions. The EA analysis pipeline uses GLM-5.1 for MQL5 parsing and backtrader for execution, both running in a reproducible, script-driven workflow. The site also serves as a log of iterations, showing how strategies and EA analyses evolve as new evidence is added.",
-            zh: "从工程角度看，平台强调确定性流水线、尽量有限的外部依赖，以及对各项假设的开放式检视。EA 分析流水线使用 GLM-5.1 进行 MQL5 解析，使用 backtrader 执行回测，两者均在可复现的脚本驱动工作流中运行。本站同时也是一个迭代记录，展示策略与 EA 分析如何随着新增证据而不断演化。"
+            en: "Quant Arena publishes the research and maintains the data processing and comparison tools. An EA's CodeBase author is responsible for the source program. A catalog summary does not establish that the converted rules match the original program in every market condition.",
+            zh: "Quant Arena 发布研究并维护数据处理及对比工具。EA 的源程序由 MQL5 代码库署名的作者发布。目录中的摘要不足以证明转换后的规则在各种市场条件下都和原程序一致。"
+          },
+          {
+            en: { type: "resources", items: [
+              { label: "Methodology and model assumptions", href: "/methodology/" },
+              { label: "Published strategy evidence", href: "/evidence/" },
+              { label: "Research and replication files", href: "/research/" }
+            ] },
+            zh: { type: "resources", items: [
+              { label: "方法论与模型假设", href: "/zh/methodology/" },
+              { label: "已发布的策略证据", href: "/zh/evidence/" },
+              { label: "研究和复现文件", href: "/zh/research/" }
+            ] }
+          }
+        ]
+      },
+      {
+        id: "corrections",
+        heading: { en: "Corrections and contact", zh: "纠错与联系" },
+        paragraphs: [
+          {
+            en: "For a research correction, broken data link, or source attribution issue, email chenpeihao1997@gmail.com. Include the page URL, the strategy or EA ID, and the market and observation dates if relevant. A reproducible example helps compare the published claim with the source, input snapshot or verifier output.",
+            zh: "如需提交研究纠错、报告数据链接失效或反馈来源署名问题，请发邮件至 chenpeihao1997@gmail.com。请附上页面网址、策略或 EA 编号，以及涉及的市场和观察日期。可复现的例子有助于核对公开结论、源码、输入快照和复核结果。"
+          },
+          {
+            en: { type: "resources", items: [
+              { label: "Changes and corrections", href: "/changelog/" },
+              { label: "Privacy and email contact", href: "/privacy-policy/" }
+            ] },
+            zh: { type: "resources", items: [
+              { label: "变更与修正记录", href: "/zh/changelog/" },
+              { label: "隐私与邮件联系", href: "/zh/privacy-policy/" }
+            ] }
           }
         ]
       },
@@ -93,8 +139,8 @@ const CONTENT_PAGES = {
         heading: { en: "Risk and usage disclaimer", zh: "风险与使用免责声明" },
         paragraphs: [
           {
-            en: "All information on this site is for educational and research purposes only. It is not financial advice, and it should not be construed as an offer to buy or sell any security, derivative, or cryptocurrency. Past performance does not guarantee future results, and every strategy can experience prolonged losses or underperformance. EA backtests are conducted on limited historical data and do not account for slippage, spread, or commission costs.",
-            zh: "本站所有信息仅用于教育与研究目的。其内容不构成金融建议，也不应被解读为对任何证券、衍生品或加密资产的买卖要约。过往表现并不保证未来结果，任何策略都可能经历长期亏损或表现不及预期。EA 回测基于有限的历史数据，且未计入滑点、点差与佣金成本。"
+            en: "All information on this site is for education and research. It is not financial advice or an offer to buy or sell securities, derivatives, or cryptocurrency. The baseline EA simulation applies a modeled commission. Broker spreads, fees and order handling can differ. A study using a separate replay model describes its own assumptions.",
+            zh: "本站信息仅供教育和研究，不构成金融建议，也不构成证券、衍生品或加密资产的买卖要约。EA 基础模拟计入模型设定的佣金。券商的点差、费用和订单处理可能不同。采用独立重放模型的研究会列出各自的假设。"
           },
           {
             en: "Use this material at your own risk. If you act on any idea presented here, you are responsible for evaluating whether it is appropriate for your risk tolerance, time horizon, and regulatory environment. QuantArenas makes no warranties about the accuracy or completeness of the data, and it does not provide tax, legal, or investment guidance.",
@@ -110,14 +156,14 @@ const CONTENT_PAGES = {
       en: "How QuantArenas evaluates stock strategies and MQL5 Expert Advisors using consistent, reproducible methods.",
       zh: "QuantArenas 如何使用一致、可复现的方法评估股票策略与 MQL5 Expert Advisor。"
     },
-    updated: "2026-11-06",
+    updated: "2026-12-02",
     sections: [
       {
         heading: { en: "Strategy Arena methodology", zh: "策略竞技场方法论" },
         paragraphs: [
           {
-            en: "The stock strategy pipeline starts with a shared data universe. Daily adjusted close series are pulled for each instrument, aligned to a common start date, and normalized to a base value for comparison across assets. The instruments cover index, commodity, and FX proxies that are widely traded and have long public histories. Only daily frequency is used in the core pipeline to reduce noise and to keep the same sampling for every strategy.",
-            zh: "股票策略流水线始于一个共享的数据池。我们为每个标的提取日度复权收盘价序列，将其对齐到统一起始日期，并归一化至同一基准值，以便进行跨资产比较。所选标的覆盖交易活跃、公开历史较长的指数、商品与外汇代理品种。核心流水线仅使用日频数据，以减少噪声，并确保所有策略采用一致的采样频率。"
+            en: "The daily engine uses public market data collected through yfinance. Equity fund prices are adjusted for splits and dividends. Strategies may have different eligible instruments and start dates. Before comparing returns, check that the instrument, observation dates and benchmark match. The market and signal pages show the actual data cutoff.",
+            zh: "日线引擎使用通过 yfinance 获取的公共行情，股票基金的价格会对拆股和分红作调整。不同策略适用的标的和起始日期可能不同。比较收益前，请先核对标的、观察日期和基准是否一致。市场与信号页面会显示实际的数据截止日期。"
           }
         ]
       },
@@ -125,12 +171,24 @@ const CONTENT_PAGES = {
         heading: { en: "EA Arena methodology", zh: "EA 竞技场方法论" },
         paragraphs: [
           {
-            en: "The EA Arena uses an LLM-assisted pipeline to analyze MQL5 Expert Advisors. First, the MQ5 source code is parsed by GLM-5.1 into a structured JSON representation capturing indicators, entry/exit rules, parameters, and strategy type. Second, auto-convertible EAs are translated into Python backtrader strategies using a template-based code generator that maps MQL5 indicator calls to backtrader equivalents. Third, generated strategies are backtested on one year of H1 data for EUR/USD, GBP/USD, USD/JPY and gold with the same account for every EA: $10,000, 1:100 leverage, the EA's own lot size converted to contract units (100,000 per currency lot, 100 ounces per gold lot), one order at a time, and a broker-style stop-out when equity falls to 10% of the starting balance.",
-            zh: "EA 竞技场使用 LLM 辅助流水线分析 MQL5 Expert Advisor。首先，MQ5 源代码由 GLM-5.1 解析为结构化 JSON，捕获指标、入场/出场规则、参数与策略类型。其次，可自动转换的 EA 通过基于模板的代码生成器翻译为 Python backtrader 策略，将 MQL5 指标调用映射为 backtrader 等价物。第三，生成的策略在 EUR/USD、GBP/USD、USD/JPY 和黄金一年的 H1 数据上回测，所有 EA 使用同样的账户：1 万美元、1:100 杠杆、EA 自己的手数（按合约换算：外汇每手 10 万单位，黄金每手 100 盎司）、一次只下一张单，净值跌到初始资金的 10% 时按券商规则强制平仓。"
+            en: "Language-model-assisted analysis extracts rules and parameters from the MQL5 source. The simulator runs supported conversions with Python and Backtrader. The hourly batch preserves the archived bar timestamps for EUR/USD, GBP/USD, USD/JPY and the gold futures proxy GC=F. Baseline assumptions include a USD 10,000 starting balance, 1:100 leverage, one order at a time, a modeled commission, and a stop-out when equity falls to 10% of the starting balance. Broker spreads and order handling can differ.",
+            zh: "模型辅助分析从 MQL5 源码中提取规则和参数。支持转换的策略由 Python 和 Backtrader 模拟。小时线批次保留 EUR/USD、GBP/USD、USD/JPY 和黄金期货代理 GC=F 的封存 K 线时间戳。基础假设包括 1 万美元初始资金、1:100 杠杆、一次只处理一张订单、按模型计佣金，以及净值跌至初始资金 10% 时强制平仓。实际券商的点差和订单处理可能不同。"
           },
           {
-            en: "EAs that rely on MT5-specific features (custom indicators, DLL calls, or MQL5-only objects) are classified as manual-convert or mt5-only and are documented without backtesting. The convertibility classification ensures that only strategies with a reliable Python translation enter the backtest pipeline, keeping results comparable and interpretable.",
-            zh: "依赖 MT5 专有特性的 EA（自定义指标、DLL 调用或 MQL5 专属对象）被分类为手动转换或仅限 MT5，仅进行文档化而不执行回测。可转换性分类确保只有具备可靠 Python 翻译的策略进入回测流水线，从而保持结果的可比性与可解释性。"
+            en: "The catalog shows evidence status separately from the code assessment. A utility or an unsuccessful conversion contributes no result to the ranking. The ranking also excludes results that fail the hourly clock or data quality checks, including too few trades and duplicated result summaries. A passing result supports comparison within this model. The separate historical MT5 comparison uses different feeds and execution models, so it cannot establish exact replication.",
+            zh: "目录会将证据状态与源码评估分开显示。辅助工具或转换未成功的条目不参与排名。排名也会排除未通过小时线时钟或数据质量检查的结果，包括交易太少与回测摘要重复。通过检查的结果适合在同一模型内比较。另附的历史 MT5 对照使用了不同的行情和执行模型，不能据此证明完全复现。"
+          },
+          {
+            en: { type: "resources", items: [
+              { label: "Hourly batch manifest and recorded input hashes", href: "/data/ea_backtest_cohort.json" },
+              { label: "EA backtest ranking", href: "/ea-ranking/" },
+              { label: "Historical native MT5 comparison and limitations", href: "/mt5-comparison/" }
+            ] },
+            zh: { type: "resources", items: [
+              { label: "小时线批次和输入校验记录", href: "/data/ea_backtest_cohort.json" },
+              { label: "EA 回测排名", href: "/zh/ea-ranking/" },
+              { label: "历史 MT5 原生对照与限制", href: "/zh/mt5-comparison/" }
+            ] }
           }
         ]
       },
@@ -142,8 +200,8 @@ const CONTENT_PAGES = {
             zh: "日线策略引擎采用合成的收盘价收益计算：根据截至第 t 日收盘的数据确定目标仓位，并用它计算从第 t 日收盘到第 t+1 日收盘的收益。这假设能在决策当日收盘价配置仓位，并不是实际记录的次日开盘或次日收盘成交，执行假设可能偏乐观。信号页分别显示最新目标仓位，以及获得最后一个已观察区间收益的前一日仓位。转换后的 EA 则在 H1 数据上使用下一根柱开盘成交。单凭这些时间约定不能证明每个底层规则都不存在前视偏差。"
           },
           {
-            en: "Transaction costs, slippage, and financing are not modeled in the baseline scores. The purpose is relative comparison across strategies, not a broker ready profit and loss statement. Readers should assume that high turnover models will perform worse in live conditions, and that liquidity constraints may invalidate some signals.",
-            zh: "基准评分并未纳入交易成本、滑点与融资成本。评分的目的是进行策略之间的相对比较，而不是生成可直接用于券商层面的损益报表。读者应假设，高换手模型在实盘中的表现很可能更差，而流动性约束也可能使部分信号失效。"
+            en: "Daily baseline scores omit transaction costs, slippage and financing. The cost view replays recorded exposures at 0, 5, 10 and 25 basis points per unit of turnover. Compare results only within identical assets, dates, return inputs and starting anchors. Financing, borrowing, funding, taxes and market impact remain outside that model.",
+            zh: "日线基础评分不计交易成本、滑点和融资成本。成本页面按每单位换手 0、5、10、25 个基点复算已记录的仓位。只在相同资产、日期、输入收益及起始基准下比较结果。该模型未覆盖融资、借贷、资金费、税费和市场冲击。"
           }
         ]
       },
@@ -151,12 +209,28 @@ const CONTENT_PAGES = {
         heading: { en: "Evidence, observation dates and accounting corrections", zh: "证据、观察日期与计算修正" },
         paragraphs: [
           {
-            en: "The first evidence release covers six strategies on SPY, gold and bitcoin (18 pairs). The /evidence/ pages link actual configurations, code identity, daily derived records, simulated position changes and a standalone arithmetic verifier. Replay checks recorded arithmetic, not independent regeneration of decisions from a fresh provider download. Original inputs are retained privately; adjusted historical prices can be revised. Other strategies are not claimed to have complete evidence bundles.",
-            zh: "首批证据覆盖六个策略在 SPY、黄金和比特币上的 18 组结果。/zh/evidence/ 页面提供实际配置、代码标识、每日衍生记录、模拟仓位变化和独立算术复核脚本。复核检查的是已记录的计算，并不等于用重新下载的行情独立重算了策略决策。原始输入私下保留；历史复权价格可能被修订。其他策略尚不宣称具备完整证据包。"
+            en: "The public evidence index records coverage for the declared strategy-market pairs. A validated bundle links the run configuration, code identity, derived daily records, simulated position changes and an arithmetic verifier. The verifier recomputes the published accounting from recorded data. Independent reconstruction of the original decisions would also require the exact source code and provider inputs. Original input files are retained privately, and adjusted prices can be revised by providers.",
+            zh: "公开证据索引记录已声明的策略与市场组合的覆盖情况。通过验证的证据包提供运行配置、代码标识、每日衍生记录、模拟仓位变化和算术复核工具。该工具从已记录的数据重新计算公开账目。要独立重建原始决策，还需要完全相同的源程序和数据商输入。原始输入文件由站点私下保留，数据商也可能修订复权价格。"
           },
           {
-            en: "Daily builds exclude bars dated today in UTC or later for every market. This deliberately delayed cutoff is not exchange-calendar aware; the actual observation date and build time are separate. From this release, WFO targets are stitched first and returns recomputed from the previous published target, including fold boundaries; skipped folds retain defaults. Earlier results could use a different candidate's preceding exposure. The evidence index records same-input accounting differences separately from changes to overlapping published history and retains correction snapshots.",
-            zh: "日构建对所有市场统一排除当前 UTC 日期及之后的数据。这是刻意延迟、并未按交易所日历计算的截止规则；实际观察日期与构建时间分别展示。从本次发布起，先拼接滚动前推目标仓位，再根据上一日已发布的目标重算收益，调参边界也遵循相同规则；被跳过的区间保留默认仓位。旧结果可能在边界使用另一候选规则此前的仓位。证据索引分别记录同一输入下的计算差异与新旧发布历史重叠区间的变化，并保留修正快照。"
+            en: "Daily builds exclude bars dated today in UTC or later for every market. This deliberately delayed cutoff does not use exchange calendars. The actual observation date and build time are shown separately. The engine assembles walk-forward targets before recomputing returns from the previous published target, including at fold boundaries. Skipped folds retain defaults. The evidence index records same-input accounting differences separately from changes to overlapping published history and retains correction snapshots.",
+            zh: "日构建对所有市场统一排除当前 UTC 日期及之后的数据。这个刻意延迟的截止规则不按交易所日历计算。页面分别显示实际观察日期和构建时间。引擎先拼接滚动前推目标仓位，再根据上一日已发布的目标重算收益，调参边界也遵循同一规则。被跳过的区间使用默认仓位。证据索引分别记录同一输入下的计算差异与新旧发布历史重叠区间的变化，并保留修正快照。"
+          },
+          {
+            en: { type: "resources", items: [
+              { label: "Evidence coverage, recorded runs and corrections", href: "/evidence/" },
+              { label: "Machine-readable current evidence index", href: "/data/evidence/index.json" },
+              { label: "Trading cost comparisons", href: "/costs/" },
+              { label: "Daily observation dates and recorded targets", href: "/signals/" },
+              { label: "How to report a correction", href: "/about/" }
+            ] },
+            zh: { type: "resources", items: [
+              { label: "证据覆盖、运行记录与修正", href: "/zh/evidence/" },
+              { label: "机器可读的当前证据索引", href: "/data/evidence/index.json" },
+              { label: "交易成本对比", href: "/zh/costs/" },
+              { label: "日线观察日期与已记录的目标仓位", href: "/zh/signals/" },
+              { label: "如何提交纠错", href: "/zh/about/" }
+            ] }
           }
         ]
       },
@@ -173,12 +247,12 @@ const CONTENT_PAGES = {
         heading: { en: "Limitations and simplifications", zh: "局限性与简化" },
         paragraphs: [
           {
-            en: "The stock strategy pipeline assumes full allocation with no leverage and no short borrow constraints unless the strategy explicitly defines them. The EA backtest pipeline uses four instruments, one year of hourly data and a standard account, which may not match the instrument, timeframe, account size or broker settings the original EA was designed for. Both pipelines use public data sources that can differ from institutional feeds. Strategy results use walk-forward optimization only. Until 3 November 2026 the site kept the default parameters whenever they scored better over the full history, which applied to 106 of 576 strategy-and-market results; because that choice saw the whole sample, those results were slightly optimistic.",
-            zh: "股票策略流水线默认假设满仓配置，不使用杠杆，也不存在融券约束，除非策略本身有明确规定。EA 回测流水线使用四个品种、一年的小时线和统一的账户设置，可能与原 EA 设计时针对的品种、周期、资金规模或券商设置不同。两条流水线均使用可能与机构级行情存在差异的公共数据源。策略结果一律采用滚动前推优化。2026 年 11 月 3 日之前，如果默认参数在整段历史上得分更高，网站就保留默认参数，576 个“策略 × 市场”结果里有 106 个属于这种情况；这一步看过了整段样本，所以这些结果略偏乐观。"
+            en: "The strategy determines the allocation, and baseline returns have no borrow or financing charge. The archived EA instrument, chart period and account settings can differ from the original program's intended trading environment. Until 3 November 2026 the site kept the default parameters whenever they scored better over the full history. That applied to 106 of 576 strategy-market results and could favor a parameter choice informed by the full sample. Current runs no longer use that retrospective choice.",
+            zh: "策略规则决定资产配置，基础收益未计融券或融资费用。封存 EA 批次的标的、图表周期和账户设置可能与原程序适用的交易环境不同。2026 年 11 月 3 日之前，如果默认参数在整段历史上得分更高，网站就会保留默认参数，576 个策略与市场组合中有 106 个属于这种情况。这个做法可能偏向已参考全样本的参数选择。当前运行已取消这项回顾式选择。"
           },
           {
-            en: "The MQ5→Python translation may simplify or approximate some indicator calculations. Custom indicators, multi-timeframe logic, and DLL-dependent features are intentionally excluded from auto-conversion. These constraints are part of the design and should be considered when interpreting backtest results.",
-            zh: "MQ5→Python 翻译可能会简化或近似某些指标计算。自定义指标、多时间周期逻辑和依赖 DLL 的特性被有意排除在自动转换之外。这些限制本就是设计的一部分，在解读回测结果时应充分考虑。"
+            en: "A conversion can approximate or omit indicator calculations, intrabar logic, custom code and platform-specific behavior. The catalog identifies known gaps where recorded. Review the original code or a native replay before relying on a result that depends on those features.",
+            zh: "转换可能近似处理或遗漏指标计算、柱内逻辑、自定义代码和平台专有行为。目录会显示已记录的差异。若结果依赖这些特性，请先核对原始代码或原生重放。"
           }
         ]
       },
@@ -207,7 +281,7 @@ const CONTENT_PAGES = {
       en: "How QuantArenas collects, uses, and protects information.",
       zh: "QuantArenas 如何收集、使用并保护信息。"
     },
-    updated: "2026-11-12",
+    updated: "2026-12-02",
     sections: [
       {
         heading: { en: "Overview", zh: "概述" },
@@ -222,8 +296,8 @@ const CONTENT_PAGES = {
         heading: { en: "Information we collect", zh: "我们收集的信息" },
         paragraphs: [
           {
-            en: "We collect aggregate usage data such as page views, device type, and approximate location through privacy focused analytics. We do not collect names, payment data, or direct identifiers. If you contact us by email, we will receive your email address and any content you send.",
-            zh: "我们通过注重隐私的分析工具收集聚合层面的使用数据，例如页面浏览量、设备类型与大致地理位置。我们不会收集姓名、支付信息或直接身份标识符。如果你通过电子邮件联系我们，我们将收到你的邮箱地址以及你发送的内容。"
+            en: "We use analytics to measure page views, device types and aggregate engagement. If you contact us, we receive your email address and message. If you sign up for the optional newsletter, Buttondown processes the email address you submit and sends the weekly report. You can unsubscribe using the link in an email.",
+            zh: "我们使用分析工具统计页面浏览量、设备类型和汇总交互情况。若你联系我们，我们会收到你的邮箱和邮件内容。如果你自愿订阅周报，Buttondown 会处理你提交的邮箱地址并发送周报。你可通过邮件中的链接退订。"
           }
         ]
       },
@@ -240,8 +314,12 @@ const CONTENT_PAGES = {
         heading: { en: "Advertising", zh: "广告" },
         paragraphs: [
           {
-            en: "QuantArenas may display ads served by Google AdSense. AdSense may use cookies or device identifiers to show relevant ads and to measure ad performance. You can manage ad personalization in your Google account settings and opt out of interest based ads where available. Some reading pages also show one labelled ad block from Adsterra near the bottom of the page; Adsterra may use cookies or device identifiers for the same purposes. Ads are not shown on evidence, cost, AI season or legal pages. Some pages also carry clearly labelled affiliate links, for example to TradingView; if you sign up through one we may earn a commission at no cost to you. Affiliate links do not affect rankings or results.",
-            zh: "QuantArenas 可能会展示由 Google AdSense 提供的广告。AdSense 可能使用 Cookie 或设备标识符来展示相关广告并衡量广告效果。你可以在 Google 账户设置中管理广告个性化，并在可用范围内选择退出基于兴趣的广告。部分阅读类页面底部还会展示一个标注为“广告”的 Adsterra 广告位，Adsterra 可能出于同样目的使用 Cookie 或设备标识符。证据页、成本页、AI 赛季页和法律条款页不展示广告。部分页面还带有明确标注的推广链接（例如 TradingView）；你通过它注册，我们可能获得佣金，你不会多花钱。推广链接不影响本站的排名和结果。"
+            en: "Google AdSense code is limited to selected original research articles. If Google ads are served, third parties may place and read cookies in your browser or use web beacons, IP addresses or other identifiers. They may use this information for ad delivery, personalization where permitted, and measurement. Google explains its data use at https://policies.google.com/technologies/partner-sites and offers ad personalization controls at https://myadcenter.google.com/.",
+            zh: "Google AdSense 代码仅用于指定的原创研究文章。若 Google 广告实际投放，第三方可能在你的浏览器中设置并读取 Cookie，或使用网络信标、IP 地址及其他标识符。相关信息可用于广告投放、在获准时提供个性化广告及衡量广告效果。Google 的数据使用说明位于 https://policies.google.com/technologies/partner-sites，广告个性化设置位于 https://myadcenter.google.com/。"
+          },
+          {
+            en: "Some pages contain labeled affiliate links. The linked service applies its own privacy policy when you open its link or register. We may receive a commission if you sign up through an affiliate link. Affiliate arrangements do not affect rankings or results. Ko-fi opens when you choose the support link and processes any contribution under its own terms.",
+            zh: "部分页面含有标明的推广链接。你打开链接或注册时，对方服务适用自己的隐私政策。如果你通过推广链接注册，我们可能收到佣金。推广关系不影响排名或结果。Ko-fi 在你主动点击支持链接时打开，并按其自身条款处理打赏。"
           }
         ]
       },
@@ -249,8 +327,8 @@ const CONTENT_PAGES = {
         heading: { en: "Data sharing and retention", zh: "数据共享与保留" },
         paragraphs: [
           {
-            en: "We do not sell personal data. We share limited analytics data with our service providers solely to operate and improve the site. Data is retained only as long as needed for analytics and compliance purposes.",
-            zh: "我们不会出售个人数据。我们仅会在运营与改进网站所必需的范围内，与服务提供商共享有限的分析数据。数据仅在满足分析与合规目的所需的期限内保留。"
+            en: "Analytics, newsletter and advertising services process information for the purposes described above. Their own policies govern how long they retain the information they receive. Links to external services can send a request directly to the destination site.",
+            zh: "分析、周报和广告服务会按上述用途处理信息。各服务收到信息后的保留期限由其政策规定。访问外部服务的链接时，浏览器可能直接向目标站点发送请求。"
           }
         ]
       },
@@ -1699,10 +1777,11 @@ const RESEARCH_ARTICLES = [
       "zh": "我们试着回测了 1063 个免费 MT5 EA，最后留下了什么"
     },
     "summary": {
-      "en": "Free MetaTrader 5 EAs from the MQL5 CodeBase, converted automatically and tested on four markets for one year. More than half could not be converted at all. Of the 1,123 results we trust, about half made money — but on currencies the typical EA ended flat, only 30 EAs were profitable on all four markets, and one in five gold runs wiped out the account.",
-      "zh": "来自 MQL5 代码库的免费 MetaTrader 5 智能交易系统，经自动转换后在四个市场上测试了一年。一半以上根本没法转换；在 1123 个可信的结果里，大约一半赚钱——但在外汇上，典型的 EA 基本不赚不亏，只有 30 个 EA 在四个市场上都盈利，黄金上每五次回测就有一次把账户亏光。"
+      "en": "In this historical test, we attempted to convert 1,063 free MetaTrader 5 EAs and run them on four markets. More than half of the planned EA-market runs used entry logic the converter did not support. Of the 1,123 accepted results, about half were profitable. Only 30 EAs were profitable on all four markets in this batch.",
+      "zh": "在这次历史测试中，我们尝试转换 1063 个免费 MetaTrader 5 EA，并在四个市场上运行。计划中的 EA 与市场组合有一半以上采用了转换器不支持的开仓逻辑。在 1123 项通过筛选的结果中，约一半盈利。本批次中，仅有 30 个 EA 在四个市场上都盈利。"
     },
     "date": "2026-11-03",
+    "updated": "2026-12-02",
     "readTime": "3 min read",
     "category": "EA Research",
     "featured": false,
@@ -1720,12 +1799,20 @@ const RESEARCH_ARTICLES = [
         },
         "paragraphs": [
           {
-            "en": "**Update, 3 November 2026:** after publishing we found 85 EAs whose converted versions produce exactly the same backtest as another EA on every market — for example 14 unrelated EAs with identical results. The conversion evidently lost what made them different, so their 298 runs are no longer counted, and the figures below have been recalculated. Most of them were profitable on gold, so the gold numbers fell the most. All figures here come from the test on hourly data from May 2025 to May 2026. Since 4 November 2026 every EA is re-run each month on the latest twelve months, so the numbers on the EA pages differ slightly from this article.",
-            "zh": "**2026 年 11 月 3 日更新：** 文章发布后我们发现，有 85 个 EA 转换后的回测在每个市场上都和另一个 EA 一模一样——比如有 14 个毫不相干的 EA 结果完全相同。这说明转换丢掉了它们各自的特点，所以这 298 次运行不再计入，下面的数字都已重新计算。这些结果大多在黄金上赚钱，所以黄金相关的数字变化最大。文中所有数字都来自 2025 年 5 月至 2026 年 5 月小时线上的那次测试。2026 年 11 月 4 日起，每个 EA 每月都会用最近 12 个月的数据重跑一次，所以 EA 页面上的数字和本文会略有不同。"
+            "en": "**Historical batch, corrected 3 November 2026:** We found 85 converted EAs with the same backtest summaries as other EAs across all markets. We excluded the 298 affected runs and recalculated the figures below. The exclusion changed the gold figures the most because most excluded runs had been profitable on gold. The figures here still describe the May 2025 to May 2026 hourly test. The current ranking links a separate archived batch and may display different results.",
+            "zh": "**历史批次，2026 年 11 月 3 日修正：** 我们发现 85 个转换后的 EA 在所有市场上的回测摘要都与其他 EA 相同。我们排除了受到影响的 298 次运行，并重新计算下文的数字。被排除的运行大多在黄金上盈利，因此黄金数字变化最大。这里的数字仍对应 2025 年 5 月至 2026 年 5 月的小时线测试。当前排名链接到另外封存的批次，结果可能不同。"
           },
           {
-            "en": "The EA Arena catalogs 1,515 Expert Advisors published on the MQL5 CodeBase. For 1,063 of them we translated the MQL5 source into Python automatically and backtested it on one year of hourly data (May 2025 to May 2026) for EUR/USD, GBP/USD, USD/JPY and gold. Every EA got the same account: $10,000, 1:100 leverage, the EA's own lot size (100,000 units per currency lot, 100 ounces per gold lot), one order at a time, the same commission, and a broker-style stop-out when equity falls below 10% of the starting balance.",
-            "zh": "EA 竞技场收录了 MQL5 代码库里公开的 1515 个智能交易系统。其中 1063 个，我们把 MQL5 源码自动翻译成 Python，在欧元/美元、英镑/美元、美元/日元和黄金一年的小时线数据（2025 年 5 月到 2026 年 5 月）上回测。所有 EA 用同样的账户条件：1 万美元本金、1:100 杠杆、按 EA 自己设定的手数下单（外汇每手 10 万单位，黄金每手 100 盎司）、同一时间只有一张挂单、相同的佣金，净值跌破初始资金 10% 时像券商一样强制平仓。"
+            "en": "We selected 1,063 MQL5 CodeBase entries from a catalog of 1,515 for automated Python conversion. The planned test covered four markets: EUR/USD, GBP/USD, USD/JPY and gold, with hourly data from May 2025 to May 2026. Runs that could execute used the same modeled account: $10,000, 1:100 leverage, the EA's lot size, one order at a time, a fixed commission rule, and a stop-out below 10% of starting equity.",
+            "zh": "我们从收录的 1515 个 MQL5 代码库条目中选出 1063 个尝试自动转换为 Python。计划测试覆盖 EUR/USD、GBP/USD、USD/JPY 和黄金四个市场，使用 2025 年 5 月至 2026 年 5 月的小时线。可执行的运行采用相同账户模型：1 万美元初始资金、1:100 杠杆、EA 自身的手数、一次一张订单、统一的佣金规则，以及净值跌破初始资金的 10% 时强制平仓。"
+          },
+          {
+            "en": { "type": "resources", "items": [
+              { "label": "Current EA ranking and batch manifest", "href": "/ea-ranking/" }
+            ] },
+            "zh": { "type": "resources", "items": [
+              { "label": "当前 EA 排名和批次记录", "href": "/zh/ea-ranking/" }
+            ] }
           }
         ]
       },
