@@ -50,7 +50,10 @@ const EA_CATEGORY_COLORS = {
   Unclassified: "#475569"
 };
 
+const EA_EVIDENCE_FILTERS = ["h1", "case", "no-h1"];
+
 function eaArenaState(route) {
+  const evidence = route.params.get("evidence");
   return {
     search: route.params.get("q") || "",
     category: route.params.get("cat") || "",
@@ -59,7 +62,8 @@ function eaArenaState(route) {
     rating: route.params.get("rating") || "",
     sort: route.params.get("sort") || "name",
     analyzed: route.params.get("analyzed") === "1",
-    view: route.params.get("view") || "grid"
+    view: route.params.get("view") === "list" ? "list" : "grid",
+    evidence: EA_EVIDENCE_FILTERS.includes(evidence) ? evidence : ""
   };
 }
 
@@ -198,6 +202,71 @@ function isEAAnalyzed(ea) {
   return Boolean(ea && (ea.analyzed || store.eaAnalysis[ea.id]));
 }
 
+// These two EA-specific investigations are linked in the static catalog.
+const EA_ORIGINAL_CASES = new Map([
+  ["EA-1016", {
+    en: ["/ea-pages/EA-1016.html", "Read the original demo-account walkthrough"],
+    zh: ["/ea-pages/zh/EA-1016.html", "查看模拟账户操作案例"]
+  }],
+  ["EA-17774", {
+    en: ["/research/ea-17774-trailing-stop-tick-replay/", "Read the original tick replay study"],
+    zh: ["/zh/research/ea-17774-trailing-stop-tick-replay/", "查看逐笔重放研究"]
+  }]
+]);
+
+function eaCatalogH1Count(ea) {
+  return Number.isInteger(ea.h1) && ea.h1 >= 0 && ea.h1 <= EA_MARKETS.length ? ea.h1 : null;
+}
+
+function hasEAPublishedCase(ea) {
+  return ea.mt5 === true || EA_ORIGINAL_CASES.has(ea.id);
+}
+
+function matchesEACatalogEvidence(ea, evidence) {
+  const h1 = eaCatalogH1Count(ea);
+  if (evidence === "h1") return h1 > 0;
+  if (evidence === "case") return hasEAPublishedCase(ea);
+  if (evidence === "no-h1") return h1 === 0;
+  return true;
+}
+
+function renderEAEvidenceFilters(all, selected, isZh) {
+  const labels = isZh ? {
+    "": "全部",
+    h1: "有可比 H1 模拟",
+    case: "原创案例或原生 MT5 对照",
+    "no-h1": "暂无可比 H1 结果"
+  } : {
+    "": "All",
+    h1: "Comparable H1 simulations",
+    case: "Original case or MT5 comparison",
+    "no-h1": "No comparable H1 results"
+  };
+  const heading = isZh ? "证据" : "Evidence";
+  const chips = ["", ...EA_EVIDENCE_FILTERS].map(key => {
+    const count = all.filter(ea => matchesEACatalogEvidence(ea, key)).length;
+    return `<button type="button" class="ea-chip${key === selected ? " active" : ""}" data-ea-evidence="${key}" aria-pressed="${key === selected}">${labels[key]} <span class="ea-chip-count">${count}</span></button>`;
+  }).join("");
+  const incomplete = all.some(ea => eaCatalogH1Count(ea) === null);
+  return `<div class="ea-filter-row">
+    <span class="ea-filter-label">${heading}</span>
+    <div class="ea-chips" role="group" aria-label="${heading}">${chips}</div>
+  </div>
+  ${incomplete ? `<p class="small-note">${isZh ? "部分条目缺少证据索引，可在详情页查看记录。" : "The evidence index is incomplete. Open individual EA pages to see their records."}</p>` : ""}`;
+}
+
+function renderEAPublishedLinks(ea, isZh) {
+  const links = [];
+  const study = EA_ORIGINAL_CASES.get(ea.id)?.[isZh ? "zh" : "en"];
+  if (study) links.push(study);
+  if (ea.mt5 === true) {
+    links.push([`/${isZh ? "zh/" : ""}mt5-comparison/`,
+      isZh ? "查看含该 EA 的历史 MT5 对照" : "Read the historical MT5 comparison for this EA"]);
+  }
+  return links.length ? `<p class="small-note">${links.map(([url, label]) =>
+    `<a href="${url}">${label}</a>`).join(" · ")}</p>` : "";
+}
+
 function renderEAArena(route) {
   const s = eaArenaState(route);
   const all = store.eaCatalog || [];
@@ -217,6 +286,7 @@ function renderEAArena(route) {
   if (s.blowup) items = items.filter((ea) => ea.blowup === s.blowup);
   if (s.rating) items = items.filter((ea) => String(ea.rating) === s.rating);
   if (s.analyzed) items = items.filter(isEAAnalyzed);
+  if (s.evidence) items = items.filter((ea) => matchesEACatalogEvidence(ea, s.evidence));
 
   items.sort((a, b) => {
     switch (s.sort) {
@@ -280,7 +350,7 @@ function renderEAArena(route) {
     )
     .join("");
 
-  const filterKey = JSON.stringify([s.search, s.category, s.risk, s.blowup, s.rating, s.analyzed, s.sort]);
+  const filterKey = JSON.stringify([s.search, s.category, s.risk, s.blowup, s.rating, s.analyzed, s.sort, s.evidence]);
   if (filterKey !== eaListFilterKey) {
     eaListFilterKey = filterKey;
     eaVisibleCount = EA_PAGE_SIZE;
@@ -301,9 +371,14 @@ let eaVisibleCount = EA_PAGE_SIZE;
 let eaListFilterKey = "";
 let eaCurrentItems = [];
 let eaRefocusSearch = false;
+let eaRefocusEvidence = false;
 
 function renderEACard(ea) {
       const analysis = isEAAnalyzed(ea);
+      const h1 = eaCatalogH1Count(ea);
+      const isZh = getLang() === "zh";
+      const caseLabel = ea.mt5 === true ? (isZh ? "历史 MT5 对照" : "Historical MT5 comparison")
+        : isZh ? "原创案例" : "Original case";
       return `
       <a class="ea-card" href="?page=ea-detail&id=${ea.id}" data-ea-id="${ea.id}">
         <div class="ea-card-header">
@@ -316,7 +391,9 @@ function renderEACard(ea) {
           ${eaCategoryBadge(ea.category || "Unclassified")}
           ${eaRiskBadge(ea.overall_risk)}
           ${ea.blowup && ea.blowup !== "low" ? eaBlowupBadge(ea.blowup) : ""}
-          ${ea.bt === 0 ? eaNoBacktestBadge() : ""}
+          ${h1 > 0 ? `<span class="ea-nobt-badge">${isZh ? `H1 模拟 · ${h1} 个品种` : `H1 simulations · ${h1} markets`}</span>`
+            : h1 === 0 || ea.bt === 0 ? eaNoBacktestBadge() : ""}
+          ${hasEAPublishedCase(ea) ? `<span class="ea-nobt-badge">${caseLabel}</span>` : ""}
         </div>
         <div class="ea-card-footer">
           <span class="ea-card-author">${ea.author || t("common.unknown")}</span>
@@ -337,7 +414,7 @@ function renderEAArenaPage(s, all, items, analyzedCount, catChips, riskChips, ra
           · <a href="/${getLang() === "zh" ? "zh/" : ""}mt5-comparison/">${getLang() === "zh" ? "15 个 EA 的原生 MT5 历史对照 →" : "Native MT5 comparison: 15 EAs →"}</a></p>
       </div>
       <div class="ea-toolbar">
-        <input type="search" class="ea-search" placeholder="${getLang() === "zh" ? "按名称、ID 或作者搜索 EA…" : "Search EAs by name, ID, or author…"}" value="${s.search}" data-ea-search />
+        <input type="search" class="ea-search" placeholder="${getLang() === "zh" ? "按名称、ID 或作者搜索 EA…" : "Search EAs by name, ID, or author…"}" value="${escapeHtml(s.search)}" data-ea-search />
         <select class="ea-sort" data-ea-sort>
           <option value="name" ${s.sort === "name" ? "selected" : ""}>${getLang() === "zh" ? "名称 A-Z" : "Name A-Z"}</option>
           <option value="category" ${s.sort === "category" ? "selected" : ""}>${getLang() === "zh" ? "分类" : "Category"}</option>
@@ -354,6 +431,7 @@ function renderEAArenaPage(s, all, items, analyzedCount, catChips, riskChips, ra
     </div>
 
     <div class="ea-filters">
+      ${renderEAEvidenceFilters(all, s.evidence, getLang() === "zh")}
       <div class="ea-filter-row">
         <span class="ea-filter-label">${getLang() === "zh" ? "分类" : "Category"}</span>
         <div class="ea-chips">${catChips}</div>
@@ -377,6 +455,16 @@ function renderEAArenaPage(s, all, items, analyzedCount, catChips, riskChips, ra
 
 function bindEAArena(route) {
   const s = eaArenaState(route);
+  document.querySelectorAll("[data-ea-evidence]").forEach((button) => {
+    if (eaRefocusEvidence && button.dataset.eaEvidence === s.evidence) {
+      eaRefocusEvidence = false;
+      button.focus();
+    }
+    button.addEventListener("click", () => {
+      eaRefocusEvidence = true;
+      eaNavigate({ evidence: button.dataset.eaEvidence === s.evidence ? "" : button.dataset.eaEvidence });
+    });
+  });
   let searchTimer;
   const searchInput = document.querySelector("[data-ea-search]");
   if (searchInput) {
@@ -585,7 +673,8 @@ function renderEADetail(route) {
           ${ea.absorbed_by ? `<span class="ea-absorbed-badge">${getLang() === "zh" ? "已吸收" : "Absorbed"}</span>` : ""}
         </div>
         <h1>${ea.name || (getLang() === "zh" ? "未知 EA" : "Unknown EA")}</h1>
-        ${renderEAEvidenceStatus(evidence, isZh)}
+        ${renderEAEvidenceStatus(evidence, isZh, ea.mt5 === true)}
+        ${renderEAPublishedLinks(ea, isZh)}
         <p class="ea-detail-desc">${ea.description || (getLang() === "zh" ? "暂无描述。" : "No description available.")}</p>
       </div>
 
@@ -617,16 +706,16 @@ function eaEvidence(ea, analysis, raw) {
   return { state, records, markets };
 }
 
-function renderEAEvidenceStatus(evidence, isZh) {
+function renderEAEvidenceStatus(evidence, isZh, hasHistoricalMT5) {
   const markets = evidence.markets.join(", ");
   const copy = isZh ? {
-    tested: ["已有 Python 小时线模拟", `可比较的品种为 ${markets}。原生 MT5 执行仍待核验。`],
+    tested: ["已有 Python 小时线模拟", `可比较的品种为 ${markets}。${hasHistoricalMT5 ? "历史 MT5 对照使用单独的批次和执行假设。" : "原生 MT5 执行仍待核验。"}`],
     source: ["仅有源码分析", "本 EA 暂无可参考的回测记录。"],
     failed: ["转换或运行失败", "自动运行没有得到可比较的模拟结果。"],
     limited: ["模拟证据不足", "已记录的模拟结果无法用于比较策略表现。"],
     utility: ["辅助工具", "此工具用于辅助交易或管理仓位，因此不报告独立策略收益。"]
   } : {
-    tested: ["Python H1 simulation available", `Comparable markets: ${markets}. Native MT5 execution remains unverified.`],
+    tested: ["Python H1 simulation available", `Comparable markets: ${markets}. ${hasHistoricalMT5 ? "The historical MT5 comparison uses a separate batch and execution assumptions." : "Native MT5 execution remains unverified."}`],
     source: ["Source notes only", "No usable backtest is recorded for this EA."],
     failed: ["Conversion or run failed", "The automated run produced no comparable simulation."],
     limited: ["Simulation inconclusive", "The recorded runs provide no comparable performance result."],

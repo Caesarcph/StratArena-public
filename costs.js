@@ -10,6 +10,7 @@
   const byId = id => document.getElementById(`cost-${id}`);
   const controls = Object.fromEntries(["universe", "cost", "window", "strategy"].map(key => [key, byId(key)]));
   const status = byId("status");
+  const comparisonCard = byId("comparison-card");
   let index, pairs = [], universes, state, selected, chartCache, plotted, request = 0, controller;
   let activeUniverse, universeRequest = 0;
   const shardCache = new Map(); // Bounded by this pinned catalog's declared universes.
@@ -143,9 +144,19 @@
     byId("chart-status").textContent = "";
     byId("results").replaceChildren(); byId("metrics").replaceChildren();
     byId("universe-download").hidden = true;
+    if (comparisonCard) comparisonCard.hidden = true;
   }
   async function activateState(message = "") {
     const token = ++universeRequest, group = universes.get(state.universe);
+    if (state.comparison?.invalid || isStaleComparison()) {
+      clearComparison();
+      app.setAttribute("aria-busy", "false");
+      Object.values(controls).forEach(select => { select.disabled = true; });
+      byId("copy").disabled = true;
+      status.textContent = comparisonCard ? "" : T.queryReset;
+      renderComparison([]);
+      return;
+    }
     if (activeUniverse === state.universe) {
       render(); status.textContent = message;
       Object.values(controls).forEach(select => { select.disabled = false; });
@@ -209,18 +220,38 @@
       const valid = key === "cost" ? BPS.map(String).includes(value) : key === "window" ? WINDOWS.includes(value) : universes.has(value);
       if (valid) next[key] = value; else reset = true;
     }
+    if (query.has("compare")) {
+      const ids = query.get("compare").split(",");
+      const symbol = query.get("symbol");
+      const snapshot = query.get("snapshot");
+      const symbolGroup = symbol === null ? null : [...universes.values()].find(item =>
+        item.kind === "single" && same(item.assets, [symbol]));
+      if (symbolGroup && !query.has("universe")) next.universe = symbolGroup.key;
+      const invalid = reset || ids.length !== 2 || ids[0] === ids[1]
+        || !ids.every(id => /^[A-Z0-9-]{1,24}$/.test(id))
+        || (symbol === null && !query.has("universe"))
+        || (symbol !== null && symbolGroup?.key !== next.universe)
+        || (snapshot !== null && !/^[a-f0-9]{64}$/.test(snapshot))
+        || ["compare", "symbol", "snapshot", "universe", "window", "bps"]
+          .some(key => query.getAll(key).length > 1);
+      next.comparison = { ids, snapshot, invalid };
+    }
     const strategy = query.get("strategy");
     if (strategy) {
       if (universes.get(next.universe).indexedPairs.some(pair => pair.strategyId === strategy)) next.strategy = strategy;
       else reset = true;
     }
     state = next;
-    updateURL("replace");
+    if (!state.comparison?.invalid) updateURL("replace");
     return activateState(reset ? T.queryReset : "");
   }
   function updateURL(mode) {
     const query = new URLSearchParams({ bps: state.cost, window: state.window, universe: state.universe });
     if (state.strategy) query.set("strategy", state.strategy);
+    if (state.comparison) {
+      query.set("compare", state.comparison.ids.join(","));
+      if (state.comparison.snapshot) query.set("snapshot", state.comparison.snapshot);
+    }
     const url = `${location.pathname}?${query}`;
     if (url !== location.pathname + location.search) history[mode === "push" ? "pushState" : "replaceState"]({}, "", url);
     byId("share-url").value = location.href;
@@ -237,6 +268,90 @@
     updateURL("push");
     activateState();
   }
+  function isStaleComparison() {
+    const snapshot = state.comparison?.snapshot;
+    return snapshot && snapshot !== app.dataset.indexSha256;
+  }
+  function closeComparison() {
+    state.comparison = null;
+    updateURL("push");
+    activateState();
+  }
+  function renderComparison(universePairs) {
+    if (!comparisonCard) return;
+    const comparison = state.comparison;
+    comparisonCard.replaceChildren();
+    comparisonCard.hidden = !comparison;
+    if (!comparison) return;
+    const title = node("h2", T.comparison, { id: "cost-comparison-title" });
+    const actions = node("div", undefined, { class: "chart-actions" });
+    const close = node("button", T.comparisonClose, { type: "button", class: "button ghost small" });
+    close.addEventListener("click", closeComparison);
+    actions.append(close);
+    comparisonCard.append(title);
+    function unavailable(message) {
+      comparisonCard.append(node("p", message, { class: "data-notice warn", role: "status" }), actions);
+    }
+    if (comparison.invalid) {
+      unavailable(T.comparisonInvalid);
+      return;
+    }
+    if (isStaleComparison()) {
+      const latest = node("button", T.comparisonLatest, { type: "button", class: "button ghost small" });
+      latest.addEventListener("click", () => {
+        comparison.snapshot = null;
+        updateURL("push");
+        activateState();
+      });
+      actions.prepend(latest);
+      unavailable(T.comparisonExpired);
+      return;
+    }
+    const url = new URL(location.href);
+    url.searchParams.set("snapshot", app.dataset.indexSha256);
+    byId("share-url").value = url.toString();
+
+    const matching = comparison.ids.map(id => universePairs.find(pair => pair.kind === "single" && pair.strategyId === id));
+    const windows = matching.map(pair => pair?.windows[state.window]);
+    const [first, other] = windows;
+    if (first?.status !== "complete" || other?.status !== "complete" || !first.cohortId
+        || !["cohortId", "start", "end", "anchor"].every(field => first[field] === other[field])
+        || !same(first.context, other.context)) {
+      unavailable(T.comparisonUnavailable);
+      return;
+    }
+    const fees = windows.map(window => window.scenarios.find(item => item.bps === Number(state.cost)));
+    const gross = windows.map(window => window.scenarios.find(item => item.bps === 0));
+    const manifests = matching.map(pair => `data/evidence/runs/${pair.runId}/manifest.json`);
+    if (!["totalReturn", "maxDrawdown"].every(field => fees[0].benchmark[field] === fees[1].benchmark[field])
+        || gross[0].benchmark.totalReturn !== gross[1].benchmark.totalReturn
+        || !matching.every((pair, index) => pair.provenance.manifest === manifests[index])) {
+      unavailable(T.comparisonUnavailable);
+      return;
+    }
+    const caption = `${matching[0].symbol} · ${first.start} → ${first.end} · ${state.cost} bp`;
+    const labels = [...comparison.ids, T.benchmark];
+    const rows = [
+      [T.comparisonGross, ...gross.map(item => percent(item.strategy.totalReturn)), percent(gross[0].benchmark.totalReturn)],
+      [T.comparisonNet, ...fees.map(item => percent(item.strategy.totalReturn)), percent(fees[0].benchmark.totalReturn)],
+      [T.comparisonDrawdown, ...fees.map(item => percent(item.strategy.maxDrawdown)), percent(fees[0].benchmark.maxDrawdown)],
+    ];
+    const links = manifests.map(path => new URL(`/${path}`, location.origin).toString());
+    const copy = node("button", T.comparisonCopy, { type: "button", class: "button ghost small" });
+    const fallback = node("textarea", undefined, { readonly: "", rows: "5", hidden: "", "aria-label": T.comparisonCopy });
+    copy.addEventListener("click", async () => {
+      const summary = [T.comparison, caption, ...rows.map(([metric, ...values]) =>
+        `${metric}: ${values.map((value, index) => `${labels[index]} ${value}`).join(" · ")}`),
+      T.comparisonMethod, ...links.map((link, index) => `${T.comparisonManifest} ${labels[index]}: ${link}`),
+      url.toString()].join("\n");
+      try { await navigator.clipboard.writeText(summary); status.textContent = T.copied; }
+      catch (_) { fallback.value = summary; fallback.hidden = false; fallback.select(); status.textContent = T.copyFallback; }
+    });
+    actions.prepend(copy, ...links.map((href, index) => node("a", `${labels[index]} · ${T.comparisonManifest}`,
+      { href, class: "button ghost small" })));
+    comparisonCard.append(table([T.metric, ...labels], rows, caption),
+      node("p", T.comparisonMethod, { class: "muted small-note" }), actions, fallback);
+  }
   function render() {
     request++; controller?.abort(); plotted = null;
     byId("chart").hidden = true; byId("chart-status").textContent = "";
@@ -247,6 +362,8 @@
     const universePairs = pairs.filter(pair => pair.universeKey === state.universe);
     setOptions(controls.strategy, [["", T.all], ...universePairs.map(pair => [pair.strategyId, pair.strategyId])]);
     for (const [key, select] of Object.entries(controls)) select.value = state[key];
+    byId("share-url").value = location.href;
+    renderComparison(universePairs);
     const visible = universePairs.filter(pair => !state.strategy || pair.strategyId === state.strategy);
     const groups = new Map(), unavailable = [];
     for (const pair of visible) {
@@ -376,7 +493,7 @@
       Object.entries(controls).forEach(([key, select]) => { select.addEventListener("change", () => change(key, select.value)); });
       byId("filters").addEventListener("submit", event => event.preventDefault());
       byId("copy").addEventListener("click", async () => {
-        try { await navigator.clipboard.writeText(location.href); status.textContent = T.copied; }
+        try { await navigator.clipboard.writeText(byId("share-url").value); status.textContent = T.copied; }
         catch (_) { byId("share-url").select(); status.textContent = T.copyFallback; }
       });
       byId("load").addEventListener("click", loadCurve);

@@ -245,7 +245,7 @@ function loadEAKey(key) {
         // Keep the fields the slim index decides: analysed flag, category (from the
         // code analysis, as on the static pages) and blow-up risk.
         const slim = new Map(store.eaCatalog.map((ea) => [ea.id, ea]));
-        const indexOnly = ["analyzed", "category", "blowup", "bf", "bm", "bp"];
+        const indexOnly = ["analyzed", "category", "blowup", "bf", "bm", "bp", "bt", "h1", "mt5"];
         store.eaCatalog = catalog.map((ea) => {
           const extra = slim.get(ea.id);
           if (!extra) return ea;
@@ -471,6 +471,7 @@ function strategySlug(strategy) {
 const NOINDEX_PAGES = new Set(["favorites", "compare", "ea-ranking", "lab"]);
 // App views with a static, fully rendered version (scripts/generate_static_pages.py).
 const STATIC_TWINS = {
+  start: "start/",
   "ea-ranking": "ea-ranking/",
   compare: "compare/",
   arena: "arena/",
@@ -1090,7 +1091,7 @@ function renderHome() {
         <p>${t("home.hero_desc")}</p>
         <div class="hero-actions">
           <a class="button primary" href="/${zhPrefix}arena/">${t("home.explore_arena")}</a>
-          <a class="button ghost" href="/${zhPrefix}strategies/">${t("home.browse_strategies")}</a>
+          <a class="button ghost" href="/${zhPrefix}start/">${t("home.research_guide")}</a>
         </div>
         <button class="hero-search" type="button" onclick="openSearch()">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.2 13.2 L17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -2818,6 +2819,11 @@ function renderCompare(route) {
     : t("compare.using_top");
   const selectionCount = selectedStrategies.length;
   const hasSelection = selectionCount >= 2;
+  const costCompare = selectionCount === 2 && selectedStrategies[0].id !== selectedStrategies[1].id
+    && selectedStrategies.every(strategy => strategy.mode !== "portfolio" && strategy.instruments.includes(instrument))
+    ? new URLSearchParams({ symbol: instrument, window, bps: "5",
+        compare: selectedStrategies.map(strategy => strategy.id).join(",") })
+    : null;
   const selectionNote = t("compare.selection_count", { count: selectionCount });
   const emptyMessage =
     selectionCount === 1
@@ -2901,6 +2907,7 @@ function renderCompare(route) {
             </div>
             <div class="chart-actions">
               <button class="button ghost small" data-compare-share>${t("common.copy_share_link")}</button>
+              ${costCompare ? `<a class="button ghost small" href="/${getLang() === "zh" ? "zh/" : ""}costs/?${costCompare.toString().replaceAll("&", "&amp;")}">${t("compare.cost_comparison")}</a>` : ""}
               <button class="button ghost small" data-export-chart="compare-main-chart" data-export-name="comparison">${t("common.export_png")}</button>
             </div>
           </div>

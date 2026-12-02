@@ -484,6 +484,363 @@ const RESEARCH_INDEX = {
 
 const RESEARCH_ARTICLES = [
   {
+    "slug": "strategy-ranking-window-sensitivity",
+    "title": {
+      "en": "How much do strategy rankings change when you switch from one year to five?",
+      "zh": "把一年回测切换到五年，策略排名会变多少？"
+    },
+    "summary": {
+      "en": "Across ten markets, 33 of 100 one-year Sharpe top-ten places also appeared in the five-year top ten. See the matched cohorts, the most and least consistent markets, and how to reproduce the results.",
+      "zh": "对照十个市场的一年期与五年期夏普排名，一年期前十的 100 个席位中，有 33 个也进入五年期前十。文章列出同组策略、差异最大的市场及复算方法。"
+    },
+    "date": "2026-12-02",
+    "dataAsOf": "2026-12-01",
+    "readTime": "5 min read",
+    "category": "Backtest interpretation",
+    "featured": true,
+    "homeFeaturedOrder": 0,
+    "tags": [
+      "Rankings",
+      "Sharpe ratio",
+      "Lookback windows",
+      "Reproducibility"
+    ],
+    "sections": [
+      {
+        "heading": {
+          "en": "A leaderboard depends on its lookback",
+          "zh": "榜单的结果随回看窗口而变"
+        },
+        "paragraphs": [
+          {
+            "en": "We compared the one-year and five-year published Sharpe ratios for 511 strategy–market pairs across ten markets, using a fixed snapshot through December 1, 2026. Within each market, the same strategies entered both ranks. Across the ten one-year top-ten lists, 33 of 100 places were also in their market's five-year top ten. Strategies appearing on multiple markets count once per market.",
+            "zh": "我们用截至 2026 年 12 月 1 日的固定发布快照，比较十个市场共 511 个策略与市场组合的一年期和五年期夏普比率。每个市场的两张榜单都使用同一组策略。十个市场的一年期前十共有 100 个席位，其中 33 个也进入各自市场的五年期前十。同一策略出现在不同市场时，按市场分别计数。"
+          },
+          {
+            "en": "Only DBA retained the same top-ranked strategy, SEAS-01 (Monthly Seasonality). That is a statement about this snapshot and its ranking metric.",
+            "zh": "只有 DBA 的榜首相同，都是 SEAS-01（月度季节性）。这个结果只描述本期数据和所用指标。"
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "Ten markets, ten separate rankings",
+          "zh": "十个市场分别排名"
+        },
+        "paragraphs": [
+          {
+            "en": "Spearman rank correlation summarizes how closely the entire order agrees across windows. A value near +1 indicates similar ordering and a value near zero indicates weak agreement. The last column counts the shared members of the two top tens.",
+            "zh": "Spearman 秩相关系数衡量两个窗口下整体排序的一致性。接近 +1 表示排序相近，接近零表示一致性较弱。末列统计两张榜单共同进入前十的策略数。"
+          },
+          {
+            "en": {
+              "type": "table",
+              "caption": "The two windows share the same strategy cohort within each market.",
+              "headers": [
+                "Market",
+                "Strategies",
+                "Rank correlation",
+                "Shared top 10"
+              ],
+              "rows": [
+                [
+                  "BTC-USD",
+                  "52",
+                  "0.20",
+                  "3/10"
+                ],
+                [
+                  "DBA",
+                  "52",
+                  "0.19",
+                  "4/10"
+                ],
+                [
+                  "DBC",
+                  "54",
+                  "0.38",
+                  "3/10"
+                ],
+                [
+                  "ETH-USD",
+                  "51",
+                  "0.41",
+                  "3/10"
+                ],
+                [
+                  "EURUSD=X",
+                  "50",
+                  "0.15",
+                  "2/10"
+                ],
+                [
+                  "GLD",
+                  "54",
+                  "0.45",
+                  "5/10"
+                ],
+                [
+                  "SLV",
+                  "52",
+                  "0.74",
+                  "5/10"
+                ],
+                [
+                  "SPY",
+                  "51",
+                  "0.10",
+                  "3/10"
+                ],
+                [
+                  "UNG",
+                  "45",
+                  "0.44",
+                  "4/10"
+                ],
+                [
+                  "USO",
+                  "50",
+                  "-0.03",
+                  "1/10"
+                ]
+              ],
+              "scrollHint": "Swipe or use the arrow keys on the table to see every column."
+            },
+            "zh": {
+              "type": "table",
+              "caption": "在每个市场内，两种窗口使用完全相同的策略组。",
+              "headers": [
+                "市场",
+                "策略数",
+                "秩相关系数",
+                "共同前十"
+              ],
+              "rows": [
+                [
+                  "BTC-USD",
+                  "52",
+                  "0.20",
+                  "3/10"
+                ],
+                [
+                  "DBA",
+                  "52",
+                  "0.19",
+                  "4/10"
+                ],
+                [
+                  "DBC",
+                  "54",
+                  "0.38",
+                  "3/10"
+                ],
+                [
+                  "ETH-USD",
+                  "51",
+                  "0.41",
+                  "3/10"
+                ],
+                [
+                  "EURUSD=X",
+                  "50",
+                  "0.15",
+                  "2/10"
+                ],
+                [
+                  "GLD",
+                  "54",
+                  "0.45",
+                  "5/10"
+                ],
+                [
+                  "SLV",
+                  "52",
+                  "0.74",
+                  "5/10"
+                ],
+                [
+                  "SPY",
+                  "51",
+                  "0.10",
+                  "3/10"
+                ],
+                [
+                  "UNG",
+                  "45",
+                  "0.44",
+                  "4/10"
+                ],
+                [
+                  "USO",
+                  "50",
+                  "-0.03",
+                  "1/10"
+                ]
+              ],
+              "scrollHint": "滑动表格或聚焦后使用方向键查看所有列。"
+            }
+          },
+          {
+            "en": "Silver (SLV) had the highest rank agreement in the snapshot (ρ = 0.74), with 5 out of ten top places shared. Oil (USO) showed the lowest (ρ = -0.03), with just 1 shared place. A market with stronger agreement can still have material changes near the top.",
+            "zh": "白银（SLV）的排序一致性最高（ρ = 0.74），前十重合 5 个席位。原油（USO）最低（ρ = -0.03），只有 1 个席位重合。即使整体排序相近，榜首附近仍可能有明显变化。"
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "Two examples to inspect",
+          "zh": "两个可以自己核对的例子"
+        },
+        "paragraphs": [
+          {
+            "en": "On SPY, MR-12 (Money Flow Index Reversion) had the highest one-year Sharpe (1.61). Its five-year Sharpe was 0.56 and it ranked 25th out of 51 matched strategies at that horizon. The five-year leader, MR-06, was third on the one-year list.",
+            "zh": "在 SPY 上，MR-12（资金流量指数均值回归）的一年期夏普最高，为 1.61。它的五年期夏普为 0.56，在 51 个符合两窗口条件的策略中排第 25。五年期榜首 MR-06 在一年期排第三。"
+          },
+          {
+            "en": "On EUR/USD, TREND-14 (Linear Regression Channel) was first over one year with Sharpe 1.36. It was 42nd out of 50 over five years, with Sharpe -0.29. On the comparison tool, hold the market and strategies fixed and change the window to inspect such shifts yourself.",
+            "zh": "在欧元兑美元市场，TREND-14（线性回归通道）的一年期夏普为 1.36，位列第一。五年期夏普为 -0.29，在 50 个策略中排第 42。使用策略对比工具时，可以固定市场和策略，只换窗口来观察这类差异。"
+          },
+          {
+            "en": {
+              "type": "resources",
+              "items": [
+                {
+                  "href": "/compare/",
+                  "label": "Open strategy comparison"
+                },
+                {
+                  "href": "/arena/",
+                  "label": "See the relevant market windows in the Arena"
+                }
+              ]
+            },
+            "zh": {
+              "type": "resources",
+              "items": [
+                {
+                  "href": "/zh/compare/",
+                  "label": "打开策略对比"
+                },
+                {
+                  "href": "/zh/arena/",
+                  "label": "查看竞技场的市场及窗口"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "How the comparison was made",
+          "zh": "这次比较怎么做"
+        },
+        "paragraphs": [
+          {
+            "en": "The dated publication supplies 560 single-market candidate pairs before the window checks, 56 per market. Portfolio-mode rules were excluded. A pair entered the analysis only if both published windows had a finite Sharpe and were eligible for the site's scoring. Thus a rule missing from one window was removed from both within that market. The resulting per-market cohort sizes range from 45 to 54.",
+            "zh": "在窗口筛选前，这期发布数据有 560 个单市场候选组合，每个市场 56 个。组合策略不纳入。一个策略与市场组合须同时满足两个窗口都有可用的夏普数值，且两个窗口都符合站内评分条件，才能纳入分析。因此，缺少任一窗口数据的策略从该市场的两张表同时移除。各市场最终纳入的策略数为 45 至 54 个。"
+          },
+          {
+            "en": "We ranked the published baseline Sharpe values, before applying the separate trading-cost scenarios. Tied values receive average ranks for Spearman correlation. The top-ten lists resolve an exact tie by strategy ID so each list contains ten members. Each window ends at the same observation date. The one-year period is nested inside the five-year period, so this comparison is descriptive and cannot estimate who will lead next year.",
+            "zh": "我们按已发布的基准夏普值排序，未套用另行提供的交易成本情景。计算 Spearman 秩相关时，并列值使用平均名次。生成前十名单时，完全相同的数值按策略 ID 排序，保证每张名单恰好十项。两个窗口的观测截止日相同，一年期包含在五年期内，因此这是一项描述性对照，无法据此估计明年的榜首。"
+          },
+          {
+            "en": {
+              "type": "resources",
+              "items": [
+                {
+                  "href": "/methodology/",
+                  "label": "Read the backtest methodology"
+                },
+                {
+                  "href": "/costs/",
+                  "label": "Check how fee assumptions affect strategy results"
+                }
+              ]
+            },
+            "zh": {
+              "type": "resources",
+              "items": [
+                {
+                  "href": "/zh/methodology/",
+                  "label": "阅读回测方法论"
+                },
+                {
+                  "href": "/zh/costs/",
+                  "label": "查看费用假设对策略结果的影响"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "Reproduce the table",
+          "zh": "复算表格"
+        },
+        "paragraphs": [
+          {
+            "en": "The frozen snapshot contains the strategy IDs, the two published Sharpe ratios for each included row, the underlying market dates, and source fingerprints. It comes from public commit f2c120a9ac65d9171278ce7f82f848a9085dfbcf. The replay script uses only Python's standard library and calculates the cohorts, ranks, overlap and correlations directly from these rows.",
+            "zh": "固定快照记录纳入分析的策略 ID、两个窗口的已发布夏普比率、各市场的观测日期和来源指纹，来自公开提交 f2c120a9ac65d9171278ce7f82f848a9085dfbcf。复算脚本仅使用 Python 标准库，从这些记录计算策略组、名次、前十重合度和秩相关系数。"
+          },
+          {
+            "en": {
+              "type": "resources",
+              "items": [
+                {
+                  "href": "/data/research/strategy-ranking-window-sensitivity/snapshot.json",
+                  "label": "Download the frozen observation snapshot"
+                },
+                {
+                  "href": "/data/research/strategy-ranking-window-sensitivity/replay.py",
+                  "label": "Download the Python replay"
+                }
+              ]
+            },
+            "zh": {
+              "type": "resources",
+              "items": [
+                {
+                  "href": "/data/research/strategy-ranking-window-sensitivity/snapshot.json",
+                  "label": "下载固定观测快照"
+                },
+                {
+                  "href": "/data/research/strategy-ranking-window-sensitivity/replay.py",
+                  "label": "下载 Python 复算脚本"
+                }
+              ]
+            }
+          },
+          {
+            "en": {
+              "type": "code",
+              "text": "python replay.py"
+            },
+            "zh": {
+              "type": "code",
+              "text": "python replay.py"
+            }
+          },
+          {
+            "en": "For an input-level check, retrieve performance.json and strategies.json using the pinned links in the snapshot's source.files section. Save those byte-exact downloads together and run the command below. The optional source check verifies both SHA-256 fingerprints and that the frozen rows match the full published inputs.",
+            "zh": "如果要检查数据来源，可通过快照中 source.files 的固定链接下载 performance.json 和 strategies.json。将原始下载文件放到同一文件夹，然后运行以下命令。此检查会比对两份输入的 SHA-256 指纹，并确认固定快照中的记录与已发布输入一致。"
+          },
+          {
+            "en": {
+              "type": "code",
+              "text": "python replay.py --source-dir ./pinned-data"
+            },
+            "zh": {
+              "type": "code",
+              "text": "python replay.py --source-dir ./pinned-data"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
     "slug": "ea-17774-trailing-stop-tick-replay",
     "title": {
       "en": "Can a broker’s trailing-stop rule change a backtest? EA-17774 on October EUR/USD ticks",
