@@ -472,6 +472,7 @@ const NOINDEX_PAGES = new Set(["favorites", "compare", "ea-ranking", "lab"]);
 // App views with a static, fully rendered version (scripts/generate_static_pages.py).
 const STATIC_TWINS = {
   start: "start/",
+    daily: "daily/", pro: "pro/",
   "ea-ranking": "ea-ranking/",
   compare: "compare/",
   arena: "arena/",
@@ -1092,6 +1093,7 @@ function renderHome() {
         <div class="hero-actions">
           <a class="button primary" href="/${zhPrefix}arena/">${t("home.explore_arena")}</a>
           <a class="button ghost" href="/${zhPrefix}start/">${t("home.research_guide")}</a>
+          <a class="button ghost" href="/${zhPrefix}daily/">${t("home.daily_sample")}</a>
         </div>
         <button class="hero-search" type="button" onclick="openSearch()">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.2 13.2 L17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -1931,6 +1933,7 @@ function renderFavorites(route) {
         <div>
           <h2>${t("nav.favorites")}</h2>
           <p>${t("strategy.favorites_saved", { count: saved.length })}</p>
+          ${saved.length ? `<button type="button" class="chip" data-private-local id="export-favorite-ids">${t("favorites.export_ids")}</button>` : ""}
         </div>
         <div class="chip-group">
           <button class="chip ${state.view === "grid" ? "active" : ""}" data-view="grid">${t("common.grid")}</button>
@@ -3217,6 +3220,10 @@ function bindStrategies(route) {
 }
 
 function bindFavorites(route) {
+  document.getElementById("export-favorite-ids")?.addEventListener("click", () => {
+    const ids = store.strategies.map((item) => item.id).filter((id) => favorites.has(id));
+    downloadFile("quant-arena-favorites.json", JSON.stringify(ids, null, 2), "application/json");
+  });
   if (route.params.get("tab") === "updates") {
     ObservationUpdatesUI.mount({favoriteIds: () => Array.from(favorites), catalog: store.strategies,
       favoritePersistence: () => favoritesPersisted,

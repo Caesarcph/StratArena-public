@@ -575,6 +575,12 @@ function renderEADetail(route) {
     [getLang() === "zh" ? "指标" : "Indicators", (ea.indicators || []).join(", ") || "—"],
     [getLang() === "zh" ? "作者" : "Author", ea.author || (getLang() === "zh" ? "未知" : "Unknown")],
     [getLang() === "zh" ? "来源" : "Source", `<a href="${mql5Url}" target="_blank" rel="noopener">${getLang() === "zh" ? "MQL5 代码" : "MQL5 Code"}</a>`],
+    ...(["EA-1075", "EA-1161"].includes(id) ? [[
+      isZh ? "研究笔记" : "Case study",
+      `<a href="/${isZh ? "zh/" : ""}pro/${id.toLowerCase()}/">${id === "EA-1075"
+        ? (isZh ? "Pro 试读 · 移植时遗漏的交易条件" : "Pro preview · Rules missing in translation")
+        : (isZh ? "免费阅读 · 对照 MT5 和 Python" : "Free study · MT5 and Python compared")}</a>`
+    ]] : []),
     [getLang() === "zh" ? "分享页" : "Shareable page", `<a href="/ea-pages/${getLang() === "zh" ? "zh/" : ""}${id}.html">${getLang() === "zh" ? "静态版（适合分享、打印）" : "Static version (share / print)"}</a>`]
   ]
     .map(
