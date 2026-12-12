@@ -126,12 +126,12 @@ function renderEAScreen(screen = {}, zh) {
           ${EA_MARKETS.map(symbol => option(symbol, symbol, market)).join("")}
         </select></label>
         <label>${text("最少交易笔数", "Min trades")}<input type="number" name="trades" min="0" step="1" inputmode="numeric" placeholder="—" value="${trades ?? ""}"></label>
-        <label>${text("最大回撤上限 (%)", "Max drawdown (%)")}<input type="number" name="dd" min="0" step="any" inputmode="decimal" placeholder="—" value="${dd ?? ""}"></label>
+        <label>${text("回撤上限 (%)", "Drawdown limit (%)")}<input type="number" name="dd" aria-describedby="ea-screen-method" min="0" step="any" inputmode="decimal" placeholder="—" value="${dd ?? ""}"></label>
         <label>${text("最低盈利因子", "Min profit factor")}<input type="number" name="pf" min="0" step="any" inputmode="decimal" placeholder="MT5" value="${pf ?? ""}" ${run !== "mt5" ? "disabled" : ""}></label>
         <button class="ea-apply" data-screen-apply type="submit">${text("应用筛选", "Apply")}</button>
         <button type="button" data-screen-reset>${text("清空全部", "Reset all")}</button>
       </div>
-      <p>${text("每个品种单独核对全部条件。盈利因子仅见于原生 MT5 报告。缺少所选指标的记录不参与筛选。", "All limits apply to the same market. Only native MT5 reports provide profit factor. Missing values cannot meet a limit.")}</p>
+      <p id="ea-screen-method">${text("每个品种单独核对全部条件，缺少所选指标的记录不参与筛选。盈利因子仅限原生 MT5。MT5 回撤取净值回撤金额最大时的百分比，可能与最大百分比回撤不同。", "All limits apply to one market. Missing values cannot meet a limit. Profit factor is available only for native MT5. MT5 shows the percentage at the largest cash drop in equity, which may differ from the largest percentage drop.")}</p>
       <div class="ea-screen-save">
         <input data-screen-name maxlength="48" placeholder="${name}" aria-label="${name}">
         <button type="submit" data-screen-save>${text("保存并应用", "Save & apply")}</button>
