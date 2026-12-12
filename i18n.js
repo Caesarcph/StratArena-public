@@ -1111,6 +1111,12 @@ function updateStaticText() {
       link.textContent = label;
     }
   });
+  const member = document.querySelector('a[data-member-login]');
+  if (member) {
+    const lang = getLang() === 'zh' ? 'zh' : 'en';
+    member.hash = 'account=1&lang=' + lang;
+    member.textContent = lang === 'zh' ? '登录' : 'Sign in';
+  }
   const logoText = document.querySelector('.logo-text');
   if (logoText) logoText.textContent = t('meta.site_name');
   // Links to pre-rendered sections: point them at the /zh/ copy when the page is in Chinese.
