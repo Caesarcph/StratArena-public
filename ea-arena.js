@@ -50,7 +50,19 @@ const EA_CATEGORY_COLORS = {
   Unclassified: "#475569"
 };
 
-const EA_EVIDENCE_FILTERS = ["h1", "case", "no-h1"];
+const EA_EVIDENCE_FILTERS = ["h1", "case", "study", "no-h1"];
+// Only reviewed public studies get links. Code ratings never select access or ranking.
+const EA_STUDY_LINKS = new Map([
+  ["EA-1075", ["Pro preview", "Pro 试读"]],
+  ["EA-1161", ["Free case + CSV", "免费案例与 CSV"]]
+]);
+
+function eaStudyLink(id, zh) {
+  const labels = EA_STUDY_LINKS.get(id);
+  if (!labels) return "";
+  const label = labels[zh ? 1 : 0];
+  return `<a class="ea-study-link" data-study="${id}" href="/${zh ? "zh/" : ""}pro/${id.toLowerCase()}/" aria-label="${id} · ${label}">${label} <span aria-hidden="true">→</span></a>`;
+}
 
 const EA_SCREEN_KEY = "quant-arena:ea-screens:v1";
 const EA_SCREEN_FIELDS = ["q", "cat", "risk", "blowup", "rating", "sort", "analyzed", "view", "evidence",
@@ -389,6 +401,7 @@ function matchesEACatalogEvidence(ea, evidence) {
   const h1 = eaCatalogH1Count(ea);
   if (evidence === "h1") return h1 > 0;
   if (evidence === "case") return hasEAPublishedCase(ea);
+  if (evidence === "study") return EA_STUDY_LINKS.has(ea.id);
   if (evidence === "no-h1") return h1 === 0;
   return true;
 }
@@ -398,11 +411,13 @@ function renderEAEvidenceFilters(all, selected, isZh) {
     "": "全部",
     h1: "有可比 H1 模拟",
     case: "原创案例或原生 MT5 对照",
+    study: "专题试读",
     "no-h1": "暂无可比 H1 结果"
   } : {
     "": "All",
     h1: "Comparable H1 simulations",
     case: "Original case or MT5 comparison",
+    study: "Study previews",
     "no-h1": "No comparable H1 results"
   };
   const heading = isZh ? "证据" : "Evidence";
@@ -544,7 +559,8 @@ function renderEACard(ea, screen = {}) {
       const isZh = getLang() === "zh";
       const caseLabel = ea.mt5 === true ? (isZh ? "历史 MT5 对照" : "Historical MT5 comparison")
         : isZh ? "原创案例" : "Original case";
-      return `
+      const note = eaStudyLink(ea.id, isZh);
+      const card = `
       <a class="ea-card" href="?page=ea-detail&id=${ea.id}" data-ea-id="${ea.id}">
         <div class="ea-card-header">
           <span class="ea-card-id">${ea.id}</span>
@@ -567,6 +583,7 @@ function renderEACard(ea, screen = {}) {
           <span class="ea-card-rating">${eaStars(ea.rating)}</span>
         </div>
       </a>`;
+      return note ? `<article class="ea-study-card">${card}${note}</article>` : card;
 }
 
 function renderEAArenaPage(s, all, items, analyzedCount, catChips, riskChips, ratingChips, cards, moreButton, blowupChips = "") {
@@ -1218,7 +1235,7 @@ function renderEARanking(route) {
       : "";
     return `<tr class="ea-rank-row">
       <td class="ea-rank-num">${medal}</td>
-      <td class="ea-rank-id"><a href="?page=ea-detail&id=${r.id}">${r.id}</a>${match}</td>
+      <td class="ea-rank-id"><a href="?page=ea-detail&id=${r.id}">${r.id}</a>${match}${eaStudyLink(r.id, isZh)}</td>
       <td class="ea-rank-name"><a href="?page=ea-detail&id=${r.id}">${escapeHtml(r.name)}</a></td>
       <td>${eaCategoryBadge(r.category)}</td>
       <td>${r.blowup ? `<a href="?page=ea-detail&id=${r.id}#blow-up-risk">${eaBlowupBadge(r.blowup, "cell")}</a>` : "—"}</td>
@@ -1249,8 +1266,9 @@ function renderEARanking(route) {
         <div class="eyebrow">${isZh ? "MQL5 EA 回测排名" : "MQL5 EA Backtest Rankings"}</div>
         <h1>${isZh ? "EA 排行榜" : "EA Leaderboard"}</h1>
         <p>${isZh
-          ? `基于 H1 回测数据的 EA 性能排名。选择品种和指标，发现最佳策略。`
-          : `Rank EA performance by backtest metrics on H1 data. Select symbol and metric to find top strategies.`}</p>
+          ? `基于 H1 回测的 EA 排名。选择品种和指标，比较历史结果。`
+          : `Rank EAs by H1 backtest metrics. Select a market and metric to compare results.`}
+          <a class="link" href="?page=ea-arena&amp;evidence=study&amp;lang=${isZh ? "zh" : "en"}">${isZh ? "筛选有专题试读的 EA" : "Find EAs with study previews"} →</a></p>
       </div>
     </div>
     <div class="data-notice" role="note">
