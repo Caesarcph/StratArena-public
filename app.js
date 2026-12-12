@@ -245,7 +245,7 @@ function loadEAKey(key) {
         // Keep the fields the slim index decides: analysed flag, category (from the
         // code analysis, as on the static pages) and blow-up risk.
         const slim = new Map(store.eaCatalog.map((ea) => [ea.id, ea]));
-        const indexOnly = ["analyzed", "category", "blowup", "bf", "bm", "bp", "bt", "h1", "mt5"];
+        const indexOnly = ["analyzed", "category", "blowup", "bf", "bm", "bp", "bt", "h1", "mt5", "h1Stats", "mt5Stats"];
         store.eaCatalog = catalog.map((ea) => {
           const extra = slim.get(ea.id);
           if (!extra) return ea;

@@ -52,9 +52,172 @@ const EA_CATEGORY_COLORS = {
 
 const EA_EVIDENCE_FILTERS = ["h1", "case", "no-h1"];
 
+const EA_SCREEN_KEY = "quant-arena:ea-screens:v1";
+const EA_SCREEN_FIELDS = ["q", "cat", "risk", "blowup", "rating", "sort", "analyzed", "view", "evidence",
+  "run", "market", "trades", "dd", "pf"];
+let eaScreenOpen = false;
+
+function eaScreenParams(params) {
+  return Object.fromEntries(EA_SCREEN_FIELDS.map(key => [key, params.get(key)]).filter(([, value]) => value));
+}
+
+function readEAScreens() {
+  try {
+    const rows = JSON.parse(localStorage.getItem(EA_SCREEN_KEY));
+    if (!Array.isArray(rows)) return [];
+    return rows.filter(row => typeof row?.name === "string" && row.name.trim() && row.filters && typeof row.filters === "object")
+      .map(row => ({ name: row.name, filters: eaScreenParams(new URLSearchParams(row.filters)) }));
+  } catch { return []; }
+}
+
+function writeEAScreens(rows) {
+  try {
+    localStorage.setItem(EA_SCREEN_KEY, JSON.stringify(rows));
+    return true;
+  } catch { return false; }
+}
+
+function eaScreenState(params) {
+  const value = key => {
+    const raw = params.get(key);
+    return raw && /^\d+(?:\.\d+)?$/.test(raw) && Number.isFinite(Number(raw)) ? Number(raw) : null;
+  };
+  const market = EA_MARKETS.includes(params.get("market")) ? params.get("market") : "";
+  const trades = value("trades"), dd = value("dd"), pf = value("pf");
+  const run = params.get("run") === "mt5" ? "mt5"
+    : params.get("run") === "h1" || market || [trades, dd, pf].some(n => n !== null) ? "h1" : "";
+  return { run, market, trades, dd, pf };
+}
+
+// Match every constraint on one completed run. Never combine engines or markets.
+function eaScreenMatches(ea, screen) {
+  const { run, market, trades, dd, pf } = screen;
+  const stats = run === "mt5" ? ea.mt5Stats : ea.h1Stats;
+  const matches = [];
+  for (const symbol of market ? [market] : EA_MARKETS) {
+    const result = stats?.[symbol];
+    if (!Number.isInteger(result?.trades) || result.trades <= 0 || !Number.isFinite(result.dd) || result.dd < 0) continue;
+    if (trades !== null && result.trades < trades) continue;
+    if (dd !== null && result.dd > dd) continue;
+    if (pf !== null && (!Number.isFinite(result.pf) || result.pf < pf)) continue;
+    matches.push({ symbol, ...result });
+  }
+  return matches;
+}
+
+function renderEAScreen(screen = {}, zh) {
+  const { run, market, trades, dd, pf } = screen;
+  const saved = readEAScreens();
+  const text = (cn, en) => zh ? cn : en;
+  const option = (id, label, selected) => `<option value="${id}"${id === selected ? " selected" : ""}>${label}</option>`;
+  const title = text("H1 回测筛选与保存", "H1 filters & saved searches");
+  const name = text("给这组条件起名", "Name these filters");
+  return `<details class="ea-screen" ${run || eaScreenOpen ? "open" : ""}>
+    <summary>${title} <span>${run ? (run === "mt5" ? "MT5" : "Python") + (market ? " · " + market : "") : text("品种、交易笔数、回撤、盈利因子", "Market, trades, drawdown, profit factor")}</span></summary>
+    <form data-screen-form>
+      <div class="ea-screen-fields">
+        <label>${text("数据来源", "Source")}<select name="run">
+          ${option("", text("不限来源", "All sources"), run)}
+          ${option("h1", text("Python 模拟", "Python simulation"), run)}
+          ${option("mt5", text("原生 MT5", "Native MT5"), run)}
+        </select></label>
+        <label>${text("品种", "Market")}<select name="market">
+          ${option("", text("任一品种", "Any market"), market)}
+          ${EA_MARKETS.map(symbol => option(symbol, symbol, market)).join("")}
+        </select></label>
+        <label>${text("最少交易笔数", "Min trades")}<input type="number" name="trades" min="0" step="1" inputmode="numeric" placeholder="—" value="${trades ?? ""}"></label>
+        <label>${text("最大回撤上限 (%)", "Max drawdown (%)")}<input type="number" name="dd" min="0" step="any" inputmode="decimal" placeholder="—" value="${dd ?? ""}"></label>
+        <label>${text("最低盈利因子", "Min profit factor")}<input type="number" name="pf" min="0" step="any" inputmode="decimal" placeholder="MT5" value="${pf ?? ""}" ${run !== "mt5" ? "disabled" : ""}></label>
+        <button class="ea-apply" data-screen-apply type="submit">${text("应用筛选", "Apply")}</button>
+        <button type="button" data-screen-reset>${text("清空全部", "Reset all")}</button>
+      </div>
+      <p>${text("每个品种单独核对全部条件。盈利因子仅见于原生 MT5 报告。缺少所选指标的记录不参与筛选。", "All limits apply to the same market. Only native MT5 reports provide profit factor. Missing values cannot meet a limit.")}</p>
+      <div class="ea-screen-save">
+        <input data-screen-name maxlength="48" placeholder="${name}" aria-label="${name}">
+        <button type="submit" data-screen-save>${text("保存并应用", "Save & apply")}</button>
+        <span role="status">${text("保存在此浏览器，打开时重新筛选。", "Saved in this browser. Reopens with current data.")}</span>
+      </div>
+    </form>
+    ${saved.length ? `<div class="ea-screen-saved">${saved.map(({ name }, i) => `<span>
+      <button type="button" data-screen-load="${i}">${escapeHtml(name)}</button>
+      <button type="button" data-screen-remove="${i}" aria-label="${text("删除", "Remove")} ${escapeHtml(name)}">×</button>
+    </span>`).join("")}</div>` : ""}
+  </details>`;
+}
+
+function bindEAScreen() {
+  const form = document.querySelector("[data-screen-form]");
+  if (!form) return;
+  const panel = form.closest("details");
+  const zh = getLang() === "zh";
+  const { run, pf, trades, dd, market } = form.elements;
+  const name = form.querySelector("[data-screen-name]");
+  const status = form.querySelector('[role="status"]');
+  const saved = readEAScreens();
+  panel.ontoggle = () => { if (panel.isConnected) eaScreenOpen = panel.open; };
+  const apply = filters => {
+    eaScreenOpen = true;
+    eaNavigate(Object.fromEntries(EA_SCREEN_FIELDS.map(key => [key, filters[key] || ""])));
+  };
+  const save = rows => {
+    if (writeEAScreens(rows)) return true;
+    status.textContent = zh ? "浏览器未允许保存，请检查存储设置。" : "Could not save. Check browser storage settings.";
+    return false;
+  };
+  form.oninput = e => {
+    if ([market, trades, dd].includes(e.target) && !run.value && e.target.value) run.value = "h1";
+    if (e.target === run) {
+      pf.disabled = run.value !== "mt5";
+      if (pf.disabled) pf.value = "";
+      if (!run.value) market.value = trades.value = dd.value = "";
+    }
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    const params = new URLSearchParams(window.location.search);
+    for (const field of [run, market, trades, dd, pf]) {
+      const value = field.type === "number" && field.value ? String(field.valueAsNumber) : field.value;
+      params.set(field.name, field.disabled ? "" : value);
+    }
+    params.set("q", document.querySelector("[data-ea-search]").value.trim());
+    const filters = eaScreenParams(params);
+    if (event.submitter?.hasAttribute("data-screen-save")) {
+      const label = name.value.trim();
+      if (!label || saved.some(row => row.name === label)) {
+        status.textContent = zh ? "请输入尚未使用的名称。" : "Enter a new name for these filters.";
+        name.focus();
+        return;
+      }
+      if (!save([...saved, { name: label, filters }])) return;
+    }
+    apply(filters);
+  };
+  form.querySelector("[data-screen-reset]").onclick = () => apply({});
+  panel.querySelectorAll("[data-screen-load]").forEach(button => {
+    button.onclick = () => apply(saved[button.dataset.screenLoad].filters);
+  });
+  panel.querySelectorAll("[data-screen-remove]").forEach(button => {
+    button.onclick = () => {
+      if (save(saved.filter((_, i) => i !== Number(button.dataset.screenRemove)))) {
+        eaScreenOpen = true;
+        render();
+      }
+    };
+  });
+}
+
+function renderEAMatches(ea, screen, zh) {
+  if (!screen.run) return "";
+  const source = screen.run === "mt5" ? "MT5" : "Python";
+  return `<div class="ea-matches"><strong>${source} · H1</strong>${eaScreenMatches(ea, screen).map(row =>
+    `<div><b>${row.symbol}</b> · ${row.trades} ${zh ? "笔" : "trades"} · ${zh ? "回撤" : "DD"} ${row.dd}%${source === "MT5" ? " · PF&nbsp;" + (Number.isFinite(row.pf) ? row.pf : "—") : ""}</div>`
+  ).join("")}</div>`;
+}
+
 function eaArenaState(route) {
   const evidence = route.params.get("evidence");
   return {
+    screen: eaScreenState(route.params),
     search: route.params.get("q") || "",
     category: route.params.get("cat") || "",
     risk: route.params.get("risk") || "",
@@ -283,7 +446,8 @@ function renderEAArena(route) {
   }
   if (s.category) items = items.filter((ea) => ea.category === s.category);
   if (s.risk) items = items.filter((ea) => ea.overall_risk === s.risk);
-  if (s.blowup) items = items.filter((ea) => ea.blowup === s.blowup);
+  if (s.blowup) items = items.filter((ea) => (ea.blowup || "unknown") === s.blowup);
+  if (s.screen.run) items = items.filter(ea => eaScreenMatches(ea, s.screen).length);
   if (s.rating) items = items.filter((ea) => String(ea.rating) === s.rating);
   if (s.analyzed) items = items.filter(isEAAnalyzed);
   if (s.evidence) items = items.filter((ea) => matchesEACatalogEvidence(ea, s.evidence));
@@ -319,11 +483,12 @@ function renderEAArena(route) {
   });
   const blowupCounts = {};
   all.forEach((ea) => {
-    if (ea.blowup) blowupCounts[ea.blowup] = (blowupCounts[ea.blowup] || 0) + 1;
+    const level = ea.blowup || "unknown";
+    blowupCounts[level] = (blowupCounts[level] || 0) + 1;
   });
-  const blowupChips = EA_BLOWUP_LEVELS.filter((level) => blowupCounts[level])
+  const blowupChips = [...EA_BLOWUP_LEVELS, "unknown"].filter((level) => blowupCounts[level])
     .map(
-      (level) => `<button class="ea-chip ${s.blowup === level ? "active" : ""}" data-ea-blowup="${level}">${eaBlowupText().short[level]} <span class="ea-chip-count">${blowupCounts[level]}</span></button>`
+      (level) => `<button class="ea-chip ${s.blowup === level ? "active" : ""}" data-ea-blowup="${level}">${level === "unknown" ? (getLang() === "zh" ? "未评估" : "Unrated") : eaBlowupText().short[level]} <span class="ea-chip-count">${blowupCounts[level]}</span></button>`
     )
     .join("");
   const ratingCounts = {};
@@ -350,14 +515,14 @@ function renderEAArena(route) {
     )
     .join("");
 
-  const filterKey = JSON.stringify([s.search, s.category, s.risk, s.blowup, s.rating, s.analyzed, s.sort, s.evidence]);
+  const filterKey = JSON.stringify([s.search, s.category, s.risk, s.blowup, s.rating, s.analyzed, s.sort, s.evidence, s.screen]);
   if (filterKey !== eaListFilterKey) {
     eaListFilterKey = filterKey;
     eaVisibleCount = EA_PAGE_SIZE;
   }
   eaCurrentItems = items;
   const visibleItems = items.slice(0, eaVisibleCount);
-  const cards = visibleItems.map(renderEACard).join("");
+  const cards = visibleItems.map(ea => renderEACard(ea, s.screen)).join("");
   const remaining = items.length - visibleItems.length;
   const moreButton = remaining > 0
     ? `<div class="ea-load-more"><button class="button ghost" type="button" data-ea-more>${getLang() === "zh" ? `加载更多（剩余 ${remaining} 个）` : `Show more (${remaining} left)`}</button></div>`
@@ -373,7 +538,7 @@ let eaCurrentItems = [];
 let eaRefocusSearch = false;
 let eaRefocusEvidence = false;
 
-function renderEACard(ea) {
+function renderEACard(ea, screen = {}) {
       const analysis = isEAAnalyzed(ea);
       const h1 = eaCatalogH1Count(ea);
       const isZh = getLang() === "zh";
@@ -392,9 +557,11 @@ function renderEACard(ea) {
           ${eaRiskBadge(ea.overall_risk)}
           ${ea.blowup && ea.blowup !== "low" ? eaBlowupBadge(ea.blowup) : ""}
           ${h1 > 0 ? `<span class="ea-nobt-badge">${isZh ? `H1 模拟 · ${h1} 个品种` : `H1 simulations · ${h1} markets`}</span>`
+            : screen.run === "mt5" ? `<span class="ea-nobt-badge">${isZh ? "缺少可比 Python 模拟" : "No comparable Python run"}</span>`
             : h1 === 0 || ea.bt === 0 ? eaNoBacktestBadge() : ""}
           ${hasEAPublishedCase(ea) ? `<span class="ea-nobt-badge">${caseLabel}</span>` : ""}
         </div>
+        ${renderEAMatches(ea, screen, isZh)}
         <div class="ea-card-footer">
           <span class="ea-card-author">${ea.author || t("common.unknown")}</span>
           <span class="ea-card-rating">${eaStars(ea.rating)}</span>
@@ -442,9 +609,10 @@ function renderEAArenaPage(s, all, items, analyzedCount, catChips, riskChips, ra
       </div>
       ${blowupChips ? `<div class="ea-filter-row"><span class="ea-filter-label">${eaBlowupText().title}</span><div class="ea-chips">${blowupChips}</div></div>` : ""}
       ${ratingChips ? `<div class="ea-filter-row"><span class="ea-filter-label">${getLang() === "zh" ? "代码评分" : "Code rating"}</span><div class="ea-chips">${ratingChips}</div></div>` : ""}
+      ${renderEAScreen(s.screen, getLang() === "zh")}
     </div>
 
-    <p class="ea-results-count">${getLang() === "zh" ? `显示 ${items.length} / ${all.length} 个 EA` : `${items.length} of ${all.length} EAs`}</p>
+    <p class="ea-results-count" aria-live="polite">${getLang() === "zh" ? `显示 ${items.length} / ${all.length} 个 EA` : `${items.length} of ${all.length} EAs`}</p>
 
     <div class="ea-${s.view} ${items.length === 0 ? "ea-empty" : ""}" data-ea-list>
       ${cards || `<p class="ea-no-results">${getLang() === "zh" ? "没有 EA 符合当前筛选条件。" : "No EAs match your filters."}</p>`}
@@ -454,6 +622,7 @@ function renderEAArenaPage(s, all, items, analyzedCount, catChips, riskChips, ra
 }
 
 function bindEAArena(route) {
+  bindEAScreen();
   const s = eaArenaState(route);
   document.querySelectorAll("[data-ea-evidence]").forEach((button) => {
     if (eaRefocusEvidence && button.dataset.eaEvidence === s.evidence) {
@@ -471,6 +640,7 @@ function bindEAArena(route) {
     searchInput.addEventListener("input", () => {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
+        if (!searchInput.isConnected) return;
         eaRefocusSearch = true;
         eaNavigate({ q: searchInput.value.trim(), page: "ea-arena" });
       }, 300);
@@ -490,7 +660,7 @@ function bindEAArena(route) {
       if (!list) return;
       const next = eaCurrentItems.slice(eaVisibleCount, eaVisibleCount + EA_PAGE_SIZE);
       eaVisibleCount += next.length;
-      list.insertAdjacentHTML("beforeend", next.map(renderEACard).join(""));
+      list.insertAdjacentHTML("beforeend", next.map(ea => renderEACard(ea, s.screen)).join(""));
       const remaining = eaCurrentItems.length - eaVisibleCount;
       if (remaining <= 0) {
         moreBtn.parentElement.remove();
