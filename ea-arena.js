@@ -64,6 +64,12 @@ function eaStudyLink(id, zh) {
   return `<a class="ea-study-link" data-study="${id}" href="/${zh ? "zh/" : ""}pro/${id.toLowerCase()}/" aria-label="${id} · ${label}">${label} <span aria-hidden="true">→</span></a>`;
 }
 
+function eaRangeLabLink(zh) {
+  const title = zh ? "两套原创 MT5 EA 的合成路径实验" : "Two original MT5 EAs on synthetic paths";
+  const scope = zh ? "仅限策略测试器，不参与排名。" : "Strategy Tester only. Unranked.";
+  return `<p><a class="link" href="/${zh ? "zh/" : ""}pro/range-lab/">Range Lab · ${title} →</a> <span class="small-note">${scope}</span></p>`;
+}
+
 const EA_SCREEN_KEY = "quant-arena:ea-screens:v1";
 const EA_SCREEN_FIELDS = ["q", "cat", "risk", "blowup", "rating", "sort", "analyzed", "view", "evidence",
   "run", "market", "trades", "dd", "pf"];
@@ -596,6 +602,7 @@ function renderEAArenaPage(s, all, items, analyzedCount, catChips, riskChips, ra
         <p>${getLang() === "zh" ? `浏览、评估并比较 ${all.length} 个 MQL5 智能交易系统，其中 ${analyzedCount} 个附带详细分析。` : `Browse, evaluate, and compare ${all.length} MQL5 Expert Advisors. ${analyzedCount} with detailed analysis.`}
           <a href="/ea-pages/${getLang() === "zh" ? "zh/" : ""}category/">${getLang() === "zh" ? "按类别浏览 →" : "Browse by category →"}</a>
           · <a href="/${getLang() === "zh" ? "zh/" : ""}mt5-comparison/">${getLang() === "zh" ? "15 个 EA 的原生 MT5 历史对照 →" : "Native MT5 comparison: 15 EAs →"}</a></p>
+        ${eaRangeLabLink(getLang() === "zh")}
       </div>
       <div class="ea-toolbar">
         <input type="search" class="ea-search" placeholder="${getLang() === "zh" ? "按名称、ID 或作者搜索 EA…" : "Search EAs by name, ID, or author…"}" value="${escapeHtml(s.search)}" data-ea-search />
@@ -1269,6 +1276,7 @@ function renderEARanking(route) {
           ? `基于 H1 回测的 EA 排名。选择品种和指标，比较历史结果。`
           : `Rank EAs by H1 backtest metrics. Select a market and metric to compare results.`}
           <a class="link" href="?page=ea-arena&amp;evidence=study&amp;lang=${isZh ? "zh" : "en"}">${isZh ? "筛选有专题试读的 EA" : "Find EAs with study previews"} →</a></p>
+        ${eaRangeLabLink(isZh)}
       </div>
     </div>
     <div class="data-notice" role="note">
