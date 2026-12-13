@@ -429,11 +429,21 @@
     activate(tab?.dataset.tool || "recovery");
   };
   window.addEventListener("hashchange", selectTab);
-  let width = 0;
-  const resize = new ResizeObserver(entries => {
-    const w = Math.round(entries[0].contentRect.width);
-    if (w !== width && active === "recovery") update();
-    width = w;
+  const resize = new ResizeObserver(() => {
+    if (active !== "recovery") return;
+    const result = $("result");
+    const svg = result.querySelector(".rl-chart svg");
+    if (!svg || !result.clientWidth || svg.viewBox.baseVal.width === result.clientWidth) return;
+    // Keep the inspected month and keyboard focus across layout-only redraws.
+    const slider = result.querySelector(".rl-chart input");
+    const focused = document.activeElement === slider;
+    const month = slider.value;
+    update();
+    const next = result.querySelector(".rl-chart input");
+    if (!next) return;
+    next.value = month;
+    next.oninput();
+    if (focused) next.focus({ preventScroll: true });
   });
   document.querySelector(".rl-sheet").hidden = false;
   selectTab();
