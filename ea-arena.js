@@ -744,6 +744,50 @@ function bindEAArena(route) {
   }
 }
 
+// Entry-file review, 2026-12-14. Symmetric links are editorial annotations only.
+// No rating, rights, simulation or risk field is inherited by another record.
+const eaSourcePairs = [
+  [1099, 1100, "same"], [48137, 48139, "same"], [56107, 56126, "title"],
+  [27440, 33625, "credit"], [45590, 45591, "book"],
+  [22834, 22854, "version"], [20149, 20397, "version"], [23589, 23632, "version"],
+  [21983, 22145, "version"], [17909, 17910, "scope"], [1935, 1954, "indicator"],
+];
+
+function renderEASourcePair(ea, zh) {
+  const pair = eaSourcePairs.find(([a,b]) => ea.id === "EA-" + a || ea.id === "EA-" + b);
+  if (!pair) return "";
+  const [a,b,kind] = pair;
+  const otherId = "EA-" + (ea.id === "EA-" + a ? b : a);
+  const other = store.eaCatalog.find(row => row.id === otherId);
+  if (!other) return "";
+  const why = {
+    same: ["The archived entry files match byte for byte.", "归档入口文件逐字节相同。"],
+    title: ["The archived entry files match, but the source page titles differ. Check the file identity.", "归档入口文件相同，来源页标题不同。请先核对文件身份。"],
+    credit: ["The ordered code tokens match after excluding comments and metadata. The publisher and copyright notices differ.", "去除注释与文件属性后，代码标记顺序一致。发布账号和版权声明不同。"],
+    book: ["These book bundles share a library file. The bundles differ and the library alone does not establish a trading strategy.", "两卷教材包含相同的库文件，但文件包不同。单凭此库无法确认交易策略。"],
+    version: ["Related versions have code differences. Check the rules and parameters separately.", "关联版本存在代码差异，请分别核对规则和参数。"],
+    scope: ["These timed closing tools differ in scope. Check which positions each one affects.", "两款定时平仓工具的作用范围不同，请核对各自处理哪些持仓。"],
+    indicator: ["These related templates use different indicators.", "这两个关联模板使用不同的指标。"],
+  }[kind][Number(zh)];
+  const notes = [why];
+  if (ea.rating && other.rating && ea.rating !== other.rating) {
+    notes.push(zh ? "两条记录分别评分。星级差异不能说明收益差异。" :
+      "The entries were scored separately. Different stars do not establish different returns.");
+  }
+  if (ea.overall_risk !== other.overall_risk) {
+    notes.push(zh ? "风险标签不一致，请核对各自的风险说明。" : "Risk labels differ. Review the risk notes for each entry.");
+  }
+  const rating = value => Number.isInteger(value) && value >= 1 && value <= 5 ?
+    value + "/5" : (zh ? "未评分" : "Unrated");
+  return `<aside class="eq-figure" data-source-pair="${otherId}">
+    <strong>${zh ? "来源对照" : "Source comparison"} · 2026-12-14</strong>
+    <p>${notes.join(zh ? "" : " ")}</p>
+    <p>${ea.id} (${rating(ea.rating)}) · <a href="?page=ea-detail&amp;id=${otherId}&amp;lang=${zh ? "zh" : "en"}">${zh ? "对照" : "Compare"} ${otherId} (${rating(other.rating)})</a></p>
+    <small>${zh ? "原始发布页" : "Source pages"} · ${[a,b].map(n =>
+      `<a href="https://www.mql5.com/en/code/${n}" rel="noreferrer">#${n}</a>`).join(" · ")}</small>
+  </aside>`;
+}
+
 function renderEADetail(route) {
   const id = route.params.get("id");
   const ea = (store.eaCatalog || []).find((e) => e.id === id);
@@ -875,6 +919,7 @@ function renderEADetail(route) {
         <h1>${ea.name || (getLang() === "zh" ? "未知 EA" : "Unknown EA")}</h1>
         ${renderEAEvidenceStatus(evidence, isZh, ea.mt5 === true)}
         ${renderEAPublishedLinks(ea, isZh)}
+        ${renderEASourcePair(ea, isZh)}
         <p class="ea-detail-desc">${ea.description || (getLang() === "zh" ? "暂无描述。" : "No description available.")}</p>
       </div>
 
