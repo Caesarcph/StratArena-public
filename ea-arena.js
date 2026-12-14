@@ -53,7 +53,7 @@ const EA_CATEGORY_COLORS = {
 const EA_EVIDENCE_FILTERS = ["h1", "case", "study", "no-h1"];
 // Only reviewed public studies get links. Code ratings never select access or ranking.
 const EA_STUDY_LINKS = new Map([
-  ["EA-1075", ["Pro preview", "Pro 试读"]],
+  ["EA-1075", ["Free preview · Full study pending", "免费试读 · 全文待发布"]],
   ["EA-1161", ["Free case + CSV", "免费案例与 CSV"]]
 ]);
 
