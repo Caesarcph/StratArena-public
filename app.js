@@ -815,6 +815,11 @@ function render() {
   if (normalized.redirected) {
     return;
   }
+  const launch = document.getElementById("pro-launch");
+  if (launch) {
+    launch.hidden = route.page !== "home" || launch.dataset.dismissed === "yes";
+    launch.querySelector("button").setAttribute("aria-label", getLang() === "zh" ? "关闭会员公告" : "Dismiss Pro announcement");
+  }
   highlightNav(route.page);
   updatePageMeta(route, normalized.canonicalUrl);
 
