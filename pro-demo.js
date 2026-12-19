@@ -1,0 +1,112 @@
+// Public, synthetic-only replay. No account requests, file APIs, storage or user data.
+(() => {
+  "use strict";
+  const demo = document.getElementById("demo");
+  if (!demo || !window.QAReplay) return;
+  const zh = document.documentElement.lang.startsWith("zh");
+  const find = selector => demo.querySelector(selector);
+  const canvas = find("canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const original = [128, -87, -34, -43, 118, 43, -12, 86, -22, 168, -68, 38];
+  const config = { method: "bootstrap", capital: 10000, seed: 42, trials: 1000, trades: original };
+  const choices = [...demo.querySelectorAll("button[data-floor]")];
+  const floors = choices.map(button => Number(button.dataset.floor));
+  if (floors.length !== 3) return;
+  const runs = floors.map(floor => window.QAReplay.simulate({ ...config, floor }));
+  const fmt = n => n.toLocaleString("en-US");
+  let current = 0;
+  function plot(i) {
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.max(200, canvas.clientWidth);
+    const height = canvas.clientHeight;
+    if (!height) return;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    ctx.scale(ratio, ratio);
+    const left = 7, right = width - 58;
+    const x = pos => left + (right - left) * pos / original.length;
+    const y = amount => 12 + (height - 38) * (10800 - amount) / 1400;
+    ctx.font = "11px system-ui";
+    ctx.textBaseline = "middle";
+    for (const level of [10500,10000,9500]) {
+      ctx.fillStyle = "#afceca";
+      if (Math.abs(level - floors[i]) > 110) ctx.fillText(fmt(level), right + 8, y(level));
+      ctx.fillStyle = "rgba(207,238,233,.16)";
+      ctx.fillRect(left, y(level), right - left, 1);
+    }
+    const floor = floors[i];
+    ctx.fillStyle = "rgba(248,164,88,.09)";
+    ctx.fillRect(left, y(floor), right - left, y(9400) - y(floor));
+    ctx.beginPath();
+    ctx.rect(left - 2, 0, right - left + 4, height - 22);
+    ctx.save();
+    ctx.clip();
+    const line = (path, color, thickness) => {
+      ctx.lineWidth = thickness;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      path.forEach((value, j) => j ? ctx.lineTo(x(j), y(value)) : ctx.moveTo(x(j), y(value)));
+      ctx.stroke();
+    };
+    for (const path of paths) line(path, Math.min(...path) <= floor ? "#ffc18b75" : "#83cace49", 1.2);
+    line(balances, "#b4ffda", 2.7);
+    ctx.restore();
+    ctx.setLineDash([5, 3]);
+    line([floor, ...original.map(() => floor)], "#ffb977", 1.7);
+    ctx.setLineDash([]);
+    ctx.font = "bold 12px system-ui";
+    ctx.fillStyle = "#ffc58c";
+    ctx.fillText(fmt(floor), right + 8, y(floor));
+    ctx.fillStyle = "#b4ffda";
+    ctx.beginPath();
+    ctx.arc(right, y(balances.at(-1)), 3.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillText(fmt(balances.at(-1)), right + 8, y(balances.at(-1)));
+    ctx.font = "11px system-ui";
+    ctx.fillStyle = "#c0d8d4";
+    ctx.fillText(zh ? "起点" : "Start", left, height - 7);
+    ctx.textAlign = "right";
+    ctx.fillText(zh ? "第 12 笔" : "Trade 12", right, height - 7);
+  }
+  const accumulate = (trades) => {
+    const result = [config.capital];
+    for (const net of trades) result.push(result.at(-1) + net);
+    return result;
+  };
+  const balances = accumulate(original);
+  // First 24 bootstrap draws (base-12 indices into the example). The parity test
+  // regenerates these from seed 42. All hit counts use the complete replay above.
+  const draws = [
+    "75a82637a52a", "83268705a070", "3029602a5935", "006727238a62", "330788b1b5b1", "10457a08b382",
+    "691b6a564738", "35a8ba563183", "9a1591b28824", "17427a3941a4", "087aa2752088", "33402b6b1263",
+    "455844a35767", "233382283130", "62548a951a6a", "a5179246b5aa", "8002689b97aa", "745a84b73a14",
+    "0178ba581310", "356899276555", "533163667510", "1b0a56190428", "61b979696201", "03886b044396"
+  ];
+  const paths = draws.map(row => accumulate([...row].map(k => original[parseInt(k, 12)])));
+  function display(i) {
+    current = i;
+    const { hits, trials } = runs[i];
+    for (const [index, button] of choices.entries()) {
+      button.setAttribute("aria-pressed", String(index === i));
+    }
+    const floor = fmt(floors[i]);
+    find("[data-rate]").textContent = (100 * hits / trials).toFixed(1) + "%";
+    find("[data-hit-count]").textContent = zh ?
+      `${fmt(trials)} 条路径中有 ${hits} 条触及或跌破 ${floor}` :
+      `${hits} of ${fmt(trials)} paths touched or fell below ${floor}`;
+    canvas.setAttribute("aria-label", zh ?
+      `原顺序从 10,000 升至 10,315。虚线为 ${floor}。展示前 24 条抽样路径。` :
+      `Original order from 10,000 to 10,315. Dashed floor at ${floor}. First 24 sampled paths shown.`);
+    plot(i);
+  }
+  for (const [index, button] of choices.entries()) {
+    button.addEventListener("click", () => display(index));
+    button.disabled = false;
+  }
+  demo.classList.add("is-ready");
+  display(0);
+  if ("ResizeObserver" in window) new ResizeObserver(() => plot(current)).observe(canvas);
+  else window.addEventListener("resize", () => plot(current));
+})();

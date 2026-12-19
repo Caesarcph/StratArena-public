@@ -11,7 +11,8 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function (root) {
   "use strict";
   const MODEL = "synthetic-daily-target-v3";
-  const LIMITS = Object.freeze({ indexBytes: 16 * 1024 * 1024, performanceBytes: 64 * 1024 * 1024,
+  const LIMITS = Object.freeze({ indexBytes: 24 * 1024 * 1024, compressedIndexBytes: 17 * 1024 * 1024,
+    performanceBytes: 64 * 1024 * 1024,
     manifestBytes: 8 * 1024 * 1024, objectBytes: 128 * 1024 * 1024,
     compressedBytes: 128 * 1024 * 1024, totalRecordBytes: 256 * 1024 * 1024, recordChunks: 4096 });
   const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
@@ -179,7 +180,9 @@
         if (requested !== null) {
           ensure(expectedCurrent === null && expectedPerformance === null, "conflicting-pins", "Historical archive requests cannot also pin current metadata");
           let compressed;
-          try { compressed = await getBytes(`data/evidence/indexes/${requested}.json.gz`, Math.min(limits.compressedBytes, limits.indexBytes + 1024 * 1024), signal); }
+          // Increasing the raw history budget must never increase the compressed download limit.
+          const archiveLimit = Math.min(limits.compressedIndexBytes, limits.compressedBytes, limits.indexBytes + 1024 * 1024);
+          try { compressed = await getBytes(`data/evidence/indexes/${requested}.json.gz`, archiveLimit, signal); }
           catch (error) { if (error.code === "http-404") fail("historical-index-unavailable", "The exact pinned historical index is absent; latest data was not substituted"); throw error; }
           const raw = await inflate(compressed, limits.indexBytes);
           ensure(await hash(raw) === requested, "historical-index-pin-mismatch", "Historical index checksum differs from requested pin");

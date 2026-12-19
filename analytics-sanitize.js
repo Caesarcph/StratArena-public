@@ -10,10 +10,25 @@ function qaAnalyticsPage(value) {
   return typeof value === "string" && pages.includes(value) ? value : "other";
 }
 
+// Only these public preview paths are measurable. In particular, a new tool
+// or unpublished slug never becomes an analytics surface by URL convention.
+function qaStudyPath(url) {
+  const m = /^\/(zh\/)?(daily|pro(?:\/(?:range-lab|open-gap-audit|ea-1161|ea-1075|qp-turnover|mt5-trade-gap))?)\/$/.exec(url.pathname);
+  if (!m) return null;
+  const lang = m[1] ? "zh" : "en";
+  return { page: m[2].split("/")[0], lang, content: m[2] };
+}
+
+function qaStudyAnchor(hash) {
+  return ["#demo", "#plans", "#terms", "#report-example", "#interest", "#member-tools", "#studies"].includes(hash);
+}
+
 function qaAnalyticsContext(value) {
   try {
     const url = new URL(value || location.href, location.origin);
     if (url.origin !== location.origin) return { page: "other", lang: "en", url: "/?page=other&lang=en" };
+    const study = qaStudyPath(url);
+    if (study) return { page: study.page, lang: study.lang, url: `/${study.content}/?lang=${study.lang}` };
     const parts = url.pathname.split("/").filter(Boolean);
     const pathLang = parts[0] === "zh" ? parts.shift() : "en";
     const page = qaAnalyticsPage(url.searchParams.get("page") || parts[0] || "home");
@@ -27,11 +42,25 @@ function qaAnalyticsContext(value) {
 
 function qaAnalyticsEvent(name, props) {
   const publicNames = ["public_content_view", "code_download_intent", "partner_click", "support_click", "newsletter_submit_intent"];
-  if (publicNames.includes(name)) {
-    const context = qaPublicMetricContext();
+  const pro = ["pro_interest", "pro_demo", "pro_engaged", "pro_exposure", "pro_after_demo"].includes(name);
+  if (pro || publicNames.includes(name)) {
+    const context = pro || name === "public_content_view" ? qaStudyViewContext() : qaPublicMetricContext();
     if (!context) return null;
     const source = props && typeof props === "object" ? props : {};
     const clean = { page: context.page, content: context.content, lang: context.lang };
+    if (pro && (location.hostname !== "quantarenas.com" || document.hidden)) return null;
+    if (["pro_demo", "pro_after_demo"].includes(name) && context.content !== "pro") return null;
+    if (name === "pro_exposure") {
+      if (!["home", "ea", "evidence", "research", "demo"].includes(source.placement)) return null;
+      clean.placement = source.placement;
+    }
+    if (name === "pro_interest") {
+      if (!["home", "nav", "ea", "evidence", "research", "plans", "checkout", "login", "study", "demo",
+           "tool", "pricing", "pricing-footer"].includes(source.placement)
+          || !["pricing", "plans", "demo", "preview", "tool", "checkout", "login", "study"].includes(source.step)) return null;
+      clean.placement = source.placement;
+      clean.step = source.step;
+    }
     if (context.pilot) {
       clean.pilot = context.pilot;
       clean.channel = context.channel;
@@ -100,6 +129,31 @@ function qaIsPublicMetricPage(page) {
   return qaAnalyticsPage(page) !== "other" && !["portfolio", "favorites", "compare", "lab"].includes(page);
 }
 
+// With catalog filters, measure the public section only. Do not make a
+// filtered URL eligible for a beacon, SDK bootstrap or any other intent.
+function qaStudyViewContext() {
+  const context = qaPublicMetricContext();
+  if (context || location.hostname !== "quantarenas.com" || location.pathname !== "/" || location.hash) return context;
+  const tag = document.querySelector('meta[name="qa-public-content"]');
+  const page = tag?.dataset.page;
+  const lang = tag?.dataset.lang;
+  const filters = {
+    "ea-arena": ["cat", "risk", "blowup", "rating", "sort", "analyzed", "view", "evidence", "run", "market", "trades", "dd", "pf"],
+    "ea-ranking": ["symbol", "metric", "dir", "pg"],
+    "ea-detail": ["id", "symbol"],
+    arena: ["category", "instrument", "window", "sort", "dir", "metric"],
+    strategies: ["category", "instrument", "window", "sort", "view"],
+    strategy: ["id", "instrument", "window", "benchmark", "scale"]
+  };
+  if (!Object.prototype.hasOwnProperty.call(filters, page) || document.body?.dataset.page !== page
+      || !["en", "zh"].includes(lang) || !tag.content ||
+      (page === "strategy" ? !tag.content.startsWith("strategy/") : page !== tag.content)) return null;
+  const params = new URLSearchParams(location.search);
+  const allowed = ["page", "lang", ...filters[page]];
+  if (params.get("page") !== page || [...params.keys()].some(k => !allowed.includes(k) || params.getAll(k).length !== 1)) return null;
+  return { page, content: page, lang };
+}
+
 function qaPilotAttribution(url, context) {
   // Six shared public links, not visitor identifiers. No storage or referrer fallback.
   const tokens = {
@@ -133,10 +187,20 @@ function qaPublicMetricContext() {
   try {
     const route = qaAnalyticsContext(location.href);
     const url = new URL(location.href);
+    const tag = document.querySelector('meta[name="qa-public-content"]');
+    const study = qaStudyPath(url);
+    if (study) {
+      const canonical = document.querySelector('link[rel="canonical"]');
+      if (location.hostname !== "quantarenas.com" || !canonical || canonical.href !== url.origin + url.pathname
+          || !document.querySelector('meta[name="qa-analytics-surface"][content="static"]')
+          || url.username || url.password || (url.search && url.search !== "?lang=" + study.lang)
+          || (url.hash && (study.content !== "pro" || !qaStudyAnchor(url.hash)))
+          || (tag && (tag.content !== study.content || tag.dataset.lang !== study.lang || tag.dataset.page !== study.page))) return null;
+      return study;
+    }
     // Share definitions, arbitrary query fields and fragments never enter conversion metrics.
     if (!qaIsPublicMetricPage(route.page) || url.hash
         || [...url.searchParams.keys()].some(key => !["page", "lang", "id", "slug", "category", "qa_pilot"].includes(key))) return null;
-    const tag = document.querySelector('meta[name="qa-public-content"]');
     let content = tag && tag.getAttribute("content");
     let lang = tag && tag.getAttribute("data-lang");
     let page = tag && tag.getAttribute("data-page");
@@ -174,6 +238,7 @@ function qaSetPublicMetricContext(page, content, lang) {
   if (!qaIsPublicMetricPage(page) || !content) {
     if (tag) tag.remove();
     window.__qaPublicViewKey = "";
+    document.__qaStartPublicVisit?.("");
     return;
   }
   if (!tag) {
@@ -205,17 +270,151 @@ function qaTrackAnalyticsEvent(name, props = {}) {
   return false;
 }
 
+function qaPublicViewKey(context) {
+  return context ? `${context.page}|${context.content}|${context.lang}|${context.pilot || ""}|${context.channel || ""}` : "";
+}
+
 function qaPublicContentViewed() {
   if (!window.umami || typeof window.umami.track !== "function") return;
-  const context = qaPublicMetricContext();
-  if (!context) return;
-  const key = `${context.page}|${context.content}|${context.lang}|${context.pilot || ""}|${context.channel || ""}`;
-  if (window.__qaPublicViewKey !== key && qaTrackAnalyticsEvent("public_content_view")) window.__qaPublicViewKey = key;
+  const key = qaPublicViewKey(qaStudyViewContext());
+  if (key && window.__qaPublicViewKey !== key && qaTrackAnalyticsEvent("public_content_view")) {
+    window.__qaPublicViewKey = key;
+    document.__qaStartPublicVisit?.(key);
+  }
+}
+
+function qaStudyLinkStep(link) {
+  const target = new URL(link.href, location.href);
+  if (target.username || target.password || target.search) return null;
+  if (target.origin === "https://members.quantarenas.com" && target.pathname === "/") {
+    if (!/^#(?:account=1&lang=(?:en|zh)|item=(?:range-lab|open-gap-audit)&lang=(?:en|zh)&account=1)$/.test(target.hash)) return null;
+    if (link.hasAttribute("data-member-login") || link.dataset.qaPro === "login") return "login";
+    return target.hash.startsWith("#item=") ? "study" : "checkout";
+  }
+  if (target.origin !== location.origin) return null;
+  if (/^\/ea-pages\/(?:zh\/)?category\/$/.test(target.pathname) && !target.hash) return "tool";
+  if (/^\/(?:zh\/)?(?:trade-review|risk-lab|series|rule-lab|ea-compare)\/$/.test(target.pathname)) {
+    return !target.hash || ["#grid", "#costs", "#sizing", "#kelly", "#recovery", "#simulation", "#report", "#challenge"].includes(target.hash) ? "tool" : null;
+  }
+  const study = qaStudyPath(target);
+  if (study?.page !== "pro") return null;
+  if (study.content !== "pro") return target.hash ? null : "preview";
+  if (!target.hash) return "pricing";
+  if (!qaStudyAnchor(target.hash)) return null;
+  return target.hash === "#plans" ? "plans" : target.hash === "#demo" ? "demo" : "pricing";
+}
+
+function qaStudyInterest(link, record) {
+  const placement = link.dataset.qaPro || (link.matches(".pro-launch-link") ? "home"
+    : link.matches("[data-start-subscription]") ? "checkout"
+    : link.matches("[data-member-login]") ? "login"
+    : link.matches(".study-release a.button.primary") ? "study"
+    : link.matches('nav a[href="/pro/"], nav a[href="/zh/pro/"]') ? "nav" : "");
+  if (!placement) return;
+  try {
+    const step = qaStudyLinkStep(link);
+    if (step) record(placement, step);
+  } catch (_) { /* Ignore malformed destinations without delaying navigation. */ }
+}
+
+// One in-memory measurement per rendered public view. Hidden time never qualifies.
+function qaBindStudyJourney() {
+  if (location.hostname !== "quantarenas.com") return;
+  let key, start, elapsed, timer, interacted, engaged, demo, observer;
+  const exposed = new Set(), interests = new Set();
+  const current = () => key && !document.hidden && key === qaPublicViewKey(qaStudyViewContext());
+  function exposure(placement) {
+    if (!current() || exposed.has(placement)) return;
+    if (qaTrackAnalyticsEvent("pro_exposure", { placement })) exposed.add(placement);
+  }
+  function observeEntries() {
+    observer?.disconnect();
+    if (!current() || typeof IntersectionObserver !== "function") return;
+    const observed = key;
+    observer = new IntersectionObserver(entries => {
+      if (key !== observed || !current()) return;
+      for (const {target, isIntersecting, intersectionRatio} of entries) {
+        if (!isIntersecting || intersectionRatio < 0.5 || !target.isConnected || qaPrivateAnalyticsTarget(target)) continue;
+        if (target.matches("button[data-floor]") && target.disabled) continue;
+        exposure(target.dataset.qaPro);
+      }
+    }, {threshold: [0.5]});
+    for (const element of document.querySelectorAll('a[data-qa-pro], button[data-qa-pro="demo"][data-floor]')) {
+      if (element.matches("a") && qaStudyLinkStep(element) !== "tool") continue;
+      observer.observe(element);
+    }
+  }
+  function recordInterest(placement, step) {
+    const identity = placement + "|" + step;
+    if (step === "tool") exposure(placement);
+    if (!interests.has(identity) && qaTrackAnalyticsEvent("pro_interest", { placement, step })) interests.add(identity);
+    if (demo && step === "plans" && !interests.has("after")) {
+      if (qaTrackAnalyticsEvent("pro_after_demo")) interests.add("after");
+    }
+  }
+  document.__qaStartPublicVisit = next => {
+    clearTimeout(timer);
+    timer = null;
+    key = next;
+    start = document.hidden ? null : performance.now();
+    elapsed = 0;
+    interacted = engaged = demo = false;
+    exposed.clear();
+    interests.clear();
+    observeEntries();
+  };
+  document.__qaStartPublicVisit(window.__qaPublicViewKey || "");
+  function qualify() {
+    timer = null;
+    if (!interacted || engaged || start === null || !current()) return;
+    const remaining = 15000 - elapsed - (performance.now() - start);
+    if (remaining > 0) timer = setTimeout(qualify, remaining);
+    else engaged = qaTrackAnalyticsEvent("pro_engaged");
+  }
+  function active(event) {
+    if (!event.isTrusted || !key || engaged || timer !== null || qaPrivateAnalyticsTarget(event.target) || !current()) return;
+    interacted = true;
+    qualify();
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      clearTimeout(timer);
+      timer = null;
+      if (start !== null) elapsed += performance.now() - start;
+      start = null;
+    } else if (start === null) {
+      start = performance.now();
+      observeEntries();
+      qualify();
+    }
+  });
+  document.addEventListener("wheel", active, { passive: true });
+  document.addEventListener("touchmove", active, { passive: true });
+  function action(event) {
+    if (!event.isTrusted || qaPrivateAnalyticsTarget(event.target) || !current()) return;
+    const control = event.target.closest?.('a[href], button, summary, select, input[type="range"], input[type="radio"], input[type="checkbox"]');
+    if (!control) return;
+    active(event);
+    if (event.type === "click" && control.matches("a[href]")) qaStudyInterest(control, recordInterest);
+    if (demo || control.dataset.qaPro !== "demo") return;
+    const changed = event.type === "change" && control.matches('select, input[type="range"], input[type="radio"], input[type="checkbox"]');
+    if (changed || (event.type === "click" && control.matches("button, summary"))) {
+      if (control.hasAttribute("data-floor")) {
+        if (control.getAttribute("aria-pressed") === "true") return;
+        exposure("demo");
+      }
+      demo = qaTrackAnalyticsEvent("pro_demo");
+    }
+  }
+  // Read the previously selected floor before the demonstration changes it.
+  document.addEventListener("click", action, true);
+  document.addEventListener("change", action);
 }
 
 function qaBindPublicAnalytics() {
   if (document.__qaPublicAnalyticsBound) return;
   document.__qaPublicAnalyticsBound = true;
+  qaBindStudyJourney();
   document.addEventListener("click", event => {
     const target = event.target.closest && event.target.closest("a");
     if (!target || qaPrivateAnalyticsTarget(target) || !qaPublicMetricContext()) return;
@@ -238,7 +437,7 @@ function qaBindPublicAnalytics() {
 function qaCanBootstrapPublicAnalytics() {
   try {
     const context = qaPublicMetricContext();
-    if (!context || typeof qaAnalyticsBeforeSend !== "function"
+    if (!context || qaStudyPath(location) || typeof qaAnalyticsBeforeSend !== "function"
         || !document.querySelector('meta[name="qa-analytics-surface"][content="static"]')
         || document.querySelector("[data-private-local], [data-analytics-private], [data-watch-id], [data-saved-portfolio-id]")) return false;
     const current = new URL(location.href);
@@ -304,7 +503,7 @@ function qaLoadPublicBeacon() {
     return url.origin === location.origin && url.pathname !== "/" && url.pathname !== "/404.html"
       && !["other", "favorites", "portfolio", "compare", "lab"].includes(context.page)
       // Adding Umami section names must not expand this unsanitized beacon's scope.
-      && !["code", "tools", "market", "claims", "events", "famous", "versus", "github"].includes(context.page)
+      && !["code", "tools", "market", "claims", "events", "famous", "versus", "github", "pro", "daily"].includes(context.page)
       && !url.hash && [...url.searchParams].every(([key, val]) => key === "lang" && ["en", "zh"].includes(val));
   }
   try {

@@ -93,11 +93,12 @@
     stop();
     result=null;
     $("error").textContent="";
-    $("output").hidden=true;
+    $("output").hidden=$("checks").hidden=true;
+    $("method").open=false;
     $("empty").hidden=false;
     $("empty").textContent=message;
     $("chart").onclick=$("scrub").oninput=$("back").onclick=$("forward").onclick=null;
-    for(const id of ["chart","metrics","inspect","heading","window","context"])$(id).replaceChildren();
+    for(const id of ["chart","metrics","inspect","heading","window","context","cases","baseline","scope"])$(id).replaceChildren();
   }
   function fail(code){
     invalidate();
@@ -110,16 +111,34 @@
     loading=false;
     $("run").disabled=false;
   }
-  function source(synthetic){
-    $("source").textContent=(synthetic?t("Synthetic weekdays","合成工作日"):t("Local CSV","本机 CSV"))+
-      " · "+rows.length+t(" closes"," 条收盘价");
+  function source(name){
+    $("source").textContent=name+" · "+rows.length+t(" closes"," 条收盘价");
+  }
+  function configure(c){
+    $("rule").value=c.rule;inputs(c);
+    $("fee").value=c.fee;$("stop").value=c.stop;
+  }
+  // These fixed, constructed cases open in a separate tab. No settings or
+  // prices from the original worksheet are ever passed to the new page.
+  const counterexamples={
+    "#case-round":[{rule:"dual",fast:2,slow:3},[90,95,100,100,112,90,84,95,100,103,108,125]],
+    "#case-delay":[{rule:"rsi",period:2,low:30,high:70},[100,90,80,85,94,90,80,79,91,92,73]],
+    "#case-cost":[{rule:"bands",period:3,width:1},[100,90,80,100,100.1,100.2,90,100,100.05]]
+  };
+  function preview([rule,closes]){
+    const alternate=document.querySelector("[data-static-lang]");
+    if(alternate)alternate.hash=location.hash;
+    configure({fee:0,stop:0,...rule});
+    rows=closes.map((close,i)=>({close,date:new Date(Date.UTC(2024,0,i+1)).toISOString().slice(0,10)}));
+    source(t("Synthetic counterexample v1","合成反例 v1"));
+    run(false,true);
   }
   function demo(){
     ++loadId;
     stopLoading();
     $("data").value="";
     rows=sample();
-    source(true);
+    source(t("Synthetic weekdays","合成工作日"));
     run(false);
   }
   async function load(kind){
@@ -137,11 +156,9 @@
       if(id!==loadId)return;
       if(data){
         rows=QARules.parse(text);
-        source(false);
+        source(t("Local CSV","本机 CSV"));
       }else{
-        const c=QARules.validate(JSON.parse(text));
-        $("rule").value=c.rule;inputs(c);
-        $("fee").value=c.fee;$("stop").value=c.stop;
+        configure(QARules.validate(JSON.parse(text)));
       }
       stopLoading();
       run(false);
@@ -151,7 +168,7 @@
       fail(data?e.message:"json");
     }
   }
-  function run(focus){
+  function run(focus,reveal=false){
     if(loading)return;
     invalidate(t("Calculating…","正在计算…"));
     const id=runId;
@@ -173,7 +190,8 @@
         stop();
         if(event.data.error)return fail(event.data.error);
         result=event.data.result;
-        show(focus);
+        show(focus,config);
+        if(reveal)showChecks();
       };
       worker.postMessage({config,rows});
     }catch(e){fail(e.message)}
@@ -254,7 +272,89 @@
     };
     at($("scrub").valueAsNumber);
   }
-  function show(focus){
+  function showChecks(){
+    $("check-title").focus({preventScroll:true});
+    $("checks").scrollIntoView({block:"start"});
+  }
+  function checks(config){
+    const {path,net,trades}=result;
+    const cases=$("cases");
+    const evaluation=window.QARuleSensitivity?.evaluate(result,first,config.fee);
+    const label=factor=>{
+      if(factor===null)return t("Not calculated","未计算");
+      const change=factor-1;
+      if(Math.abs(change)<1e-12)return "0.00%";
+      return Math.abs(change)<.00005?(change*100).toExponential(2)+"%":pct(change);
+    };
+    $("checks").hidden=false;
+    $("baseline").textContent=t("Original net ","原净收益 ")+label(net);
+    $("scope").textContent=[
+      $("heading").textContent+" "+Object.keys(presets[config.rule]).map(key=>config[key]).join("/"),
+      t("Stop ","止损 ")+config.stop+"%",
+      t("Cost per side ","单边成本 ")+config.fee+t(" bp"," 基点"),
+      $("source").textContent,
+      path[first].date+" – "+path.at(-1).date,
+      t((path.length-first)+" closes after warm-up","预热后 "+(path.length-first)+" 条"),
+      t("Method v1","方法 v1")
+    ].join(" · ");
+    const unavailable=t("No reliable comparison for these data.","这些数据无法可靠对比。");
+    if(!evaluation){
+      el("p",cases,trades?unavailable:t("No completed round trips. The checks need at least one entry and exit.",
+        "没有已完成的往返交易。至少需要一次入场和离场才能开始复核。"));
+      return;
+    }
+    const {best,halves,cost,delayed}=evaluation;
+    function card(id,title,factor,detail){
+      const item=el("section",cases);
+      item.id="rb-"+id;
+      el("h3",item,title);
+      const value=el("strong",item,typeof factor==="string"?factor:label(factor));
+      if(typeof factor==="number"&&net>1+1e-12&&factor<1-1e-12){
+        item.className="rb-reversal";
+        el("small",value,t("Turns negative","转为亏损"));
+      }
+      el("p",item,detail);
+      return item;
+    }
+    function locate(item,i,name){
+      const button=el("button",item,name+" "+path[i].date);
+      button.type="button";
+      button.setAttribute("aria-controls","rb-inspect");
+      button.onclick=()=>{
+        const scrub=$("scrub");
+        scrub.value=i;
+        scrub.dispatchEvent(new Event("input"));
+        scrub.focus({preventScroll:true});
+        scrub.scrollIntoView({block:"center"});
+      };
+    }
+    const removed=card("without",t("Without the best round","剔除最佳一轮"),best.without,
+      trades===1?t("Only one round. No other trades remain.","只有一轮，剔除后没有剩余交易。"):
+        t("Round #","第 ")+best.round+t(" net "," 轮净收益 ")+label(best.factor));
+    locate(removed,best.entry,t("Entry","入场"));
+    locate(removed,best.exit,t("Exit","离场"));
+    const split=card("halves",t("First vs second half","前段与后段"),
+      halves?label(halves.early)+" / "+label(halves.late):null,
+      halves?t("Positions carry across the split.","跨段持仓连续计算。"):
+        t("Each half needs at least two closes.","每段至少需要两个收盘。"));
+    if(halves){
+      locate(split,halves.cut-1,t("First ends","前段截至"));
+      locate(split,halves.cut,t("Second starts","后段始于"));
+    }
+    const higher=card("higher",t("10 bp more per side","单边成本提高 10 基点"),cost,
+      config.fee>490?t("This would exceed the 500 bp limit.","提高后将超过 500 基点上限。"):
+      cost===null?unavailable:config.fee+" → "+Number((config.fee+10).toPrecision(12))+
+        t(" bp across "," 基点，共 ")+trades*2+t(" fills."," 次成交。"));
+    locate(higher,path.findIndex(row=>row.action==="buy"),t("First fill","首笔成交"));
+    const later=card("later",t("One close later","再晚一个收盘成交"),delayed?.net??null,
+      delayed?t("Completed rounds ","完成交易 ")+trades+" → "+delayed.trades+t(""," 轮"):
+        t("No completed delayed round or outside calculation limits.","推迟后无完整交易或超出计算范围。"));
+    if(delayed){
+      locate(later,delayed.entry-2,t("First signal","首个信号"));
+      locate(later,delayed.entry,t("Delayed entry","推迟入场"));
+    }
+  }
+  function show(focus,config){
     $("output").hidden=false;$("empty").hidden=true;
     $("heading").textContent=$("rule").selectedOptions[0].textContent;
     $("context").textContent=[
@@ -270,6 +370,7 @@
     metric(stats,t("Round trips","往返交易"),result.trades);
     $("scrub").max=rows.length-1;$("scrub").value=rows.length-1;
     plot();
+    checks(config);
     if(focus&&innerWidth<=850){
       $("result").focus({preventScroll:true});
       $("result").scrollIntoView({block:"start"});
@@ -303,5 +404,7 @@
   window.addEventListener("pagehide",()=>{++loadId;stopLoading();rows=[];invalidate()});
   window.addEventListener("pageshow",e=>{if(e.persisted)location.reload()});
   $("app").hidden=false;
-  inputs();demo();
+  $("show-checks").onclick=showChecks;
+  if(Object.hasOwn(counterexamples,location.hash))preview(counterexamples[location.hash]);
+  else {inputs();demo()}
 })();

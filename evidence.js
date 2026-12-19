@@ -8,6 +8,10 @@
   const chartButton = chart?.querySelector("[data-evidence-chart-open]");
   const chartStatus = chart?.querySelector("[data-evidence-chart-status]");
   const chartOutput = chart?.querySelector("[data-evidence-chart-output]");
+  const comparison = chart?.querySelector("[data-evidence-check]");
+  const revisionButton = document.querySelector("[data-revision-open]");
+  const revisionState = document.querySelector("[data-revision-status]");
+  const revisionOutput = document.getElementById("evidence-revision-results");
   const vendorIntegrity = "sha384-qGyrXqhWsMe1Lr86L5fJi0yolgjPNWh66KdDZpqJs28GQzwhNfqrIi26VP6NJ0EP";
   const maxBytes = 128 * 1024 * 1024;
   const text = (en, cn) => zh ? cn : en;
@@ -36,23 +40,31 @@
     if (!Number.isSafeInteger(ref.uncompressedBytes) || ref.uncompressedBytes < 0 || ref.uncompressedBytes > maxBytes) {
       fail("Invalid object size");
     }
-    const compressed = await getBytes(ref.path);
-    if (compressed.byteLength !== ref.compressedBytes) fail("Compressed size mismatch");
-    const reader = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip")).getReader();
+    return verifiedJson(await getBytes(ref.path), ref);
+  }
+
+  async function bounded(stream, limit, message) {
+    const reader = stream.getReader();
     const chunks = [];
     let length = 0;
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
       length += value.byteLength;
-      if (length > ref.uncompressedBytes) {
+      if (length > limit) {
         await reader.cancel();
-        fail("Uncompressed size mismatch");
+        fail(message);
       }
       chunks.push(value);
     }
-    const raw = await new Blob(chunks).arrayBuffer();
-    if (length !== ref.uncompressedBytes || await digest(raw) !== ref.sha256) fail("Object checksum mismatch");
+    return new Blob(chunks).arrayBuffer();
+  }
+
+  async function verifiedJson(compressed, ref) {
+    if (compressed.byteLength !== ref.compressedBytes) fail("Compressed size mismatch");
+    const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"));
+    const raw = await bounded(stream, ref.uncompressedBytes, "Uncompressed size mismatch");
+    if (raw.byteLength !== ref.uncompressedBytes || await digest(raw) !== ref.sha256) fail("Object checksum mismatch");
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
   }
 
@@ -110,7 +122,8 @@
           fail("Chart record coverage mismatch");
         }
         previousMonth = chunk.month;
-        for (const { date, equity, effectiveNetExposure } of chunk.rows) {
+        for (const row of chunk.rows) {
+          const { date, equity, effectiveNetExposure } = row;
           if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || date <= previous ||
               date.slice(0, 7) !== chunk.month) {
             fail("Chart record date mismatch");
@@ -123,7 +136,7 @@
             fail("Invalid chart record values");
           }
           previous = date;
-          rows.push({ date, equity, effectiveNetExposure });
+          rows.push(row);
         }
       }
     }
@@ -147,26 +160,127 @@
     });
   }
 
+  function currentDirectory() {
+    const area = document.getElementById("current-runs");
+    if (!area) return;
+    const box = area.querySelector("#er-table");
+    const market = area.querySelector("#er-market");
+    const query = area.querySelector("#er-query");
+    const status = area.querySelector("#er-count");
+    const rows = [...box.querySelectorAll("tbody tr")].map(row => ({
+      row, name: row.cells[0].textContent.toLowerCase(), symbol: row.cells[1].textContent
+    }));
+    for (const symbol of [...new Set(rows.map(item => item.symbol))].sort()) {
+      market.add(new Option(symbol, symbol));
+    }
+    function filter() {
+      const search = query.value.trim().toLowerCase();
+      let total = 0;
+      for (const {row, name, symbol} of rows) {
+        row.hidden = !name.includes(search) || (market.value !== "" && market.value !== symbol);
+        if (!row.hidden) total++;
+      }
+      status.textContent = total ? text(`${total} of ${rows.length} reports`, `显示 ${total} / ${rows.length} 份报告`) :
+        text("No matching reports. Try another name or market.", "未找到报告，请更换策略名称或品种。");
+      box.hidden = total === 0;
+      box.scrollTop = 0;
+      box.scrollLeft = 0;
+    }
+    area.querySelector("#er-clear").addEventListener("click", () => {
+      query.value = market.value = "";
+      filter();
+      query.focus();
+    });
+    query.addEventListener("input", filter);
+    market.addEventListener("change", filter);
+    area.classList.add("er-ready");
+    area.querySelector(".er-find").hidden = false;
+    filter();
+  }
+
+  async function openRevisions() {
+    if (revisionButton.disabled) return;
+    if (revisionOutput.childElementCount) {
+      toggleHistory();
+      return;
+    }
+    revisionButton.disabled = true;
+    revisionState.textContent = text("Verifying the index archive…", "正在校验索引归档…");
+    try {
+      const meta = revisionButton.dataset;
+      const sha256 = meta.indexSha256;
+      const compressedBytes = Number(meta.indexCompressed);
+      const uncompressedBytes = Number(meta.indexRaw);
+      const count = Number(meta.indexRecords);
+      if (!/^[0-9a-f]{64}$/.test(sha256) ||
+          !Number.isSafeInteger(compressedBytes) || compressedBytes <= 0 || compressedBytes > 17 * 1024 * 1024 ||
+          !Number.isSafeInteger(uncompressedBytes) || uncompressedBytes <= 0 || uncompressedBytes > 24 * 1024 * 1024 ||
+          !Number.isSafeInteger(count) || count < 1) fail("Invalid archive reference");
+      const response = await fetch(`/data/evidence/indexes/${sha256}.json.gz`,
+        { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });
+      if (!response.ok || !response.body) fail("Archive unavailable");
+      const bytes = await bounded(response.body, compressedBytes, "Compressed size mismatch");
+      const index = await verifiedJson(bytes, { sha256, compressedBytes, uncompressedBytes });
+      if (index?.schemaVersion !== 2 || !Array.isArray(index.corrections) || index.corrections.length !== count ||
+          index.corrections.some(item => !item || typeof item !== "object" || Array.isArray(item))) {
+        fail("Invalid correction records");
+      }
+      if (!globalThis.QAEvidenceHistory) await loadScript("/evidence-history.js?v=20261219revisions1");
+      globalThis.QAEvidenceHistory.render(revisionOutput, index.corrections, zh);
+      revisionButton.disabled = false;
+      toggleHistory();
+      revisionState.textContent = text("Index verified. Filters work on this device.", "索引校验通过。筛选仅在本机进行。");
+      revisionOutput.focus({ preventScroll: true });
+      const top = revisionOutput.getBoundingClientRect().top;
+      if (top < 72 || top > innerHeight * .6) revisionOutput.scrollIntoView({ block: "start" });
+    } catch {
+      revisionOutput.hidden = true;
+      revisionOutput.replaceChildren();
+      revisionButton.disabled = false;
+      revisionState.textContent = text("Could not load and verify this archive. Retry or download it to check the checksum.",
+        "未能加载并核验这份归档。可重试，或下载后核对校验值。");
+    }
+  }
+
   async function openChart() {
     chartButton.disabled = true;
     chartStatus.textContent = text("Verifying records for the chart…", "正在校验图表记录…");
     try {
-      const rows = await recentChartRows(await verifiedManifest(chartButton));
+      const manifest = await verifiedManifest(chartButton);
+      const rows = await recentChartRows(manifest);
+      if (comparison && !globalThis.QAEvidenceCheck) await loadScript("/evidence-check.js?v=20261219check1");
+      const series = comparison ? globalThis.QAEvidenceCheck.prepare(manifest, rows) : null;
       if (!globalThis.LightweightCharts) {
         await loadScript("/vendor/lightweight-charts/lightweight-charts.standalone.production.js?v=5.3.0", vendorIntegrity);
       }
       if (globalThis.LightweightCharts?.version() !== "5.3.0") fail("Unexpected chart library version");
       if (!globalThis.QAEvidenceChart) await loadScript("/evidence-chart.js?v=20261202lwc1");
       globalThis.QAEvidenceChart.render(chartOutput, rows, { zh });
+      if (comparison) globalThis.QAEvidenceCheck.render(comparison, series, manifest, zh);
       chartButton.hidden = true;
       chartStatus.textContent = text("Chart ready. Displayed records passed checksum verification.", "图表已就绪，展示记录已通过校验。");
-      chartOutput.focus({ preventScroll: true });
+      const focus = comparison || chartOutput;
+      focus.focus({ preventScroll: true });
+      const top = focus.getBoundingClientRect().top;
+      if (top < 72 || top > window.innerHeight * 0.6) focus.scrollIntoView({ block: "start" });
     } catch (error) {
+      if (comparison) {
+        comparison.hidden = true;
+        comparison.replaceChildren();
+      }
       chartOutput.hidden = true;
       chartOutput.replaceChildren();
       chartButton.disabled = false;
       chartStatus.textContent = `${text("Chart unavailable.", "图表不可用。")} ${error.message}`;
     }
+  }
+
+  function toggleHistory() {
+    const hidden = !revisionOutput.hidden;
+    revisionOutput.hidden = hidden;
+    revisionButton.setAttribute("aria-expanded", String(!hidden));
+    revisionButton.textContent = hidden ? text("Show verified revisions", "展开已核验记录") : text("Hide revisions", "收起修订记录");
+    document.querySelector(".er-return").hidden = hidden;
   }
 
   async function download(button) {
@@ -203,7 +317,11 @@
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
 
+  currentDirectory();
   if (typeof DecompressionStream === "undefined" || !globalThis.crypto?.subtle) {
+    if (revisionState) revisionState.textContent = text(
+      "This browser cannot verify the archive. Download the compressed index to inspect it locally.",
+      "此浏览器无法校验归档，可下载压缩索引在本机查看。");
     buttons.forEach(button => { button.disabled = true; });
     if (status) status.textContent = text("This browser cannot verify compressed downloads. Use the Python bundle downloader below.",
       "此浏览器不支持压缩文件校验，请使用下方 Python 工具下载完整复核包。");
@@ -212,6 +330,10 @@
       chartStatus.textContent = text("This browser cannot verify the chart records.", "此浏览器无法校验图表记录。");
     }
     return;
+  }
+  if (revisionButton && revisionState && revisionOutput) {
+    revisionButton.disabled = false;
+    revisionButton.addEventListener("click", openRevisions);
   }
   if (chartButton && chartStatus && chartOutput) chartButton.addEventListener("click", openChart);
   buttons.forEach(button => button.addEventListener("click", async () => {

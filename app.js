@@ -1095,10 +1095,15 @@ function renderHome() {
         <div class="eyebrow">${t("home.hero_eyebrow")}</div>
         <h1>${t("meta.site_name")}</h1>
         <p>${t("home.hero_desc")}</p>
-        <div class="hero-actions">
-          <a class="button primary" href="/${zhPrefix}arena/">${t("home.explore_arena")}</a>
-          <a class="button ghost" href="/${zhPrefix}start/">${t("home.research_guide")}</a>
-          <a class="button ghost" href="/${zhPrefix}daily/">${t("home.daily_sample")}</a>
+        <nav class="home-tasks" aria-label="${t("home.tasks")}">
+          <a href="${explore[1].href}" data-qa-pro="home"><strong>${t("home.task_ea")}</strong><small>${t("home.task_ea_hint")}</small></a>
+          <a href="/${zhPrefix}trade-review/#simulation" data-qa-pro="home"><strong>${t("home.task_report")}</strong><small>${t("home.task_report_hint")}</small></a>
+          <a href="/${zhPrefix}rule-lab/" data-qa-pro="home"><strong>${t("home.task_rules")}</strong><small>${t("home.task_rules_hint")}</small></a>
+        </nav>
+        <div class="home-task-links">
+          <a href="/${zhPrefix}arena/">${t("home.explore_arena")}</a>
+          <a href="/${zhPrefix}start/">${t("home.research_guide")}</a>
+          <a href="/${zhPrefix}daily/">${t("home.daily_sample")}</a>
         </div>
         <button class="hero-search" type="button" onclick="openSearch()">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.2 13.2 L17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
@@ -1132,6 +1137,27 @@ function renderHome() {
       </div>
       <div class="card-grid article-grid">
         ${homeArticles.map(renderArticleCard).join("")}
+      </div>
+    </section>
+
+    <section class="section home-practice" aria-label="${t("home.practice_title")} · Quant Arena Pro">
+      <div class="home-practice-free">
+        <h2>${t("home.practice_title")}</h2>
+        <p>${t("home.practice_lead")}</p>
+        <a href="/${zhPrefix}research-checks/">${t("home.practice_quiz")}</a>
+        <a href="/${zhPrefix}ea-compare/">${t("home.practice_pair")}</a>
+        <a href="/${zhPrefix}rule-lab/#case-cost">${t("home.practice_fees")}</a>
+        <a href="/${zhPrefix}daily/">${t("home.practice_brief")}</a>
+      </div>
+      <div class="home-practice-library">
+        <h2>${t("home.library_title")}</h2>
+        <p>${t("home.library_lead")}</p>
+        <a href="/${zhPrefix}pro/range-lab/" data-qa-pro="home">${t("home.library_range")}</a>
+        <a href="/${zhPrefix}pro/open-gap-audit/" data-qa-pro="home">${t("home.library_gap")}</a>
+        ${document.getElementById("pro-launch")?.hasAttribute("data-replay-demo") ? `
+          <a href="/${zhPrefix}pro/#demo" data-qa-pro="home">${t("home.library_sample")}</a>
+          <a href="/${zhPrefix}pro/#member-tools" data-qa-pro="home">${t("home.library_plans")}</a>` : `
+          <a href="/${zhPrefix}pro/#studies" data-qa-pro="home">${t("home.library_overview")}</a>`}
       </div>
     </section>
 
@@ -1307,35 +1333,15 @@ function renderHome() {
     </section>
 
     <section class="section">
-      <div class="section-header">
-        <div>
-          <h2>${t("home.future_updates_title")}</h2>
-          <p>${t("home.future_updates_desc")}</p>
-        </div>
-      </div>
-      <div class="card-grid two-col">
-        <div class="card">
-          <div class="eyebrow">${t("home.roadmap_eyebrow")}</div>
-          <h3>${t("home.priority_upgrades_title")}</h3>
-          <p>${t("home.priority_upgrades_desc")}</p>
+      <details class="home-roadmap">
+        <summary>${t("home.priority_upgrades_title")}</summary>
+        <p>${t("home.priority_upgrades_desc")}</p>
           <ul class="roadmap-list">
             ${HOME_ROADMAP.map(
               (item) => `<li class="${item.done ? "done" : ""}"><span class="roadmap-status">${item.done ? t("home.roadmap_shipped") : t("home.roadmap_planned")}</span>${t(item.key)}</li>`
             ).join("")}
           </ul>
-        </div>
-        <div class="card">
-          <div class="eyebrow">${t("home.membership_planned")}</div>
-          <h3>${t("home.research_membership_title")}</h3>
-          <p>${t("home.research_membership_desc")}</p>
-          <ul class="roadmap-list">
-            <li><span class="roadmap-status">${t("home.roadmap_planned")}</span>${t("home.membership_item_exports")}</li>
-            <li><span class="roadmap-status">${t("home.roadmap_planned")}</span>${t("home.membership_item_downloads")}</li>
-            <li><span class="roadmap-status">${t("home.roadmap_planned")}</span>${t("home.membership_item_watchlists")}</li>
-            <li><span class="roadmap-status">${t("home.roadmap_planned")}</span>${t("home.membership_item_early_access")}</li>
-          </ul>
-        </div>
-      </div>
+      </details>
     </section>
   `;
 }

@@ -441,6 +441,9 @@ function renderEAEvidenceFilters(all, selected, isZh) {
 
 function renderEAPublishedLinks(ea, isZh) {
   const links = [];
+  if (ea.category !== "Utility" && ea.is_trading !== false && /^EA-\d+$/.test(ea.id)) {
+    links.push([`/${isZh ? "zh/" : ""}ea-compare/#left=${ea.id}`, isZh ? "对比这套 EA" : "Compare this EA"]);
+  }
   const study = EA_ORIGINAL_CASES.get(ea.id)?.[isZh ? "zh" : "en"];
   if (study) links.push(study);
   if (ea.mt5 === true) {
@@ -601,6 +604,7 @@ function renderEAArenaPage(s, all, items, analyzedCount, catChips, riskChips, ra
         <h1>${getLang() === "zh" ? "EA 竞技场" : "EA Arena"}</h1>
         <p>${getLang() === "zh" ? `浏览、评估并比较 ${all.length} 个 MQL5 智能交易系统，其中 ${analyzedCount} 个附带详细分析。` : `Browse, evaluate, and compare ${all.length} MQL5 Expert Advisors. ${analyzedCount} with detailed analysis.`}
           <a href="/ea-pages/${getLang() === "zh" ? "zh/" : ""}category/">${getLang() === "zh" ? "按类别浏览 →" : "Browse by category →"}</a>
+          · <a href="/${getLang() === "zh" ? "zh/" : ""}ea-compare/">${getLang() === "zh" ? "双 EA 对比 →" : "Compare two EAs →"}</a>
           · <a href="/${getLang() === "zh" ? "zh/" : ""}mt5-comparison/">${getLang() === "zh" ? "15 个 EA 的原生 MT5 历史对照 →" : "Native MT5 comparison: 15 EAs →"}</a></p>
         ${eaRangeLabLink(getLang() === "zh")}
       </div>
@@ -1321,6 +1325,7 @@ function renderEARanking(route) {
           ? `基于 H1 回测的 EA 排名。选择品种和指标，比较历史结果。`
           : `Rank EAs by H1 backtest metrics. Select a market and metric to compare results.`}
           <a class="link" href="?page=ea-arena&amp;evidence=study&amp;lang=${isZh ? "zh" : "en"}">${isZh ? "筛选有专题试读的 EA" : "Find EAs with study previews"} →</a></p>
+        <a href="/${isZh ? "zh/" : ""}ea-compare/">${isZh ? "按同一品种对比两套 EA →" : "Compare two EAs on the same market →"}</a>
         ${eaRangeLabLink(isZh)}
       </div>
     </div>

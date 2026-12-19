@@ -8,32 +8,32 @@
   const pct = n => n == null ? "—" : fmt(n) + "%";
   const words = {
     invalid: t("Check numeric values, units, seed and limits.", "请核对数值、单位、种子及范围。"),
-    too_large: t("Use a file under 20 MiB.", "请选择 20 MiB 以内的文件。"),
-    no_trades: t("No closed trades found.", "没有找到已平仓交易。"),
-    format: t("Use the example CSV headers or a supported MT5 deals table.", "请使用示例 CSV 表头或受支持的 MT5 成交表。"),
-    unsupported: t("This layout or transaction type cannot be interpreted safely.", "暂时不能可靠识别该格式或交易类型。"),
-    inconsistent: t("The figures do not reconcile. Check cash flows and signs.", "数据对账不一致，请核对资金变动和正负号。"),
+    too_large: t("Use up to 20 MiB, 100,000 rows, 128 columns and 8,192 characters per field.", "最多 20 MiB、10 万行、128 列，每格最多 8,192 个字符。"),
+    no_trades: t("No closed trades found. Include completed deals, beyond deposits or entries.", "没有找到已平仓交易。请保留出场成交，仅有入金或开仓记录无法复核。"),
+    format: t("Choose a UTF-8 CSV or the MT5 tester HTML with its Deals table.", "请选择 UTF-8 CSV 或含成交表的 MT5 测试器 HTML。"),
+    unsupported: t("Unsupported layout or transaction. Check type and direction or use the sample CSV format.", "无法识别格式或交易。请核对成交类型和方向，或改用示例 CSV 格式。"),
+    inconsistent: t("Check chronological order, time zones, cash flows, signed fees and balance totals.", "核对时间顺序、时区、出入金、费用正负号和余额合计。"),
     time: t("Daily tests require a full date and time for each trade.", "按日考核需要每笔交易的完整日期和时间。"),
     timezone: t("Use a valid IANA zone such as America/New_York.", "请输入有效的 IANA 时区，如 America/New_York。"),
     offset: t("Enter the source UTC offset in minutes for unzoned trades.", "无时区的交易请填写原始 UTC 偏移分钟数。"),
     order: t("Sort trades from earliest to latest.", "请按时间从早到晚排列交易。"),
     overflow: t("The result exceeds the numeric range.", "结果超出可计算范围。"),
     limit: t("Reduce the trade count. One run allows up to five million draws.", "请缩短交易序列。单次最多进行五百万次抽样。"),
-    no_equity: t("No observed equity series. Equity drawdown is unavailable.", "缺少净值序列，不估算净值回撤。"),
+    no_equity: t("Equity drawdown unavailable.", "缺少净值序列，不估算净值回撤。"),
     no_balance: t("No reliable opening balance.", "无可靠的期初余额。"),
     no_time: t("No time for daily tests.", "缺少按日考核的时间。"),
     date_only: t("Date-only rows cannot verify daily limits.", "只有日期，无法核对日内限制。"),
     entry_fees: t("Entry fees affect account P&L. Closed-trade statistics and replays exclude separate entry charges.",
       "单列开仓费计入账户净盈亏，不计入平仓统计及回放。"),
-    cash_flows: t("Transfers excluded from trading P&L.", "交易盈亏已排除出入金。"),
+    cash_flows: t("P&L excludes transfers.", "交易盈亏已排除出入金。"),
     net_only: t("Net values are already after fees.", "净额已经扣费。")
   };
   const views = {
-    report: t("Closed-trade results", "平仓记录复核"),
+    report: t("Trade checkup", "一页交易体检"),
     simulation: t("500 simulated paths", "模拟 500 条路径"),
     challenge: t("Your challenge rules", "自定义考核规则")
   };
-  let report, active, serial = 0;
+  let report, active, synthetic = false, serial = 0;
   const parent = $("results");
   function append(target, tag, text = "", cls = "") {
     const item = document.createElement(tag);
@@ -70,9 +70,88 @@
       for (const cell of row) append(tr,"td",cell);
     }
   }
+  // Work from closed cash outcomes only. The first occurrence wins ties.
+  function checkup(x) {
+    const box = append($("inputs"), "div", "", "tr-checkup");
+    box.id = "tr-checkup";
+    let best = 0, bestIndex = 0, losses = 0, runEnd = 0, runNet = 0, total = 0;
+    for (const [i, trade] of x.trades.entries()) {
+      if (trade.net > best) { best = trade.net; bestIndex = i + 1; }
+      if (trade.net < 0) {
+        losses++;
+        total += trade.net;
+        if (losses === x.longestLossRun && !runEnd) { runEnd = i + 1; runNet = total; }
+      } else { losses = 0; total = 0; }
+    }
+    const without = best ? x.net - best : null;
+    const main = append(box, "div", "", "tr-dependence");
+    const lead = !best ? t("No winning closes in this sample", "这组记录没有盈利的平仓交易")
+      : without > 0 ? t("Still profitable without the largest win", "剔除最大盈利后仍有利润")
+      : without === 0 ? t("The result breaks even without the largest win", "剔除最大盈利后盈亏持平")
+      : x.net > 0 ? t("A loss without the largest win", "剔除最大盈利后转为亏损")
+      : t("Removing the largest win leaves a loss", "剔除最大盈利后的结果为亏损");
+    append(main, "h2", lead);
+    const comparison = append(main, "div", "", "tr-sensitivity");
+    const before = append(comparison, "div");
+    append(before, "span", t("Trading P&L", "交易净盈亏"));
+    append(before, "b", fmt(x.net));
+    const after = append(comparison, "div");
+    append(after, "span", t("Without best win", "剔除最大盈利后"));
+    append(after, "b", fmt(without));
+    if (best) {
+      const share = Number((100 * x.largestWinShare).toFixed(2)) || 100 * x.largestWinShare;
+      const proportion = append(main, "div", "", "tr-proportion");
+      proportion.setAttribute("aria-hidden","true");
+      append(proportion, "i").style.width = (100 * x.largestWinShare) + "%";
+      append(main, "p", t("Close #" + bestIndex + " earned " + fmt(best) + ", or " + pct(share) + " of the " +
+        fmt(x.grossProfit) + " in winning trades.", "平仓 #" + bestIndex + " 盈利 " +
+        fmt(best) + "，占全部正收益 " + fmt(x.grossProfit) + " 的 " + pct(share) + "。"));
+    } else {
+      append(main, "p", t("There is no gain to remove. A dash means unavailable.", "没有可剔除的正收益，破折号表示无法计算。"));
+    }
+    if (x.count <= 10000) {
+      const next = append(box,"a",t("Replay these trades · 500 paths →", "用这组交易模拟 500 条路径 →"),"tr-next");
+      next.href="#simulation";
+      next.id="tr-insight-next";
+    } else {
+      append(box,"p",t("Use at most 10,000 closed trades to replay 500 paths.", "模拟 500 条路径最多支持 10,000 笔平仓记录。"),"tr-note");
+    }
+    const findings = append(box, "dl", "", "tr-findings");
+    const line = (label, value) => {
+      const row = append(findings,"div");
+      append(row,"dt",label);
+      append(row,"dd",value);
+    };
+    const span = runEnd ? "#" + (runEnd - x.longestLossRun + 1) + (x.longestLossRun > 1 ? "–" + runEnd : "") : "";
+    line(t("Longest losing run", "最长连亏"), runEnd ?
+      t("Closes " + span + " totaled " + fmt(runNet) + ". Ties show the first run.",
+        "平仓 " + span + " 合计 " + fmt(runNet) + "。并列时取首次。") :
+      t("No losing closes.", "没有亏损的平仓交易。"));
+    if (x.opening !== null && x.ending !== null) {
+      // Align derived amounts with the eight-decimal precision of the source ledger.
+      const change = Number((x.ending - x.opening).toFixed(8));
+      const flow = x.warnings.includes("cash_flows") ? Number((change - x.net).toFixed(8)) : 0;
+      line(t("Balance change","余额变化"), t(fmt(change) + " = " + fmt(x.net) + " in trading P&L " +
+        (flow < 0 ? "− " : "+ ") + fmt(Math.abs(flow)) + " in net transfers after opening.",
+        fmt(change) + " = 交易净盈亏 " + fmt(x.net) + (flow < 0 ? " − 净出金 " : " + 净入金 ") +
+        fmt(Math.abs(flow)) + "（期初余额之后）。"));
+    } else {
+      line(t("Balance change","余额变化"), t("Opening balance unavailable. Transfers are excluded from P&L.",
+        "缺少期初余额，无法核对余额变化。交易盈亏已排除出入金。"));
+    }
+    const dd = x.equityDrawdown === null ?
+      t("Equity drawdown unavailable. A balance cannot establish intratrade losses.", "缺少净值观测，余额无法反映持仓期间的浮亏。") :
+      t("Observed equity " + pct(100 * x.equityDrawdown) + ".", "已观测净值回撤 " + pct(100 * x.equityDrawdown) + "。");
+    line(t("Drawdown","回撤"), t("Balance ", "余额回撤 ") +
+      pct(x.balanceDrawdown == null ? null : 100 * x.balanceDrawdown) + " · " + dd);
+    return without;
+  }
+
   function breakdown() {
     const x = report;
-    const largest = x.trades.reduce((max, item) => Math.max(max, item.net), 0);
+    const without = checkup(x);
+    const details = append($("inputs"),"details","","tr-account");
+    append(details,"summary",t("Check balances and fees","核对余额和费用"));
     ledger([
       [t("Closed trades","平仓笔数"), fmt(x.count)],
       [t("Wins / losses / flat","盈利 / 亏损 / 持平"), [x.wins,x.losses,x.flat].join(" / ")],
@@ -84,14 +163,16 @@
       [t("Deposits / withdrawals","入金 / 出金"), fmt(x.deposits) + " / " + fmt(x.withdrawals)],
       [t("Opening balance","起始余额"),fmt(x.opening)],
       [t("Ending balance","期末余额"),fmt(x.ending)]
-    ],$("inputs"));
+    ],details);
     metric(t("Trading P&L excluding transfers","扣除出入金影响后的交易盈亏"),fmt(x.net),
-      t("Sum of closed outcomes", "平仓盈亏合计") + " · " + fmt(x.closedNet));
+      x.closedNet !== x.net ? t("Sum of closed outcomes", "平仓盈亏合计") + " · " + fmt(x.closedNet)
+      : t(x.wins + " wins · " + x.losses + " losses · " + x.flat + " flat",
+        "盈利 " + x.wins + " 笔 · 亏损 " + x.losses + " 笔 · 持平 " + x.flat + " 笔"));
     ledger([
       [t("Profit factor","盈利因子"),fmt(x.profitFactor)],
       [t("Longest losing run","最长连亏"),fmt(x.longestLossRun)],
       [t("Largest win / total gains","最大一笔占全部盈利"),pct(x.largestWinShare == null ? null : 100 * x.largestWinShare)],
-      [t("P&L without the largest win","剔除最大盈利后"),largest > 0 ? fmt(x.net - largest) : "—"],
+      [t("P&L without the largest win","剔除最大盈利后"),fmt(without)],
       [t("Balance drawdown","余额回撤"),pct(x.balanceDrawdown == null ? null : 100 * x.balanceDrawdown)],
       [t("Observed equity drawdown","已观测净值回撤"),pct(x.equityDrawdown == null ? null : 100 * x.equityDrawdown)]
     ]);
@@ -105,7 +186,7 @@
       bar.title = fmt(item.net);
     }
     append(parent,"p",t("Last ","最近 ") + sample.length + t(" closed trades · zero at center"," 笔平仓盈亏 · 中线为零"),"tr-note");
-    append($("inputs"),"p",t("Profit factor divides total gains by absolute losses. A dash indicates an undefined or unobserved value. Only provided observations can establish equity drawdown.",
+    append(details,"p",t("Profit factor divides total gains by absolute losses. A dash indicates an undefined or unobserved value. Only provided observations can establish equity drawdown.",
       "盈利因子等于平仓正收益总额除以负收益总额的绝对值。破折号表示缺少观测或无法计算。只根据提供的净值记录计算净值回撤。"),"tr-note");
   }
 
@@ -168,7 +249,7 @@
       } else {
         field.type = name === "timezone" ? "text" : "number";
         if (field.type === "number") field.step = "any";
-        field.value = name === "floor" && report.opening > 0 ? Number((report.opening * .75).toFixed(8)) : initial;
+        field.value = name === "floor" && report.opening > 0 ? Number((report.opening * (synthetic ? .99 : .75)).toFixed(8)) : initial;
       }
     }
     const hint = t("When no initial deposit is supplied, 10,000 is a hypothetical starting value. ", "若缺少起始入金，默认用 10,000 试算。");
@@ -232,19 +313,52 @@
     if (switcher) switcher.hash = active;
     $("inputs").replaceChildren();
     parent.replaceChildren();
-    $("analysis").hidden = !report;
+    $("analysis").hidden = $("pro").hidden = !report;
     if (!report) return;
-    append($("inputs"),"h2",views[active]);
+    if (active !== "report") append($("inputs"),"h2",views[active]);
     if (active === "report") breakdown();
     else controls();
   }
   function clear() {
     serial++;
     report = null;
+    synthetic = false;
     $("file").value = "";
     $("count").textContent = $("error").textContent = $("warning").textContent = "";
     $("source").textContent = t("No data", "尚无数据");
     draw();
+  }
+  // Diagnose only bounded, unquoted CSVs. Reuse the original parser to find
+  // the first rejected prefix without echoing source cells or the filename.
+  async function locateLine(file, code, ticket) {
+    if (!file || !/\.csv$/i.test(file.name) || file.size > 512 * 1024 ||
+        !["format","invalid","inconsistent","unsupported"].includes(code)) return "";
+    try {
+      const text = QAReport.decode(await file.arrayBuffer());
+      if (serial !== ticket || text.trimStart().startsWith("<") || /["\0]/.test(text)) return "";
+      const lines = text.split(/\r\n|\r|\n/,5001);
+      if (lines.length > 5000) return "";
+      const first = lines.findIndex(s => s.trim() !== "");
+      // Trimming a prefix can drop trailing empty tab-separated fields.
+      if (first < 0 || lines[first].includes("\t")) return "";
+      const issue = end => {
+        try { QAReport.parse(lines.slice(first,end).join("\n")); }
+        catch (err) { if (err.message !== "no_trades") return err.message; }
+        return "";
+      };
+      let low = first + 1, high = lines.length;
+      while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        if (issue(mid)) high = mid;
+        else low = mid + 1;
+      }
+      if (issue(low) !== code) return "";
+      const label = t("CSV line " + low + ". ", "CSV 第 " + low + " 行。");
+      if (code === "format") return label + (low === first + 1 ?
+        t("The header needs a unique net or profit column. ", "表头需要 net 或 profit 列，同一列名不能重复。") :
+        t("Check the number of columns and separators. ", "核对列数和分隔符。"));
+      return label;
+    } catch { return ""; }
   }
   async function load(file) {
     clear();
@@ -254,18 +368,31 @@
       const result = file ? await QAReport.read(file) : QAReport.parse(QAReport.samples[0]);
       if (pending !== serial) return;
       report = result;
+      synthetic = !file;
       $("source").textContent = file ? t("Your local file", "本地文件") : t("Synthetic sample", "模拟样本");
       $("count").textContent = result.format.toUpperCase()+" · "+fmt(result.count)+t(" closed trades"," 笔平仓");
       const notes = result.warnings.map(k=>words[k]).filter(Boolean);
-      if (result.count < 30) notes.push(t("Small sample. Individual trades can dominate the result.", "样本较少，单笔交易可能显著改变结果。"));
+      if (result.count < 30) notes.push(t("Small sample. One trade can dominate.", "样本较少，单笔交易可能显著改变结果。"));
       $("warning").textContent = notes.join(" ");
       draw();
     } catch (error) {
       if (pending !== serial) return;
+      const line = await locateLine(file, error.message, pending);
+      if (pending !== serial) return;
       clear();
-      $("error").textContent = words[error.message] || words.format;
+      const hint = error.message === "invalid" ?
+        t("Use valid dates and signed cash amounts. Avoid percent signs and thousands separators.",
+          "请填写有效日期和带正负号的金额，避免百分号和千位分隔符。") :
+        words[error.message] || words.format;
+      $("error").textContent = line + hint;
+      $("prep").open = true;
     }
   }
+  $("show-guide").onclick = () => {
+    $("prep").open = true;
+    $("prep").querySelector("summary").focus({preventScroll:true});
+    $("prep").scrollIntoView({block:"start"});
+  };
   $("template").onclick = () => {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([QAReport.samples[0]],{type:"text/csv;charset=utf-8"}));
@@ -277,6 +404,14 @@
   $("clear").onclick = clear;
   $("file").onchange = () => { if ($("file").files.length) load($("file").files[0]); };
   window.addEventListener("pagehide",clear);
-  window.addEventListener("hashchange",draw);
+  window.addEventListener("hashchange", () => {
+    draw();
+    if (report) {
+      const title = $("inputs").querySelector("h2");
+      title.tabIndex = -1;
+      title.focus({preventScroll:true});
+      $("tabs").scrollIntoView({block:"start"});
+    }
+  });
   load(null);
 })();
