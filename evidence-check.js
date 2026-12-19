@@ -77,7 +77,34 @@
     return { gross: gross - 1, net: net - 1, drawdown };
   }
 
+  // (dates[i], dates[i + 1]] belongs to the month of its ending close.
+  // A later month starts at the preceding close, even across missing months.
+  function monthlyReturns(series, first, end, rate, timing) {
+    const { dates } = series;
+    const months = [];
+    const ordinal = day => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7)) - 1;
+    const label = n => String(Math.floor(n / 12)).padStart(4, "0") + "-" + String(n % 12 + 1).padStart(2, "0");
+    for (let start = first; start < end;) {
+      let last = start + 1;
+      const month = dates[last].slice(0, 7);
+      while (last < end && dates[last + 1].slice(0, 7) === month) last++;
+      const strategy = path(series[timing], start, last, rate);
+      const benchmark = path(series.benchmark, start, last, rate);
+      if (!strategy || !benchmark) return null;
+      const prior = ordinal(dates[start]), current = ordinal(month);
+      const missing = current > prior + 1
+        ? { first: label(prior + 1), last: label(current - 1), count: current - prior - 1 } : null;
+      months.push({
+        month, start: dates[start], end: dates[last], intervals: last - start, missing,
+        strategy: strategy.net, benchmark: benchmark.net, gap: strategy.net - benchmark.net,
+      });
+      start = last;
+    }
+    return months;
+  }
+
   function compare(series, window, rate, timing) {
+    if (!series || series.dates.length < 2) return null;
     const last = series.dates.length - 1;
     const mid = Math.floor(last / 2);
     if (!["all", "early", "late"].includes(window) || window !== "all" && !mid ||
@@ -87,8 +114,10 @@
     const strategy = path(series[timing], first, end, rate);
     const benchmark = path(series.benchmark, first, end, rate);
     if (!strategy || !benchmark) return null;
+    const months = monthlyReturns(series, first, end, rate, timing);
+    if (!months) return null;
     return {
-      start: series.dates[first], end: series.dates[end], intervals: end - first, strategy, benchmark,
+      start: series.dates[first], end: series.dates[end], intervals: end - first, strategy, benchmark, months,
       gap: strategy.net - benchmark.net,
     };
   }
@@ -136,9 +165,54 @@
     const result = element("div", "", "ev-result");
     result.setAttribute("aria-live", "polite");
     result.setAttribute("aria-atomic", "true");
+    const months = element("details", "", "ev-months");
+    months.dataset.evidenceMonths = "";
+    const summary = element("summary", t("Monthly returns after fees", "逐月复核扣费后收益"));
+    const method = element("p", t(
+      "Each return counts once, in the month it ends. First and last rows may be partial. Months without closes are omitted. Totals use unrounded returns.",
+      "每个收益区间只计入期末收盘所在月。首末段可能不足整月，缺月不补零。按未舍入值分别复合策略和基准收益。"));
+    const breakdown = element("div");
+    months.append(summary, method, breakdown);
+
+    function showMonths(parts) {
+      const table = element("table");
+      table.createCaption().textContent = cost.selectedOptions[0].text + " · " + timing.selectedOptions[0].text;
+      const header = table.createTHead().insertRow();
+      for (const title of [t("Observed period", "实际观测区间"), t("Strategy", "策略"),
+        t("Benchmark", "基准"), t("Gap (pp)", "差值（百分点）")]) {
+        const th = element("th", title);
+        th.scope = "col";
+        header.append(th);
+      }
+      const body = table.createTBody();
+      parts.forEach((part, i) => {
+        const row = body.insertRow();
+        row.dataset.evidenceMonth = part.month;
+        const th = element("th");
+        th.scope = "row";
+        const edge = parts.length === 1 ? t("Only", "仅此段") : i === 0 ? t("First", "首段")
+          : i === parts.length - 1 ? t("Last", "末段") : "";
+        const count = part.intervals + t(part.intervals === 1 ? " interval" : " intervals", " 个收益区间");
+        const dates = element("span", "", "ev-month-dates");
+        dates.append(element("time", part.start), " → ", element("time", part.end));
+        th.append(element("strong", part.month), " · " + count + (edge ? " · " + edge : ""), dates);
+        if (part.missing) {
+          const { first, last } = part.missing;
+          const gap = first === last ? first : first + " – " + last;
+          th.append(element("span", t("No closes in " + gap + ". This row includes the crossing return.",
+            gap + " 无收盘观测，跨缺口收益计入本段。"), "ev-month-warning"));
+        }
+        row.append(th, element("td", pct(part.strategy)), element("td", pct(part.benchmark)),
+          element("td", number(part.gap * 100)));
+      });
+      breakdown.replaceChildren(table);
+    }
+
     function update() {
       const run = compare(series, period.value, Number(cost.value), timing.value);
+      months.hidden = !run;
       if (!run) {
+        breakdown.replaceChildren();
         result.textContent = t("This scenario leaves no positive, finite balance. Try another period, cost or timing.",
           "此情景无法保持正值且有限的余额。请更换区间、费率或调仓时间。");
         return;
@@ -164,6 +238,7 @@
       const gap = element("p", t("After-fee gap vs. benchmark", "扣费后策略与基准的收益差"), "ev-gap");
       gap.append(element("strong", number(run.gap * 100) + t(" pp", " 个百分点")));
       result.replaceChildren(dates, table, gap);
+      showMonths(run.months);
     }
     const benchmark = manifest.kind === "single"
       ? t("The benchmark holds the same asset.", "基准买入并持有同一资产。")
@@ -184,7 +259,7 @@
     controls.addEventListener("change", update);
     update();
     container.append(element("h3", t("What changes after trading costs?", "扣费后的收益对比")),
-      controls, result, note, assumptions);
+      controls, result, note, months, assumptions);
   }
 
   const api = Object.freeze({ prepare, compare, render });

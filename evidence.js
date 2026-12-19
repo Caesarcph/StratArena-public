@@ -1,6 +1,25 @@
 // Evidence objects are loaded only after an explicit chart or download request.
 (() => {
   "use strict";
+  // An evidence link may select only one exact, currently listed pair.
+  // Use the directory labels for display and never forward untrusted URL text.
+  function revisionSelection(hash, rows) {
+    const prefix = "#revisions?";
+    if (typeof hash !== "string" || hash.length > 128 || !hash.startsWith(prefix)) return null;
+    const query = hash.slice(prefix.length);
+    const params = new URLSearchParams(query);
+    const strategy = params.get("strategy"), symbol = params.get("market");
+    if (!strategy || !symbol || [...params].length !== 2 || params.toString() !== query ||
+        !/^[A-Z]{1,16}-[0-9]{2}$/.test(strategy) || symbol.length > 32 ||
+        !/^[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*(?:=X)?$/.test(symbol)) return null;
+    const pair = rows.find(row => row.strategy === strategy && row.symbol === symbol);
+    return pair ? {strategy:pair.strategy, symbol:pair.symbol} : null;
+  }
+
+  if (typeof module === "object" && module.exports && typeof document === "undefined") {
+    module.exports = {revisionSelection};
+    return;
+  }
   const zh = document.documentElement.lang.startsWith("zh");
   const status = document.querySelector("[data-evidence-status]");
   const buttons = document.querySelectorAll("[data-evidence-download]");
@@ -168,7 +187,8 @@
     const query = area.querySelector("#er-query");
     const status = area.querySelector("#er-count");
     const rows = [...box.querySelectorAll("tbody tr")].map(row => ({
-      row, name: row.cells[0].textContent.toLowerCase(), symbol: row.cells[1].textContent
+      row, name: row.cells[0].textContent.toLowerCase(), symbol: row.cells[1].textContent,
+      strategy: row.cells[0].textContent.split(" · ", 1)[0].trim()
     }));
     for (const symbol of [...new Set(rows.map(item => item.symbol))].sort()) {
       market.add(new Option(symbol, symbol));
@@ -196,6 +216,44 @@
     area.classList.add("er-ready");
     area.querySelector(".er-find").hidden = false;
     filter();
+    return rows;
+  }
+
+  let revisionPreset = null, selectRevision = null;
+
+  function bindRevisionLinks(rows) {
+    const area = document.getElementById("revisions");
+    if (!area || !rows?.length) return;
+    const toggle = document.querySelector("[data-static-lang]");
+    const base = toggle?.getAttribute("href");
+    function follow() {
+      const pair = revisionSelection(location.hash, rows);
+      if (!pair && !revisionPreset) return;
+      revisionPreset = pair;
+      if (!pair) {
+        if (base) toggle.setAttribute("href", base);
+        if (!revisionButton.disabled && !selectRevision) revisionState.textContent = "";
+        return;
+      }
+      const {strategy, symbol} = pair;
+      if (base) {
+        const query = new URLSearchParams({strategy, market:symbol});
+        toggle.setAttribute("href", base.split("#")[0] + "#revisions?" + query);
+      }
+      if (selectRevision) selectRevision(pair);
+      else if (!revisionButton.disabled) {
+        revisionState.textContent = text(
+          `Selected ${strategy} / ${symbol}. Verify the archive to filter its revisions.`,
+          `已选 ${strategy} / ${symbol}，点击校验后筛选修订记录。`);
+      }
+      requestAnimationFrame(() => {
+        if (revisionPreset !== pair) return;
+        area.scrollIntoView({block:"start"});
+        if (!revisionButton.disabled) revisionButton.focus({preventScroll:true});
+      });
+    }
+    window.addEventListener("hashchange", follow);
+    follow();
   }
 
   async function openRevisions() {
@@ -225,8 +283,8 @@
           index.corrections.some(item => !item || typeof item !== "object" || Array.isArray(item))) {
         fail("Invalid correction records");
       }
-      if (!globalThis.QAEvidenceHistory) await loadScript("/evidence-history.js?v=20261219revisions1");
-      globalThis.QAEvidenceHistory.render(revisionOutput, index.corrections, zh);
+      if (!globalThis.QAEvidenceHistory) await loadScript("/evidence-history.js?v=20261219desk1");
+      selectRevision = globalThis.QAEvidenceHistory.render(revisionOutput, index.corrections, zh, revisionPreset);
       revisionButton.disabled = false;
       toggleHistory();
       revisionState.textContent = text("Index verified. Filters work on this device.", "索引校验通过。筛选仅在本机进行。");
@@ -234,6 +292,7 @@
       const top = revisionOutput.getBoundingClientRect().top;
       if (top < 72 || top > innerHeight * .6) revisionOutput.scrollIntoView({ block: "start" });
     } catch {
+      selectRevision = null;
       revisionOutput.hidden = true;
       revisionOutput.replaceChildren();
       revisionButton.disabled = false;
@@ -248,7 +307,7 @@
     try {
       const manifest = await verifiedManifest(chartButton);
       const rows = await recentChartRows(manifest);
-      if (comparison && !globalThis.QAEvidenceCheck) await loadScript("/evidence-check.js?v=20261219check1");
+      if (comparison && !globalThis.QAEvidenceCheck) await loadScript("/evidence-check.js?v=20261219monthly1");
       const series = comparison ? globalThis.QAEvidenceCheck.prepare(manifest, rows) : null;
       if (!globalThis.LightweightCharts) {
         await loadScript("/vendor/lightweight-charts/lightweight-charts.standalone.production.js?v=5.3.0", vendorIntegrity);
@@ -317,7 +376,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
 
-  currentDirectory();
+  const directoryRows = currentDirectory();
   if (typeof DecompressionStream === "undefined" || !globalThis.crypto?.subtle) {
     if (revisionState) revisionState.textContent = text(
       "This browser cannot verify the archive. Download the compressed index to inspect it locally.",
@@ -334,6 +393,7 @@
   if (revisionButton && revisionState && revisionOutput) {
     revisionButton.disabled = false;
     revisionButton.addEventListener("click", openRevisions);
+    bindRevisionLinks(directoryRows);
   }
   if (chartButton && chartStatus && chartOutput) chartButton.addEventListener("click", openChart);
   buttons.forEach(button => button.addEventListener("click", async () => {

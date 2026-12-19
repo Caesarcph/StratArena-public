@@ -1101,6 +1101,7 @@ function renderHome() {
           <a href="/${zhPrefix}rule-lab/" data-qa-pro="home"><strong>${t("home.task_rules")}</strong><small>${t("home.task_rules_hint")}</small></a>
         </nav>
         <div class="home-task-links">
+          <a href="/${zhPrefix}research-desk/">${t("home.research_desk")}</a>
           <a href="/${zhPrefix}arena/">${t("home.explore_arena")}</a>
           <a href="/${zhPrefix}start/">${t("home.research_guide")}</a>
           <a href="/${zhPrefix}daily/">${t("home.daily_sample")}</a>

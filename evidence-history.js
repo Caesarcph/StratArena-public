@@ -74,6 +74,16 @@
       (!symbol || row.symbol === symbol) && (!undated || !row.when));
   }
 
+  function filterOptions(rows, strategy, symbol) {
+    const strategies = new Set(filterRows(rows,"",symbol,false).map(r => r.strategy));
+    const symbols = new Set(filterRows(rows,strategy,"",false).map(r => r.symbol));
+    // The directory can include a currently published pair that never had a
+    // correction. Keep both selected values until the visitor changes them.
+    if (strategy) strategies.add(strategy);
+    if (symbol) symbols.add(symbol);
+    return {strategies,symbols};
+  }
+
   function pageOf(rows, requested) {
     const pages = Math.ceil(rows.length / PAGE_SIZE);
     const page = Math.max(1, Math.min(pages,Number.isSafeInteger(requested) ? requested : 1));
@@ -81,7 +91,7 @@
     return {page,pages,start,items:rows.slice(start,start+PAGE_SIZE)};
   }
 
-  function render(root, corrections, zh) {
+  function render(root, corrections, zh, preset = null) {
     const t = (en,cn) => zh ? cn : en;
     const format = value => value.toLocaleString(zh ? "zh-CN" : "en-US");
     const rows = records(corrections);
@@ -148,8 +158,7 @@
     const forward = button(footer,t("Next","下一页"));
     top.onclick = () => strategy.focus();
 
-    function options(select,values,all,missing) {
-      const current = select.value;
+    function options(select,values,current,all,missing) {
       select.replaceChildren();
       add(select,"option",all).value = "";
       if (values.delete(MISSING)) add(select,"option",missing).value = MISSING;
@@ -197,6 +206,8 @@
       const range = format(result.start+1) + "–" + format(result.start+result.items.length);
       status.textContent = matches.length === 1 ? t("1 record","共 1 条记录") :
         matches.length ? t(range + " of " + total + " records", "第 " + range + " 条，共 " + total + " 条") :
+        strategy.value && symbol.value && !undated.checked ?
+          t("No revisions for this pair. Reset to view all records.","这组策略与品种没有修订记录。重置可查看全部记录。") :
         rows.length ? t("No matches. Try resetting the filters.","没有匹配的记录，请尝试重置筛选。") :
         t("No correction records in this archive.","此档案没有修正记录。");
       nav.hidden = footer.hidden = result.pages <= 1;
@@ -209,22 +220,21 @@
       for (const row of result.items) entryView(row);
     }
 
-    function refresh() {
-      // Each dropdown offers the choices available under the other one.
-      const strategies = new Set(filterRows(rows,"",symbol.value,false).map(r => r.strategy));
-      options(strategy,strategies,t("All strategies","全部策略"),t("No strategy ID","无策略编号"));
-      const symbols = new Set(filterRows(rows,strategy.value,"",false).map(r => r.symbol));
-      options(symbol,symbols,t("All symbols","全部品种"),t("No symbol","无品种标识"));
+    function refresh(strategyId = strategy.value, market = symbol.value) {
+      const {strategies,symbols} = filterOptions(rows,strategyId,market);
+      options(strategy,strategies,strategyId,t("All strategies","全部策略"),t("No strategy ID","无策略编号"));
+      options(symbol,symbols,market,t("All symbols","全部品种"),t("No symbol","无品种标识"));
       matches = filterRows(rows,strategy.value,symbol.value,undated.checked);
       show(1);
     }
 
-    strategy.onchange = symbol.onchange = undated.onchange = refresh;
-    reset.onclick = () => {
-      strategy.value = symbol.value = "";
+    function selectPair(pair) {
       undated.checked = false;
-      refresh();
-    };
+      refresh(label(pair?.strategy),label(pair?.symbol));
+    }
+
+    strategy.onchange = symbol.onchange = undated.onchange = () => refresh();
+    reset.onclick = () => selectPair(null);
     prev.onclick = next.onclick = event => {
       const control = event.currentTarget;
       show(current + (control === prev ? -1 : 1));
@@ -247,11 +257,12 @@
       if (event.key === "Enter") { event.preventDefault(); go.click(); }
       if (event.key === "Escape") show(current);
     };
-    refresh();
+    selectPair(preset);
+    return selectPair;
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = {render,reasonText,displayDate,records,filterRows,pageOf,runCodes};
+    module.exports = {render,reasonText,displayDate,records,filterRows,filterOptions,pageOf,runCodes};
   } else {
     globalThis.QAEvidenceHistory = {render};
   }
