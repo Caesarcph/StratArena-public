@@ -148,16 +148,60 @@
       }
     }
     const area = el(root, "div");
+    function showConsensus(row) {
+      const math = globalThis.arenaInsights;
+      if (!math) return;
+      const index = data.rounds.indexOf(row);
+      const c = math.consensus(data, index);
+      const card = el(area, "section", null, "dl-consensus");
+      card.id = "consensus";
+      const top = el(card, "div", null, "dl-head");
+      el(top, "h3", t("Model consensus", "模型共识"));
+      const side = {long: t("Long majority", "多数选择持有"), cash: t("Cash majority", "多数选择空仓"),
+        tie: t("Even split", "双方持平"), none: t("No valid calls", "暂无有效判断")};
+      el(top, "strong", side[c.direction] + (c.total ? " · " + (c.share * 100).toFixed(1) + "%" : ""));
+      if (c.total) {
+        const split = el(card, "div", null, "dc-split");
+        split.setAttribute("aria-hidden", "true");
+        for (let i = 0; i < c.total; i++) el(split, "i", null, i < c.long ? "dc-long" : "dc-cash");
+      }
+      const counts = el(card, "div", null, "dl-counts");
+      el(counts, "strong", c.long + t(" long", " 持有"), "dl-long");
+      el(counts, "strong", c.cash + t(" cash", " 空仓"), "dl-cash");
+      el(counts, "span", c.missing.length + t(" absent", " 缺席"));
+      el(card, "p", t("One vote per independent model. QA Desk is excluded. This is a vote share, not a probability.",
+        "每个独立模型一票，团队不重复计票。比例表示多数方的票数占比，不代表上涨概率。"));
+      const flips = c.flips.map(x => labels[x.key] || x.key);
+      if (flips.length) el(card, "p", t("Changed since the prior session: ", "较上个交易日转向的模型为 ") + flips.join(" · "));
+      const details = el(card, "details");
+      el(details, "summary", t("Model profiles · through ", "模型档案 · 截至 ") + row.date);
+      const control = el(details, "label", t("Choose a model ", "选择模型 "));
+      const pick = el(control, "select");
+      for (const [key, name] of Object.entries(labels)) if (row.entries[key]) pick.add(new Option(name, key));
+      const results = el(details, "div");
+      function display() {
+        results.replaceChildren();
+        if (!pick.value) return;
+        const record = math.profile(data, pick.value, index);
+        const r = row.entries[pick.value];
+        el(results, "b", r?.model || labels[pick.value]);
+        el(results, "p", t("Calls ", "有效判断 ") + record.calls + t(" · Long ", " · 持有 ") + record.long +
+          t(" · Cash ", " · 空仓 ") + record.cash + t(" · Flips ", " · 转向 ") + record.flips);
+        el(results, "p", record.settled ? t("Direction hits ", "方向命中 ") + record.hits + "/" + record.settled :
+          t("No settled calls yet. Pending calls are not losses.", "暂无已结算判断，待结算不计为失败。"));
+      }
+      pick.onchange = display;
+      display();
+      const exportLink = el(details, "a", t("Download the latest four-market snapshot (JSON)", "下载最新四市场快照（JSON）"));
+      exportLink.href = "/data/ai_daily.json";
+      exportLink.download = "ai_daily.json";
+      exportLink.hidden = location.protocol === "file:";
+    }
     function decisions() {
       const row = data.rounds.find(x => x.date === select.value);
-      const entries = Object.values(row.entries).filter(x => x.status === "accepted");
-      const long = entries.filter(x => x.action === "long").length;
       const settled = Number.isFinite(row.marketReturn);
       area.replaceChildren();
-      const counts = el(area, "div", null, "dl-counts");
-      el(counts, "strong", long + t(" long", " 持有"), "dl-long");
-      el(counts, "strong", (entries.length - long) + t(" cash", " 空仓"), "dl-cash");
-      el(counts, "span", (Object.keys(row.entries).length - entries.length) + t(" absent", " 缺席"));
+      showConsensus(row);
       if (symbol !== "BTC-USD" && row.date === "2026-12-18")
       el(area, "p", t("Opening round · Submitted over the weekend before Monday’s session.", "首轮 · 使用周五收盘行情，周末提交，周一执行。"));
       const timeline = el(area, "div", null, "dl-time");
@@ -244,7 +288,7 @@
     const result = await fetch("/data/ai_daily.json", {cache: "no-cache"});
     if (!result.ok) throw new Error("Daily data unavailable");
     render(await result.json());
-    if (["#daily-team", "#my-challenge"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
+    if (["#daily-team", "#my-challenge", "#consensus"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
   }
   start().catch(() => {
     root.textContent = t("Daily data unavailable. See the separate rule replay below.", "每日赛数据暂不可用。下方为独立规则回放。");
