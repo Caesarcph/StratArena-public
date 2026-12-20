@@ -4,8 +4,8 @@
   if (!root) return;
   const zh = document.documentElement.lang.startsWith("zh");
   const t = (en, cn) => zh ? cn : en;
-  const labels = {kronos: "Kronos", openai: "OpenAI", anthropic: "Claude", qwen: "Qwen", google: "Gemini"};
-  const pct = x => (100 * x).toFixed(2) + "%";
+  const labels = {kronos: "Kronos", openai: "OpenAI", anthropic: "Claude", qwen: "Qwen", google: "Gemini", deepseek: "DeepSeek R1 · Distill", chronos: "Chronos", smol: "SmolLM2", grok: "Grok"};
+  const pct = x => x !== 0 && Math.abs(x) < .00005 ? (x > 0 ? "0% < Δ < 0.005%" : "−0.005% < Δ < 0%") : (100 * x).toFixed(2) + "%";
   const el = (parent, tag, text, cls) => {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -13,17 +13,68 @@
     parent.append(node);
     return node;
   };
-  function render(data) {
-    if (data.schema !== 1 || data.symbol !== "BTC-USD" || data.feeBps !== 10 || !data.rounds.length)
+  const markets = {
+    "BTC-USD": [t("Crypto", "加密货币"), "BTC/USD", t("Coinbase Exchange · Daily candles, UTC.", "Coinbase Exchange · UTC 自然日。")],
+    SPY: [t("US equities", "美股"), "SPY", t("S&P 500 ETF · US sessions, price return only.", "标普 500 ETF · 按美股交易日计算价格收益，不含分红。")],
+    GLD: [t("Gold ETF", "黄金 ETF"), "GLD", t("Gold ETF · US sessions, not spot gold.", "SPDR 黄金 ETF · 按美股交易日计算，与现货金价有差异。")],
+    "EURUSD=X": [t("Forex", "外汇"), "EUR/USD", t("Indicative FX closes · No volume. High/low include opening and closing quotes.", "外汇参考收盘价 · 无成交量，高低价范围包含开盘及收盘报价。")]
+  };
+  function render(snapshot, symbol = "BTC-USD") {
+    const data = symbol === "BTC-USD" ? snapshot : snapshot.markets[symbol];
+    if (data.schema !== 1 || data.symbol !== symbol || data.feeBps !== 10 || !data.rounds.length)
       throw new Error("Bad daily snapshot");
     root.replaceChildren();
     const head = el(root, "div", null, "dl-head");
     const title = el(head, "div");
-    el(title, "small", "BTC-USD   /   UTC   •   " + t("PAPER LEAGUE", "模拟赛"));
-    el(title, "h2", t("One market, independent calls", "同一份行情，各自决策"));
-    const label = el(head, "label", t("Last candle · UTC ", "最后一根日线 · UTC "));
+    el(title, "small", markets[symbol][1] + "   /   " + t("PAPER LEAGUE", "模拟赛"));
+    el(title, "h2", t("Daily model decisions", "每日模型决策"));
+    const label = el(head, "label", t("Signal day ", "信号日 "));
     const select = el(label, "select");
     for (const row of data.rounds.slice().reverse()) select.add(new Option(row.date, row.date));
+    const nav = el(root, "div", null, "dl-markets");
+    nav.setAttribute("role", "group");
+    nav.setAttribute("aria-label", t("Markets", "切换市场"));
+    for (const [id, [caption, ticker]] of Object.entries(markets)) {
+      if (id !== "BTC-USD" && !snapshot.markets?.[id]) continue;
+      const btn = el(nav, "button");
+      btn.type = "button";
+      btn.dataset.market = id;
+      btn.setAttribute("aria-pressed", String(id === symbol));
+      el(btn, "span", caption);
+      el(btn, "b", ticker);
+      btn.onclick = () => {
+        const wasOpen = root.querySelector(".dl-comparison").open;
+        render(snapshot, id);
+        root.querySelector(".dl-comparison").open = wasOpen;
+        root.querySelector('[aria-pressed="true"]').focus({preventScroll: true});
+      };
+    }
+    el(root, "p", markets[symbol][2] + (symbol === "BTC-USD" ? "" :
+      t(" Yahoo Finance · closed days skipped.", " Yahoo Finance · 休市日跳过。")));
+    const compare = el(root, "details", null, "dl-comparison");
+    el(compare, "summary", t("Compare latest decisions across markets", "对照各市场最新决策"));
+    el(compare, "p", t("L = long · C = cash · — = no call. Columns may have different signal dates.",
+      "持 = 持有 · 空 = 空仓 · — = 无预测。各列信号日可能不同。"));
+    const matrix = el(compare, "div", null, "dl-matrix");
+    const all = [snapshot, ...Object.keys(markets).map(k => snapshot.markets?.[k]).filter(Boolean)];
+    const grid = el(matrix, "table");
+    const titles = grid.createTHead().insertRow();
+    el(titles, "th", t("Model", "模型"));
+    for (const m of all) {
+      const cell = el(titles, "th", m.symbol === "EURUSD=X" ? "EUR/USD" : markets[m.symbol][1].replace("/USD", ""));
+      el(cell, "small", m.date.slice(5));
+    }
+    const matrixBody = grid.createTBody();
+    for (const [key, name] of Object.entries(labels)) {
+      const row = matrixBody.insertRow();
+      el(row, "th", name.split(" ·")[0]);
+      for (const m of all) {
+        const decision = m.rounds.at(-1).entries[key]?.action;
+        const cell = row.insertCell();
+        cell.textContent = decision ? (decision === "long" ? t("L", "持") : t("C", "空")) : "—";
+        if (decision) cell.className = "dl-" + decision;
+      }
+    }
     const area = el(root, "div");
     function decisions() {
       const row = data.rounds.find(x => x.date === select.value);
@@ -34,7 +85,9 @@
       const counts = el(area, "div", null, "dl-counts");
       el(counts, "strong", long + t(" long", " 持有"), "dl-long");
       el(counts, "strong", (entries.length - long) + t(" cash", " 空仓"), "dl-cash");
-      el(counts, "span", (Object.keys(labels).length - entries.length) + t(" absent", " 缺席"));
+      el(counts, "span", (Object.keys(row.entries).length - entries.length) + t(" absent", " 缺席"));
+      if (symbol !== "BTC-USD" && row.date === "2026-12-18")
+      el(area, "p", t("Opening round · Submitted over the weekend before Monday’s session.", "首轮 · 使用周五收盘行情，周末提交，周一执行。"));
       const timeline = el(area, "div", null, "dl-time");
       for (const [key, value] of [[t("Signal candle", "信号日线"), row.date],
         [t("Execute at close", "收盘换仓"), row.execution], [t("Evaluate at close", "收盘结算"), row.settlement]]) {
@@ -45,21 +98,27 @@
       el(area, "p", settled ? t("Underlying move: ", "标的涨跌幅 ") + pct(row.marketReturn) :
         t("Awaiting the evaluation close. Calls are locked.", "等待结算日收盘，已提交的决策锁定。"));
       const grid = el(area, "div", null, "dl-grid");
-      for (const [key, name] of Object.entries(labels)) {
+      for (const [key, name] of Object.entries(labels).sort(([x], [y]) => Number(!row.entries[x]) - Number(!row.entries[y]))) {
         const r = row.entries[key];
         const card = el(grid, "article");
         const line = el(card, "div", null, "dl-head");
         el(line, "b", name);
-        if (r?.status !== "accepted") {
+        if (!r) {
+          el(line, "strong", t("Not entered", "本轮未参赛"));
+          el(card, "p", t("Added after this round closed.", "本轮锁定时尚未加入。"));
+          continue;
+        }
+        if (r.status !== "accepted") {
           el(line, "strong", t("Absent", "缺席"));
-          el(card, "p", t("No eligible reply recorded.", "没有符合条件的回执。"));
+          el(card, "p", key === "grok" ? t("No free provider connected.", "未接入免费通道。") : t("No eligible reply recorded.", "没有符合条件的回执。"));
           continue;
         }
         const up = r.action === "long";
         el(line, "strong", up ? t("Long", "持有") : t("Cash", "空仓"), up ? "dl-long" : "dl-cash");
         el(card, "span", (key === "openai" ? t("Requested: ", "请求型号 ") : "") + r.model);
-        if (key === "kronos") el(card, "p", r.samples + t(" paths · median move ", " 条路径 · 预测涨跌中位数 ") + pct(r.score));
-        else if (key === "qwen") el(card, "p", t("Two-order logit margin ", "交换选项顺序后的分差 ") + r.score.toFixed(3));
+        if (key === "chronos") el(card, "p", t("Forecast return ", "预测收益 ") + pct(r.score));
+        else if (key === "kronos") el(card, "p", r.samples + t(" paths · median move ", " 条路径 · 预测涨跌中位数 ") + pct(r.score));
+        else if (["qwen", "deepseek", "smol"].includes(key)) el(card, "p", t("Two-order logit margin ", "交换选项顺序后的分差 ") + r.score.toFixed(3));
         else el(card, "p", t("Self-rated confidence ", "模型自报信心 ") + r.confidence + "%");
         if (r.reason) el(card, "p", r.reason);
         if (settled) el(card, "b", up === (row.marketReturn > 0) ? t("Direction correct", "方向正确") : t("Direction missed", "方向错误"));
@@ -72,19 +131,19 @@
     }
     select.onchange = decisions;
     decisions();
-    el(root, "h3", t("Account snapshot · ", "账户快照 · ") + data.date + " UTC");
+    el(root, "h3", t("Account snapshot · ", "账户快照 · ") + data.date);
     el(root, "p", t("Latest completed candle for every account. Changing the round above only changes the decision cards.",
       "按最新已完成日线计算全部账户。上方日期仅切换当期决策。"));
     const table = el(el(root, "div", null, "dl-scroll"), "table");
     const header = table.createTHead().insertRow();
     for (const s of [t("Account", "账户"), t("Position", "仓位"), t("Net", "净收益"), t("Max DD", "最大回撤"),
-      t("Correct / settled", "命中 / 结算"), t("Calls / days", "提交 / 天数")]) el(header, "th", s);
+      t("Correct / settled", "命中 / 结算"), t("Calls / sessions", "提交 / 交易日")]) el(header, "th", s);
     const body = table.createTBody();
     for (const [key, name] of Object.entries({...labels, passive: t("Buy & hold", "买入持有")})) {
       const m = data.board[key];
       const comparable = m.nav.length > 1 && (m.accepted || key === "passive");
       const line = body.insertRow();
-      for (const value of [name, comparable ? (m.invested ? t("Long", "持有") : t("Cash", "空仓")) : "—",
+      for (const value of [name.split(" ·")[0], comparable ? (m.invested ? t("Long", "持有") : t("Cash", "空仓")) : "—",
         comparable ? pct(m.nav.at(-1) - 1) : "—", comparable ? pct(m.maxDrawdown) : "—",
         m.settled ? m.correct + "/" + m.settled : "—", key === "passive" ? "—" : m.accepted + "/" + m.nav.length]) {
         const cell = line.insertCell();
@@ -95,12 +154,12 @@
     const method = el(root, "details");
     el(method, "summary", t("Timing, fees and missing calls", "赛制、成本与缺席规则"));
     for (const p of [
-      t("120 completed Coinbase Exchange daily BTC-USD candles, ending at midnight UTC. Models see no other calls. Decisions are recorded between 00:05 and 05:00 UTC following the signal day. Late or missing calls target cash. Missed days get no retroactive calls.",
-        "输入为 Coinbase Exchange 的 120 根 BTC-USD 完整日线，按 UTC 零点切日。各模型看不到其他选手的回答。信号日结束后 UTC 00:05 至 05:00 收取预测。迟交和缺席按空仓处理，不补录预测。"),
+      t("120 completed bars per market. Decisions are independent, received 00:05–05:00 UTC after the signal day. The opening ETF and FX round used Friday’s data on the weekend before Monday’s session. Only trading sessions count. Missing calls target cash. No backfills.",
+        "每个市场采用 120 根已收盘日线，各模型独立作答。通常在信号日后的 UTC 00:05 至 05:00 收取预测。美股、黄金和外汇首轮使用周五数据，在周末开赛，周一才执行。仅交易日计入，缺席按空仓，不补录。"),
       t("At the next close, exposure changes cost 10 bp (0.10%). A long then earns the following close-to-close return. Cash earns zero. Flat or negative moves count as cash hits. Only actual calls count toward accuracy. The passive account enters at the first execution close.",
         "次日收盘换仓，每次仓位变化扣除 0.10%。持有者获得此后两个收盘价之间的收益，现金不计息。持平或下跌算空仓判断正确，缺席不计命中率。被动基准也在首个执行日收盘建仓。"),
-      t("Kronos uses the median return across 17 paths. Qwen compares token scores in two answer orders. Positive means long. Other LLMs give a direct choice. These scores and self-reported confidence are not comparable probabilities. No real orders or investment advice.",
-        "Kronos 取 17 条路径的收益中位数，Qwen 交换两次选项顺序比较词元分数，各自分数为正时选择持有。其余大模型直接二选一。分数与自报信心不能当作可比较的概率。仅供研究，不真实下单。")
+      t("Chronos-T5-Tiny uses a two-step forecast of close returns. SmolLM2 uses close returns and two answer orders. Gemini Web receives the independent market tasks in one batch without other models’ answers. Kronos uses the median return across 17 paths. Qwen and DeepSeek-R1-Distill-Qwen-1.5B compare token scores in two answer orders. Positive means long. Other LLMs give a direct choice. These scores and self-reported confidence are not comparable probabilities. No real orders or investment advice.",
+        "Chronos-T5-Tiny 用收盘收益预测第二期回报，SmolLM2 根据收盘收益判断方向。Gemini 网页版一次接收多场独立赛题，不提供其他选手答案。Kronos 取 17 条路径的收益中位数，Qwen 与 DeepSeek-R1 蒸馏版各自交换两次选项顺序比较词元分数，各自分数为正时选择持有。其余大模型直接二选一。分数与自报信心不能当作可比较的概率。仅供研究，不真实下单。")
     ]) el(method, "p", p);
   }
   async function start() {
