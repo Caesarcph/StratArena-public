@@ -169,6 +169,7 @@
       }
       el(area, "p", settled ? t("Underlying move: ", "标的涨跌幅 ") + pct(row.marketReturn) :
         t("Awaiting the evaluation close. Calls are locked.", "等待结算日收盘，已提交的决策锁定。"));
+      globalThis.arenaChallenge?.mount(area, data, row, labels, t, el, pct);
       deskView(area, data, row);
       const grid = el(area, "div", null, "dl-grid");
       for (const [key, name] of Object.entries(labels).sort(([x], [y]) => Number(!row.entries[x]) - Number(!row.entries[y]))) {
@@ -243,7 +244,7 @@
     const result = await fetch("/data/ai_daily.json", {cache: "no-cache"});
     if (!result.ok) throw new Error("Daily data unavailable");
     render(await result.json());
-    if (location.hash === "#daily-team") document.getElementById("daily-team").scrollIntoView();
+    if (["#daily-team", "#my-challenge"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
   }
   start().catch(() => {
     root.textContent = t("Daily data unavailable. See the separate rule replay below.", "每日赛数据暂不可用。下方为独立规则回放。");

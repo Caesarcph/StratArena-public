@@ -1,0 +1,158 @@
+// Personal practice only. No network writes or shared leaderboard.
+(function (root) {
+  "use strict";
+  const paired = typeof module === "object" ? require("./arena-paired.js") : root.arenaPaired;
+  const symbols = ["BTC-USD", "SPY", "GLD", "EURUSD=X"];
+  const day = 86400000;
+  const valid = action => action === "long" || action === "cash";
+  const key = (data, row) => "qa:practice:v1:" + data.symbol + ":" + row.date;
+  function date(value) {
+    const ms = Date.parse(value + "T00:00:00Z");
+    return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value ? ms : NaN;
+  }
+  function deadline(symbol, row) {
+    if (!symbols.includes(symbol) || !(date(row.date) < date(row.execution) && date(row.execution) < date(row.settlement))) return NaN;
+    return date(row.execution) + (symbol === "BTC-USD" ? day : 16 * 3600000);
+  }
+  function timely(symbol, row, now) {
+    return Number.isSafeInteger(now) && now >= date(row.date) + day && now < deadline(symbol, row);
+  }
+  function read(storage, data, row) {
+    const raw = storage.getItem(key(data, row));
+    if (!raw) return null;
+    let pick;
+    try { pick = JSON.parse(raw); } catch { return null; }
+    return pick && pick.symbol === data.symbol && pick.date === row.date && pick.inputHash === row.inputHash
+      && pick.execution === row.execution && pick.settlement === row.settlement
+      && valid(pick.action) && timely(data.symbol, row, pick.at) ? pick : null;
+  }
+  function open(data, row, now) {
+    return row === data.rounds.at(-1) && data.date === row.date && row.marketReturn == null &&
+      /^[a-f0-9]{64}$/.test(row.inputHash) && timely(data.symbol, row, now);
+  }
+  function save(storage, data, action, now) {
+    const row = data.rounds.at(-1);
+    if (!valid(action) || !row || !open(data, row, now)) throw new Error("closed");
+    const id = key(data, row);
+    if (storage.getItem(id) != null) throw new Error("already saved");
+    const pick = {symbol: data.symbol, date: row.date, execution: row.execution, settlement: row.settlement,
+      inputHash: row.inputHash, action, at: now};
+    storage.setItem(id, JSON.stringify(pick));
+    if (read(storage, data, row)?.action !== action) throw new Error("unavailable");
+    return pick;
+  }
+  function compare(storage, data, rival) {
+    const rounds = data.rounds.map(row => {
+      const pick = read(storage, data, row);
+      const desk = pick ? {status: "accepted", action: pick.action} : null;
+      return {...row, entries: {desk, opponent: row.entries?.[rival]}};
+    });
+    return paired({date: data.date, rounds}, "opponent");
+  }
+
+  function mount(parent, data, row, labels, t, el, pct) {
+    const box = el(parent, "section", null, "dl-play");
+    box.id = "my-challenge";
+    const header = el(box, "div", null, "dl-head");
+    el(header, "h3", t("You vs AI", "你对战 AI"));
+    const label = el(header, "label", t("Compare with ", "对手 "));
+    const select = el(label, "select");
+    for (const [id, name] of Object.entries(labels)) select.add(new Option(name, id));
+    select.value = Object.keys(labels).find(id => row.entries[id]?.status === "accepted") || "openai";
+    const ticker = data.symbol === "EURUSD=X" ? "EUR/USD" : data.symbol;
+    el(box, "small", ticker + t(" · Signal ", " · 信号日 ") + row.date);
+    const body = el(box, "div");
+    const notice = el(box, "p", "", "play-notice");
+    notice.setAttribute("role", "status");
+    const position = a => a === "long" ? t("Long", "持有") : t("Cash", "空仓");
+    const answer = r => r.marketReturn > 0 ? "long" : "cash";
+    const settled = r => r.settlement <= data.date && Number.isFinite(r.marketReturn);
+    const unavailable = t("Browser storage unavailable. Enable site storage to play.", "浏览器无法保存，请允许本站使用本地存储。");
+    function draw() {
+      body.replaceChildren();
+      let storage, pick, score, log;
+      try {
+        storage = root.localStorage;
+        pick = read(storage, data, row);
+        score = compare(storage, data, select.value);
+        log = data.rounds.map(r => [r, read(storage, data, r)]).filter(([, p]) => p).reverse();
+      } catch { notice.textContent = unavailable; return; }
+      const their = row.entries[select.value];
+      const enabled = open(data, row, Date.now());
+      el(body, "p", t("Will the close rise from ", "收盘价 ") + row.execution + t(" to ", " 至 ") + row.settlement + t("?", " 会涨吗？"));
+      if (pick) {
+        const verdict = el(body, "div", null, "play-pick");
+        el(verdict, "b", t("Your pick · ", "你的选择 · ") + position(pick.action));
+        el(verdict, "span", their?.status === "accepted"
+          ? labels[select.value] + " · " + position(their.action) : t("No opponent call", "对手未提交"));
+        el(verdict, "strong", settled(row)
+          ? t("Market ", "标的涨跌 ") + pct(row.marketReturn) + (answer(row) === pick.action ? t(" · Hit", " · 命中") : t(" · Miss", " · 未命中"))
+          : t("Pending", "待结算"));
+      } else if (enabled) {
+        const choices = el(body, "div", null, "play-buttons");
+        for (const [action, text] of [["long", t("↑  Rise · Long", "↑  上涨 · 持有")], ["cash", t("→  Flat or down · Cash", "→  持平或下跌 · 空仓")]]) {
+          const btn = el(choices, "button", text);
+          btn.type = "button";
+          btn.onclick = () => {
+            try {
+              save(storage, data, action, Date.now());
+              notice.textContent = t("Saved on this browser.", "已保存在本浏览器。");
+            } catch (e) {
+              notice.textContent = e.message === "closed" ? t("Entry closed.", "已截止。") :
+                e.message === "already saved" ? t("Pick already locked.", "已锁定，无法重复提交。") : unavailable;
+            }
+            draw();
+          };
+        }
+        const due = new Date(deadline(data.symbol, row));
+        el(body, "p", t("One tap locks your pick. Closes ", "点击即锁定。截止于 ") +
+          due.toLocaleString(t("en-US", "zh-CN"), {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short"}));
+      } else {
+        el(body, "p", t("This round is closed. Select the latest signal or return for the next one.",
+          "本轮已截止。请切换到最新信号日，或等下一轮开放。"));
+      }
+      if (log.length) {
+        const details = el(body, "details");
+        el(details, "summary", t("Your history · ", "个人记录 · ") + log.length + t(" picks", " 次"));
+        for (const [r, p] of log) {
+          const item = el(details, "div", null, "play-pick");
+          el(item, "span", r.date);
+          el(item, "b", position(p.action));
+          el(item, "strong", settled(r) ? pct(r.marketReturn) + (answer(r) === p.action ? " ✓" : " ×") : t("Pending", "待结算"));
+        }
+        const csv = el(details, "button", t("Export picks (CSV)", "导出记录 CSV"));
+        csv.type = "button";
+        csv.onclick = () => {
+          const lines = log.map(([r, p]) => [data.symbol, r.date, r.execution, r.settlement,
+            new Date(p.at).toISOString(), p.action, settled(r) ? r.marketReturn : "", settled(r) ? answer(r) === p.action : ""].join(","));
+          const a = document.createElement("a");
+          a.download = "QA-practice-" + data.symbol.replace("=", "_") + ".csv";
+          a.href = URL.createObjectURL(new Blob(["symbol,signal,execution,settlement,saved_utc,pick,market_return,hit\r\n" + lines.join("\r\n")], {type:"text/csv"}));
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+        };
+      }
+      if (score.count) {
+        el(body, "b", t("Net returns after costs", "扣费后净收益"));
+        const result = el(body, "div", null, "dt-stats");
+        for (const [title, stat] of [[t("You", "你"), score.desk], [labels[select.value], score.rival]]) {
+          const card = el(result, "div");
+          el(card, "b", title);
+          el(card, "strong", pct(stat.net));
+          el(card, "span", t("Hits ", "命中 ") + stat.correct + "/" + score.count + t(" · Max DD ", " · 最大回撤 ") + pct(stat.drawdown));
+        }
+        el(body, "p", t("Shared settled calls only. Each switch costs 0.10%. Gaps reset both accounts to cash.",
+          "只比较双方都已结算的场次，每次换仓扣 0.10%，中断时双方退回现金。"));
+      } else if (log.length) {
+        el(body, "p", t("Scores appear after your first shared settlement.", "首次共同结算后显示双方成绩。"));
+      }
+    }
+    select.onchange = draw;
+    draw();
+    el(box, "small", t("Practice only · This browser only · No public ranking or real orders",
+      "本机练习 · 不参与公开排名或真实交易"));
+  }
+  const api = {deadline, save, read, compare, mount};
+  if (typeof module === "object") module.exports = api;
+  else root.arenaChallenge = api;
+})(globalThis);

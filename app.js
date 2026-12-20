@@ -1206,6 +1206,7 @@ function renderHome() {
         <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}heatmap/">${t("nav.heatmap")}</a>
         <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}reports/">${t("nav.reports")}</a>
         <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}glossary/">${t("nav.glossary")}</a>
+        <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}ai-arena/seasons/#my-challenge">${getLang() === "zh" ? "你对战 AI" : "You vs AI"}</a>
         <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}ai-arena/seasons/#daily-league">${getLang() === "zh" ? "每日 AI 模拟赛" : "Daily AI league"}</a>
         <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}ai-arena/seasons/#model-match">${getLang() === "zh" ? "AI 模型对决" : "AI model matchups"}</a>
         <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}ai-arena/">${t("nav.ai_arena")}</a>
