@@ -1,0 +1,76 @@
+// Rebuild both accounts from the same settled calls, independent of full-season NAV.
+(function (root) {
+  "use strict";
+  const FEE = 10 / 10000;
+
+  function day(value) {
+    return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)
+      && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+  }
+
+  function action(entry) {
+    return entry?.status === "accepted" && ["long", "cash"].includes(entry.action) ? entry.action : null;
+  }
+
+  function account() {
+    let nav = 1, peak = 1, drawdown = 0, correct = 0, invested = false;
+
+    function mark() {
+      peak = Math.max(peak, nav);
+      drawdown = Math.min(drawdown, nav / peak - 1);
+    }
+
+    // At execution the previous interval has just accrued. Mark this close after fees.
+    function switchTo(target) {
+      if (target !== invested) nav *= 1 - FEE;
+      invested = target;
+      mark();
+    }
+
+    return {
+      gap() { switchTo(false); },
+      step(call, move) {
+        switchTo(call === "long");
+        if (invested) nav *= 1 + move;
+        if (invested === (move > 0)) correct++;
+      },
+      result() {
+        mark(); // The final settled return earns no hypothetical liquidation.
+        return {net: nav - 1, drawdown, correct};
+      }
+    };
+  }
+
+  function arenaPaired(data, rival) {
+    const left = account(), right = account();
+    let count = 0, disagree = 0, previous = null;
+    const result = () => ({count, disagree, desk: left.result(), rival: right.result()});
+    if (!day(data?.date) || !Array.isArray(data.rounds) || !rival || rival === "desk") return result();
+
+    let last = "";
+    for (const row of data.rounds) {
+      if (!day(row?.date) || !day(row.execution) || !day(row.settlement)
+          || !(row.date < row.execution && row.execution < row.settlement) || row.settlement > data.date) continue;
+      // The release ledger has at most one observation per date in ascending order.
+      if (row.date <= last) continue;
+      last = row.date;
+      const a = action(row.entries?.desk), b = action(row.entries?.[rival]);
+      const valid = a && b && Number.isFinite(row.marketReturn) && row.marketReturn >= -1;
+      if (previous && (!valid || previous.execution !== row.date)) {
+        left.gap();
+        right.gap();
+        previous = null;
+      }
+      if (!valid) continue;
+      left.step(a, row.marketReturn);
+      right.step(b, row.marketReturn);
+      previous = row;
+      count++;
+      if (a !== b) disagree++;
+    }
+    return result();
+  }
+
+  root.arenaPaired = arenaPaired;
+  if (typeof module === "object" && module.exports) module.exports = arenaPaired;
+})(globalThis);
