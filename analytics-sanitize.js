@@ -1,12 +1,17 @@
 // Early classic script: privacy guards and DOM-ready public handlers; no app storage access.
 // Umami's documented data-before-send hook must exist before its tracker loads:
 // https://docs.umami.is/docs/tracker-configuration#data-before-send
+// Tools that read the visitor's own numbers or files, and pages reached from an email form.
+// Only the opening of the page is counted.
+const QA_TOOL_PAGES = ["risk-lab", "rule-lab", "series", "trade-review", "ea-compare", "research-checks", "research-desk", "sponsor",
+  "subscribe-check", "subscribe-confirmed"];
+
 function qaAnalyticsPage(value) {
   const pages = ["home", "arena", "strategies", "strategy", "compare", "portfolio", "favorites",
     "research", "methodology", "changelog", "ea-arena", "ea-ranking", "ea-detail", "ea-pages",
     "lab", "about", "privacy-policy", "terms", "faq", "glossary", "frameworks", "ai-arena",
     "signals", "evidence", "heatmap", "reports", "costs", "backtest-strategies",
-    "code", "tools", "market", "claims", "events", "famous", "versus", "github"];
+    "code", "tools", "market", "claims", "events", "famous", "versus", "github", ...QA_TOOL_PAGES];
   return typeof value === "string" && pages.includes(value) ? value : "other";
 }
 
@@ -126,7 +131,7 @@ function qaPrivateAnalyticsTarget(target) {
 }
 
 function qaIsPublicMetricPage(page) {
-  return qaAnalyticsPage(page) !== "other" && !["portfolio", "favorites", "compare", "lab"].includes(page);
+  return qaAnalyticsPage(page) !== "other" && !["portfolio", "favorites", "compare", "lab", ...QA_TOOL_PAGES].includes(page);
 }
 
 // With catalog filters, measure the public section only. Do not make a

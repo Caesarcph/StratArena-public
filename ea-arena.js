@@ -270,13 +270,13 @@ function eaCodeRiskLabel(risk) {
   return t(`risk.${risk}`);
 }
 
-// The EA was backtested but no market gave a reliable result (see the quality
+// The EA was backtested but no market gave a comparable result (see the quality
 // labels in scripts/update_backtest_index.py). Shown on the card so a high
 // code-review score is not read as a good backtest.
 function eaNoBacktestBadge() {
   const zh = getLang() === "zh";
   const title = zh ? "暂无可比较的模拟结果，状态详见 EA 页面" : "No comparable simulation is recorded. Open the EA page for its evidence status.";
-  return `<span class="ea-nobt-badge" title="${title}">${zh ? "无可靠回测" : "No reliable backtest"}</span>`;
+  return `<span class="ea-nobt-badge" title="${title}">${zh ? "无可比较回测" : "No comparable backtest"}</span>`;
 }
 
 function eaStars(rating) {
@@ -286,8 +286,24 @@ function eaStars(rating) {
   return `<span class="ea-rating-stars" title="${title}" aria-label="${title}">${"★".repeat(r)}${"☆".repeat(5 - r)}</span>`;
 }
 
-function eaRiskBadge(risk) {
-  const riskKey = risk || "na";
+// What the source shows, from data/ea_index.json (scripts/ea_risk.py CODE_FACTS).
+const EA_CODE_FACTS = {
+  en: { adds: "Adds after losses", grid: "Opens a grid", nostop: "No stop loss", review: "See risk notes", unchecked: "Source not checked yet" },
+  zh: { adds: "亏损后加仓", grid: "铺网格", nostop: "没有止损", review: "见风险说明", unchecked: "源码还没核对" },
+};
+
+function eaRiskBadge(risk, facts) {
+  // The filter has its own name for the top level; a single item without facts reads "High risk".
+  const riskKey = risk === "dangerous" && !facts?.length ? "high" : risk || "na";
+  if (riskKey === "dangerous") {
+    const zh = getLang() === "zh";
+    const labels = facts.map((fact, i) => {
+      const label = EA_CODE_FACTS[zh ? "zh" : "en"][fact];
+      return i ? label[0].toLowerCase() + label.slice(1) : label;
+    });
+    const level = facts[0] === "unchecked" ? "na" : facts[0] === "review" ? "caution" : "high";
+    return `<span class="ea-risk-badge" style="--risk-color:${EA_RISK_COLORS[level]}">${labels.join(zh ? "，" : ", ")}</span>`;
+  }
   const color = EA_RISK_COLORS[riskKey] || EA_RISK_COLORS.na;
   return `<span class="ea-risk-badge" style="--risk-color:${color}">${eaCodeRiskLabel(riskKey)}</span>`;
 }
@@ -579,7 +595,7 @@ function renderEACard(ea, screen = {}) {
         <h3 class="ea-card-name">${ea.name || t("common.unknown")}</h3>
         <div class="ea-card-meta">
           ${eaCategoryBadge(ea.category || "Unclassified")}
-          ${eaRiskBadge(ea.overall_risk)}
+          ${eaRiskBadge(ea.overall_risk, ea.facts)}
           ${ea.blowup && ea.blowup !== "low" ? eaBlowupBadge(ea.blowup) : ""}
           ${h1 > 0 ? `<span class="ea-nobt-badge">${isZh ? `H1 模拟 · ${h1} 个品种` : `H1 simulations · ${h1} markets`}</span>`
             : screen.run === "mt5" ? `<span class="ea-nobt-badge">${isZh ? "缺少可比 Python 模拟" : "No comparable Python run"}</span>`
@@ -866,7 +882,7 @@ function renderEADetail(route) {
       <div class="ea-section">
         <h2>${getLang() === "zh" ? "源码风险分析" : "Code Risk Assessment"}</h2>
         <div class="ea-risk-summary">
-          <div class="ea-risk-item"><span class="ea-risk-key">${getLang() === "zh" ? "总体" : "Overall"}</span>${eaRiskBadge(ra.overall || ea.overall_risk)}</div>
+          <div class="ea-risk-item"><span class="ea-risk-key">${getLang() === "zh" ? "总体" : "Overall"}</span>${eaRiskBadge(ra.overall || ea.overall_risk, ea.facts)}</div>
           ${ra.martingale ? `<div class="ea-risk-item"><span class="ea-risk-key">${getLang() === "zh" ? "马丁格尔" : "Martingale"}</span>${eaRiskBadge(ra.martingale)}</div>` : ""}
           ${ra.stop_loss ? `<div class="ea-risk-item"><span class="ea-risk-key">${getLang() === "zh" ? "止损" : "Stop Loss"}</span>${eaRiskBadge(ra.stop_loss)}</div>` : ""}
         </div>
@@ -915,7 +931,7 @@ function renderEADetail(route) {
         <div class="ea-detail-badges">
           <span class="ea-detail-id">${ea.id}</span>
           ${eaCategoryBadge(category)}
-          ${eaRiskBadge(ea.overall_risk)}
+          ${eaRiskBadge(ea.overall_risk, ea.facts)}
           ${eaStars(ea.rating)}
           ${store.eaAnalysis[id] ? `<span class="ea-analyzed-badge">${getLang() === "zh" ? "已分析" : "Analyzed"}</span>` : `<span class="ea-pending-badge">${getLang() === "zh" ? "待定" : "Pending"}</span>`}
           ${ea.absorbed_by ? `<span class="ea-absorbed-badge">${getLang() === "zh" ? "已吸收" : "Absorbed"}</span>` : ""}
@@ -1147,7 +1163,7 @@ function renderBacktestQualityNote(result, isZh) {
       ? `这个 EA 在回测里从未交易，因为${reason.zh}。条件可能本身就很苛刻，也可能转换时丢了参数。`
       : `This EA never traded because ${reason.en}. The rules may simply be very strict, or the conversion lost a setting.`}</span></div></div>`;
   }
-  return `<div class="data-notice warn" role="note"><span class="data-notice-dot" aria-hidden="true"></span><div><strong>${isZh ? "结果不可靠：" : "Unreliable result:"}</strong> <span>${isZh ? text.zh : text.en}</span></div></div>`;
+  return `<div class="data-notice warn" role="note"><span class="data-notice-dot" aria-hidden="true"></span><div><strong>${isZh ? "结果不能用来比较：" : "Not a comparable result:"}</strong> <span>${isZh ? text.zh : text.en}</span></div></div>`;
 }
 
 // Runs whose conversion did not reproduce the EA (no trades because the entry
@@ -1301,7 +1317,7 @@ function renderEARanking(route) {
       <td class="ea-rank-metric">${r.annual_return.toFixed(2)}%</td>
       <td class="ea-rank-metric ${ddClass}">${r.max_drawdown_pct.toFixed(2)}%</td>
       <td class="ea-rank-metric ${r.recovery_factor > 0 ? "ea-bt-profit" : "ea-bt-loss"}">${r.recovery_factor.toFixed(2)}</td>
-      <td class="ea-rank-metric" title="${isZh ? "可信结果中盈利的品种数" : "Profitable markets out of markets with reliable results"}">${r.markets.profitable}/${r.markets.reliable}</td>
+      <td class="ea-rank-metric" title="${isZh ? "可比较的 Python 结果中盈利的品种数" : "Profitable markets out of markets with a comparable Python result"}">${r.markets.profitable}/${r.markets.reliable}</td>
       <td class="ea-rank-metric">${r.total_trades}</td>
     </tr>`;
   }).join("");
@@ -1332,7 +1348,7 @@ function renderEARanking(route) {
     <div class="data-notice" role="note">
       <span class="data-notice-dot" aria-hidden="true"></span>
       <div>
-        <strong>${isZh ? "只排名有效回测。" : "Only reliable backtests are ranked."}</strong>
+        <strong>${isZh ? "只排名可比较的 Python 回测。" : "Only comparable Python backtests are ranked."}</strong>
         <span>${isZh
           ? `仅纳入当前 Python H1 批次中通过质量检查、有交易记录和可比较盈亏及回撤的模拟结果。本品种另有 ${excluded} 个结果未参与排名。`
           : `The current Python H1 cohort includes completed simulations that passed quality checks and have trades, comparable P&L and drawdown. ${excluded} other results for this symbol were excluded.`}</span>

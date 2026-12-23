@@ -141,6 +141,13 @@ def _load_prices(source):
         raise ValueError("Need at least two complete daily observations.")
     if not np.isfinite(prices).all() or (prices <= 0).any():
         raise ValueError("Prices must be finite and positive.")
+    if source.upper().endswith("=X"):
+        # Yahoo stamps a currency close with the start of its date, so the close of a day is on the next row.
+        frame["Close"] = frame["Close"].shift(-1)
+        frame = frame.dropna(subset=required)
+        if "High" in required:
+            frame["High"] = frame[["High", "Close"]].max(axis=1)
+            frame["Low"] = frame[["Low", "Close"]].min(axis=1)
     return frame
 
 

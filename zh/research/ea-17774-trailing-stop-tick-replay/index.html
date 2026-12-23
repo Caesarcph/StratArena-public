@@ -26,7 +26,8 @@
     <meta property="og:type" content="article" />
     <meta property="og:site_name" content="Quant Arena" />
     <meta property="og:locale" content="zh_CN" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="https://quantarenas.com/og/zh/research/ea-17774-trailing-stop-tick-replay.png" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#f6f0e8" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#151514" media="(prefers-color-scheme: dark)" />
     <script>
@@ -43,6 +44,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="alternate" type="application/rss+xml" title="Quant Arena" href="/zh/feed.xml" />
+    <link rel="alternate" type="application/rss+xml" title="Quant Arena 研究文章" href="/zh/articles.xml" />
     <link rel="stylesheet" href="/styles.css?v=20261212h1" />
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://quantarenas.com/?lang=zh"},{"@type":"ListItem","position":2,"name":"研究","item":"https://quantarenas.com/zh/research/"},{"@type":"ListItem","position":3,"name":"券商的移动止损规则会改变回测吗？EA-17774 的十月 EUR/USD 逐笔重放","item":"https://quantarenas.com/zh/research/ea-17774-trailing-stop-tick-replay/"}]}</script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"券商的移动止损规则会改变回测吗？EA-17774 的十月 EUR/USD 逐笔重放","description":"两次模拟使用同样的 159 万条 EUR/USD 报价，只改了一条订单修改规则。两次都平仓 8 笔。严格规则下止损 6 笔、止盈 2 笔，另一种规则下分别为 7 笔和 1 笔。","datePublished":"2026-12-01","dateModified":"2026-12-01","inLanguage":"zh-CN","mainEntityOfPage":"https://quantarenas.com/zh/research/ea-17774-trailing-stop-tick-replay/","author":{"@type":"Organization","name":"Quant Arena","url":"https://quantarenas.com"},"publisher":{"@type":"Organization","name":"Quant Arena","url":"https://quantarenas.com"}}</script>
@@ -98,13 +100,15 @@
         <div class="tag-row"><span class="tag">MetaTrader 5</span><span class="tag">EUR/USD</span><span class="tag">Execution</span><span class="tag">Reproducibility</span></div>
       </header>
 
+
       <div class="prose article-body"><h2>实验设计</h2><p>Quant Arena 研究了 MQL5 CodeBase 中编号为 EA-17774 的 Nevalyashka3_1。开仓后，价格往有利方向移动时，EA 可以调整止损。源代码在那次报价上可能调整下单手数，修改止损被拒绝时也没有根据返回结果把手数改回去。因此执行模型需要明确如何处理修改失败。</p><p>两次模拟使用同一组报价、初始账户和策略逻辑。第一种模型允许修改止损，即使原止盈价距当前可成交报价已经不足 20 点。第二种模型检查这个距离，少于 20 点就拒绝修改。这里用的是五位小数的 EUR/USD 报价，1 点为 0.00001。</p><h2>报价与执行假设</h2><p>数据来自 Dukascopy 的 EUR/USD 历史买卖报价。我们核验了 525 个活跃小时、1,813,285 条报价。逐笔重建的每根买价小时线开、高、低、收都和提供方的小时线对应。前 48 个活跃小时留作窗口前数据。计分区间从 2026 年 10 月 5 日 00:00 UTC 到 10 月 30 日 21:00 UTC（不含），纳入 1,588,245 条报价。</p><p>离线模型使用模拟对冲账户，初始资金 10,000 美元，杠杆 1:100。做多按卖价开仓，做空按买价开仓。止损按可成交一侧报价退出，止盈在报价到达目标时按目标价退出。模型假设立即全部成交，不扣佣金和隔夜费。模拟保留原始报价的买卖价差，没有模拟流动性或服务器行为。</p><h2>一条执行假设改变了退出分布</h2><div class="research-table-scroll" tabindex="0"><table><caption>EA-17774 模拟事件统计，2026 年 10 月 EUR/USD</caption><thead><tr><th scope="col">止损修改规则</th><th scope="col">开仓</th><th scope="col">平仓</th><th scope="col">止损</th><th scope="col">止盈</th><th scope="col">修改成功</th><th scope="col">修改被拒</th></tr></thead><tbody><tr><td>允许保持原止盈价</td><td>9</td><td>8</td><td>7</td><td>1</td><td>27</td><td>0</td></tr><tr><td>检查止盈价的 20 点距离</td><td>9</td><td>8</td><td>6</td><td>2</td><td>31</td><td>79</td></tr></tbody></table></div><p>两次模拟结束时都还有一个未平仓头寸。严格规则下有 79 次修改请求被拒，旧止损继续有效，后续报价触发的路径随之变化。因为两次模拟的后续头寸与价格路径出现差异，严格版本仍可能累计更多成功的修改。移动止损也可能在盈利区间触发，因此止损退出次数不能当作亏损笔数。</p><h2>复现两次模拟</h2><p>把下面两个文件保存到同一目录，在该目录使用 Python 3.10 或更新版本运行命令。第一行使用已经保存的原始小时文件。第二行会从 Dukascopy 下载缺少的小时文件。若遇到限流，可稍后用同一个报价目录重新运行，已核验的小时文件会继续使用。清单提供每小时压缩文件的 SHA-256 校验值，以及本次研究所用 MQL5 源码归档的指纹。</p><pre><code>python replay.py --quotes eurusd-quotes
 python replay.py --quotes eurusd-quotes --fetch-missing</code></pre><ul class="research-resources"><li><a href="/data/research/ea-17774/replay.py">下载 Python 重放程序</a></li><li><a href="/data/research/ea-17774/manifest.json">下载输入及结果清单</a></li><li><a href="/ea-pages/zh/EA-17774.html">查看 EA 源码审阅</a></li></ul><p>重放程序会校验原始文件指纹，并逐一比对两种执行模型的事件账本哈希。每种模型还会单独重跑最前面的 790,285 条计分报价，确认开仓、平仓和移动止损事件与完整运行的同期记录一致。</p><h2>券商环境仍需核验的项目</h2><p>这次单月重放只比较了两种明确执行模型中，一条订单修改规则所造成的差异。若要与 MetaTrader 实测比较，需要匹配源码版本和报价窗口，确认券商的合约规格及止损规则，再取得能记录修改请求和返回代码的交易日志。现有结果用于分析模拟执行差异，暂不纳入 EA 业绩排行。</p></div>
+      <section class="newsletter-box static-section" aria-label="每周一封信，一月开放订阅"><h2>每周一封信，一月开放订阅</h2><p class="muted">每周一封，讲清一条交易规则到底管不管用。一月开放订阅，在那之前可以用 <a class="link" href="/zh/articles.xml">RSS 看新文章</a>。</p></section>
+      <!-- QA_SUPPORT_ARTICLE_START --><aside class="qa-support qa-support--article" data-support-card="article" aria-label="支持 Quant Arena"><p>如果 Quant Arena 帮你节省了研究时间，可以请我喝杯咖啡，支持数据更新、回测验证和新工具开发。支持完全自愿。</p><a class="qa-support-link" href="https://ko-fi.com/caesarcph/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">请我喝杯咖啡<span aria-hidden="true"> ↗</span></a></aside><!-- QA_SUPPORT_ARTICLE_END -->
 
       <section class="static-section"><h2>相关研究</h2><div class="recent-list"><a class="recent-item" href="/zh/research/calendar-prefix-correction-audit/"><span class="recent-text"><span class="recent-kind">2026-11-07</span><span class="recent-title">未来数据改写过去：日历规则修正审计</span></span></a><a class="recent-item" href="/zh/research/cross-market-descriptive-stability/"><span class="recent-text"><span class="recent-kind">2026-11-07</span><span class="recent-title">相同策略在不同市场表现一致吗？</span></span></a><a class="recent-item" href="/zh/research/exact-cost-sensitivity-frozen-pilots/"><span class="recent-text"><span class="recent-kind">2026-11-07</span><span class="recent-title">四种费率、六个固定试点：精确成本敏感性</span></span></a></div></section>
-    <!-- QA_SUPPORT_ARTICLE_START --><aside class="qa-support qa-support--article" data-support-card="article" aria-label="支持 Quant Arena"><p>如果 Quant Arena 帮你节省了研究时间，可以请我喝杯咖啡，支持数据更新、回测验证和新工具开发。支持完全自愿。</p><a class="qa-support-link" href="https://ko-fi.com/caesarcph/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">请我喝杯咖啡<span aria-hidden="true"> ↗</span></a></aside><!-- QA_SUPPORT_ARTICLE_END --></article>
+    </article>
 
-<section class="newsletter-box static-section" aria-label="订阅每周 Arena 周报"><h2>订阅每周 Arena 周报</h2><p class="muted">每周一封邮件：排名变化、新信号和新研究。不发垃圾邮件，随时可以退订。</p><form class="newsletter-form" action="https://buttondown.com/api/emails/embed-subscribe/peihao" method="post" target="_blank"><input type="email" name="email" required placeholder="you@example.com" aria-label="Email" /><button class="button primary" type="submit">订阅</button></form></section>
 
     </main>
 
@@ -144,7 +148,7 @@ python replay.py --quotes eurusd-quotes --fetch-missing</code></pre><ul class="r
           <a href="/zh/changelog/">更新日志</a>
           <a href="/zh/privacy-policy/">隐私</a>
           <a href="/zh/terms/">条款</a>
-          <a href="/zh/about/#corrections">内容勘误</a>
+          <a href="/zh/corrections/">内容勘误</a>
         </div>
       </div>
     <!-- QA_SUPPORT_FOOTER_START --><aside class="qa-support qa-support--footer" data-support-card="footer" aria-label="支持 Quant Arena"><p>如果 Quant Arena 帮你节省了研究时间，可以请我喝杯咖啡，支持数据更新、回测验证和新工具开发。支持完全自愿。</p><a class="qa-support-link" href="https://ko-fi.com/caesarcph/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">请我喝杯咖啡<span aria-hidden="true"> ↗</span></a></aside><!-- QA_SUPPORT_FOOTER_END --></footer>

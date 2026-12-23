@@ -43,6 +43,7 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="alternate" type="application/rss+xml" title="Quant Arena" href="/zh/feed.xml" />
+    <link rel="alternate" type="application/rss+xml" title="Quant Arena 研究文章" href="/zh/articles.xml" />
     <link rel="stylesheet" href="/styles.css?v=20261212h1" />
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"首页","item":"https://quantarenas.com/?lang=zh"},{"@type":"ListItem","position":2,"name":"策略代码","item":"https://quantarenas.com/zh/code/"},{"@type":"ListItem","position":3,"name":"波动率状态策略","item":"https://quantarenas.com/zh/code/vol-13-volatility-regime-strategy/"}]}</script>
     <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"波动率状态策略：Python 与 Pine 脚本源码","description":"波动率状态策略（VOL-13）策略源码：Quant Arena 回测实际使用的 Python 实现，以及 TradingView Pine 脚本版本。免费下载。","programmingLanguage":["Python","Pine Script"],"url":"https://quantarenas.com/zh/code/vol-13-volatility-regime-strategy/","codeRepository":"https://quantarenas.com/code/","isAccessibleForFree":true,"author":{"@type":"Organization","name":"Quant Arena","url":"https://quantarenas.com"}}</script>
@@ -98,7 +99,7 @@
       <section class="static-section"><h2>这段代码做了什么</h2><p>先计算已实现波动率排名，再决定采用价格趋势规则还是有持仓状态的 RSI 规则。中波动区允许半仓。</p><div class="code-rules"><div class="code-rule"><h3>参数</h3><ul><li>默认 vol_lookback = 20，pct_window = 252，low_vol_pct = 40，high_vol_pct = 70，trend_ma = 50，rsi_period = 14，rsi_oversold = 30，rsi_exit = 50。</li></ul></div><div class="code-rule"><h3>指标</h3><ul><li>波动率为日收益率样本标准差年化。排名等于最近 pct_window 个波动率值中严格低于当前值的比例。</li><li>趋势条件为收盘高于 50 日简单均线。RSI 使用收盘价涨跌额的简单均值。</li></ul></div><div class="code-rule"><h3>入场</h3><ul><li>排名低于 40 且满足趋势条件时持 100%。排名在 40 至 70 且满足趋势条件时持 50%。</li><li>排名高于 70、且尚无高波动区 RSI 交易时，RSI 低于 30 则满仓做多。</li></ul></div><div class="code-rule"><h3>离场</h3><ul><li>低波动和中波动区的趋势条件失败时空仓。高波动区空仓且未达到 RSI 入场条件时仍为空仓，已有 RSI 多头在 RSI 高于 50 时平仓。</li></ul></div></div></section>
 
       <section class="static-section"><h2 id="python">Python</h2>
-        <p class="muted small-note">共 205 行。运行方式：<code>python VOL-13.py SPY</code></p>
+        <p class="muted small-note">共 212 行。运行方式：<code>python VOL-13.py SPY</code></p>
         <pre class="code-block" tabindex="0"><code>import pandas as pd
 import numpy as np
 
@@ -281,6 +282,13 @@ def _load_prices(source):
         raise ValueError(&quot;Need at least two complete daily observations.&quot;)
     if not np.isfinite(prices).all() or (prices &lt;= 0).any():
         raise ValueError(&quot;Prices must be finite and positive.&quot;)
+    if source.upper().endswith(&quot;=X&quot;):
+        # Yahoo stamps a currency close with the start of its date, so the close of a day is on the next row.
+        frame[&quot;Close&quot;] = frame[&quot;Close&quot;].shift(-1)
+        frame = frame.dropna(subset=required)
+        if &quot;High&quot; in required:
+            frame[&quot;High&quot;] = frame[[&quot;High&quot;, &quot;Close&quot;]].max(axis=1)
+            frame[&quot;Low&quot;] = frame[[&quot;Low&quot;, &quot;Close&quot;]].min(axis=1)
     return frame
 
 
@@ -393,8 +401,8 @@ python VOL-13.py my_prices.csv</code></pre>
       <section class="static-section"><h2>更多策略源码</h2><div class="recent-list"><a class="recent-item" href="/zh/code/adx-01-adx-trend-filter/"><span class="recent-text"><span class="recent-kind">ADX-01</span><span class="recent-title">ADX 趋势过滤</span></span></a><a class="recent-item" href="/zh/code/cal-01-turn-of-month/"><span class="recent-text"><span class="recent-kind">CAL-01</span><span class="recent-title">月末月初效应</span></span></a><a class="recent-item" href="/zh/code/carry-01-fx-carry/"><span class="recent-text"><span class="recent-kind">CARRY-01</span><span class="recent-title">外汇套息</span></span></a><a class="recent-item" href="/zh/code/combo-01-bollinger-keltner-squeeze/"><span class="recent-text"><span class="recent-kind">COMBO-01</span><span class="recent-title">布林-肯特纳挤压</span></span></a></div>
         <p><a href="/zh/code/">全部策略源码 →</a></p></section>
     </article>
+<section class="newsletter-box static-section" aria-label="每周一封信，一月开放订阅"><h2>每周一封信，一月开放订阅</h2><p class="muted">每周一封，讲清一条交易规则到底管不管用。一月开放订阅，在那之前可以用 <a class="link" href="/zh/articles.xml">RSS 看新文章</a>。</p></section>
 
-<section class="newsletter-box static-section" aria-label="订阅每周 Arena 周报"><h2>订阅每周 Arena 周报</h2><p class="muted">每周一封邮件：排名变化、新信号和新研究。不发垃圾邮件，随时可以退订。</p><form class="newsletter-form" action="https://buttondown.com/api/emails/embed-subscribe/peihao" method="post" target="_blank"><input type="email" name="email" required placeholder="you@example.com" aria-label="Email" /><button class="button primary" type="submit">订阅</button></form></section>
 
     </main>
 
@@ -434,7 +442,7 @@ python VOL-13.py my_prices.csv</code></pre>
           <a href="/zh/changelog/">更新日志</a>
           <a href="/zh/privacy-policy/">隐私</a>
           <a href="/zh/terms/">条款</a>
-          <a href="/zh/about/#corrections">内容勘误</a>
+          <a href="/zh/corrections/">内容勘误</a>
         </div>
       </div>
     <!-- QA_SUPPORT_FOOTER_START --><aside class="qa-support qa-support--footer" data-support-card="footer" aria-label="支持 Quant Arena"><p>如果 Quant Arena 帮你节省了研究时间，可以请我喝杯咖啡，支持数据更新、回测验证和新工具开发。支持完全自愿。</p><a class="qa-support-link" href="https://ko-fi.com/caesarcph/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">请我喝杯咖啡<span aria-hidden="true"> ↗</span></a></aside><!-- QA_SUPPORT_FOOTER_END --></footer>

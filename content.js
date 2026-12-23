@@ -108,11 +108,13 @@ const CONTENT_PAGES = {
           },
           {
             en: { type: "resources", items: [
-              { label: "Changes and corrections", href: "/changelog/" },
+              { label: "Published corrections", href: "/corrections/" },
+              { label: "Changelog", href: "/changelog/" },
               { label: "Privacy and email contact", href: "/privacy-policy/" }
             ] },
             zh: { type: "resources", items: [
-              { label: "变更与修正记录", href: "/zh/changelog/" },
+              { label: "公开更正", href: "/zh/corrections/" },
+              { label: "更新日志", href: "/zh/changelog/" },
               { label: "隐私与邮件联系", href: "/zh/privacy-policy/" }
             ] }
           }
@@ -323,8 +325,8 @@ const CONTENT_PAGES = {
         heading: { en: "Cookies and analytics", zh: "Cookie 与分析" },
         paragraphs: [
           {
-            en: "We use Umami for generic page categories and approved interaction counts. Before sending, the site removes private URL parameters, referrers, user-supplied titles and unapproved event fields. Cloudflare Web Analytics runs only on eligible public static pages, not the personalized app shell. Browser-local saved state is not included in these analytics payloads. Links you choose to share can contain portfolio settings and reach the hosting server when opened; this is not a promise of no network requests.",
-            zh: "我们使用 Umami 统计通用页面类别及允许的交互计数。发送前，网站会移除私人网址参数、来源网址、用户提供的标题及未经允许的事件字段。Cloudflare Web Analytics 仅在符合条件的公开静态页面运行，不在个性化应用页面运行。浏览器本地保存的状态不包含在这些分析载荷中。你主动分享的链接可能含有组合设置，打开时会到达托管服务器；这不表示网站不会发送任何网络请求。"
+            en: "We use Umami for generic page categories and approved interaction counts. Before sending, the site removes private URL parameters, referrers, user-supplied titles and unapproved event fields. Cloudflare Web Analytics runs only on eligible public static pages, not the personalized app shell. Browser-local saved state is not included in these analytics payloads. On tool pages that read your numbers or files, we count only that the page was opened; what you enter or load there is not sent. Links you choose to share can contain portfolio settings and reach the hosting server when opened; this is not a promise of no network requests.",
+            zh: "我们使用 Umami 统计通用页面类别及允许的交互计数。发送前，网站会移除私人网址参数、来源网址、用户提供的标题及未经允许的事件字段。Cloudflare Web Analytics 仅在符合条件的公开静态页面运行，不在个性化应用页面运行。浏览器本地保存的状态不包含在这些分析载荷中。在会读取你的数字或文件的工具页上，我们只统计页面被打开过，你输入或载入的内容不会发送。你主动分享的链接可能含有组合设置，打开时会到达托管服务器；这不表示网站不会发送任何网络请求。"
           }
         ]
       },
@@ -874,10 +876,18 @@ const RESEARCH_ARTICLES = [
     "category": "Execution Research",
     "featured": true,
     "homeFeaturedOrder": 1,
-    "tags": ["MetaTrader 5", "EUR/USD", "Execution", "Reproducibility"],
+    "tags": [
+      "MetaTrader 5",
+      "EUR/USD",
+      "Execution",
+      "Reproducibility"
+    ],
     "sections": [
       {
-        "heading": {"en": "The test", "zh": "实验设计"},
+        "heading": {
+          "en": "The test",
+          "zh": "实验设计"
+        },
         "paragraphs": [
           {
             "en": "Quant Arena examined Nevalyashka3_1, listed as EA-17774 in the MQL5 CodeBase. While a position is open, the EA can move its stop as price moves in its favor. Its source does not use the result of the stop-modification call to undo the sizing adjustment it may make on that tick. An execution model therefore needs an explicit rule for handling a refused amendment.",
@@ -890,7 +900,10 @@ const RESEARCH_ARTICLES = [
         ]
       },
       {
-        "heading": {"en": "Quotes and execution assumptions", "zh": "报价与执行假设"},
+        "heading": {
+          "en": "Quotes and execution assumptions",
+          "zh": "报价与执行假设"
+        },
         "paragraphs": [
           {
             "en": "The source was Dukascopy historical EUR/USD bid and ask quotes. We checked 525 active hours and 1,813,285 quote records. Each hour’s bid open, high, low and close matched the provider’s hourly series. The first 48 active hours were reserved as pre-window data. The scored interval started at 00:00 UTC on October 5, 2026, and ended before 21:00 UTC on October 30, 2026. It used 1,588,245 quotes.",
@@ -903,25 +916,76 @@ const RESEARCH_ARTICLES = [
         ]
       },
       {
-        "heading": {"en": "One execution assumption changed the exit mix", "zh": "一条执行假设改变了退出分布"},
+        "heading": {
+          "en": "One execution assumption changed the exit mix",
+          "zh": "一条执行假设改变了退出分布"
+        },
         "paragraphs": [
           {
             "en": {
               "type": "table",
               "caption": "EA-17774 simulated events, October 2026 EUR/USD",
-              "headers": ["Rule on stop amendments", "Entries", "Exits", "Stops", "Targets", "Accepted updates", "Rejected updates"],
+              "headers": [
+                "Rule on stop amendments",
+                "Entries",
+                "Exits",
+                "Stops",
+                "Targets",
+                "Accepted updates",
+                "Rejected updates"
+              ],
               "rows": [
-                ["Allow the unchanged target", "9", "8", "7", "1", "27", "0"],
-                ["Check the 20-point distance", "9", "8", "6", "2", "31", "79"]
+                [
+                  "Allow the unchanged target",
+                  "9",
+                  "8",
+                  "7",
+                  "1",
+                  "27",
+                  "0"
+                ],
+                [
+                  "Check the 20-point distance",
+                  "9",
+                  "8",
+                  "6",
+                  "2",
+                  "31",
+                  "79"
+                ]
               ]
             },
             "zh": {
               "type": "table",
               "caption": "EA-17774 模拟事件统计，2026 年 10 月 EUR/USD",
-              "headers": ["止损修改规则", "开仓", "平仓", "止损", "止盈", "修改成功", "修改被拒"],
+              "headers": [
+                "止损修改规则",
+                "开仓",
+                "平仓",
+                "止损",
+                "止盈",
+                "修改成功",
+                "修改被拒"
+              ],
               "rows": [
-                ["允许保持原止盈价", "9", "8", "7", "1", "27", "0"],
-                ["检查止盈价的 20 点距离", "9", "8", "6", "2", "31", "79"]
+                [
+                  "允许保持原止盈价",
+                  "9",
+                  "8",
+                  "7",
+                  "1",
+                  "27",
+                  "0"
+                ],
+                [
+                  "检查止盈价的 20 点距离",
+                  "9",
+                  "8",
+                  "6",
+                  "2",
+                  "31",
+                  "79"
+                ]
               ]
             }
           },
@@ -932,31 +996,58 @@ const RESEARCH_ARTICLES = [
         ]
       },
       {
-        "heading": {"en": "Reproduce the two runs", "zh": "复现两次模拟"},
+        "heading": {
+          "en": "Reproduce the two runs",
+          "zh": "复现两次模拟"
+        },
         "paragraphs": [
           {
             "en": "Save both files below in the same directory. With Python 3.10 or newer, run the command from that directory. The first command uses saved original hourly files. The second downloads missing hours directly from Dukascopy. If the provider rate-limits the download, run it later with the same quote directory to reuse the verified hours. The manifest lists each compressed hour’s SHA-256 digest and identifies the exact MQL5 source archive used for this review.",
             "zh": "把下面两个文件保存到同一目录，在该目录使用 Python 3.10 或更新版本运行命令。第一行使用已经保存的原始小时文件。第二行会从 Dukascopy 下载缺少的小时文件。若遇到限流，可稍后用同一个报价目录重新运行，已核验的小时文件会继续使用。清单提供每小时压缩文件的 SHA-256 校验值，以及本次研究所用 MQL5 源码归档的指纹。"
           },
           {
-            "en": {"type": "code", "text": "python replay.py --quotes eurusd-quotes\npython replay.py --quotes eurusd-quotes --fetch-missing"},
-            "zh": {"type": "code", "text": "python replay.py --quotes eurusd-quotes\npython replay.py --quotes eurusd-quotes --fetch-missing"}
+            "en": {
+              "type": "code",
+              "text": "python replay.py --quotes eurusd-quotes\npython replay.py --quotes eurusd-quotes --fetch-missing"
+            },
+            "zh": {
+              "type": "code",
+              "text": "python replay.py --quotes eurusd-quotes\npython replay.py --quotes eurusd-quotes --fetch-missing"
+            }
           },
           {
             "en": {
               "type": "resources",
               "items": [
-                {"href": "/data/research/ea-17774/replay.py", "label": "Download the Python replay"},
-                {"href": "/data/research/ea-17774/manifest.json", "label": "Download the input and result manifest"},
-                {"href": "/ea-pages/EA-17774.html", "label": "Read the EA source review"}
+                {
+                  "href": "/data/research/ea-17774/replay.py",
+                  "label": "Download the Python replay"
+                },
+                {
+                  "href": "/data/research/ea-17774/manifest.json",
+                  "label": "Download the input and result manifest"
+                },
+                {
+                  "href": "/ea-pages/EA-17774.html",
+                  "label": "Read the EA source review"
+                }
               ]
             },
             "zh": {
               "type": "resources",
               "items": [
-                {"href": "/data/research/ea-17774/replay.py", "label": "下载 Python 重放程序"},
-                {"href": "/data/research/ea-17774/manifest.json", "label": "下载输入及结果清单"},
-                {"href": "/ea-pages/zh/EA-17774.html", "label": "查看 EA 源码审阅"}
+                {
+                  "href": "/data/research/ea-17774/replay.py",
+                  "label": "下载 Python 重放程序"
+                },
+                {
+                  "href": "/data/research/ea-17774/manifest.json",
+                  "label": "下载输入及结果清单"
+                },
+                {
+                  "href": "/ea-pages/zh/EA-17774.html",
+                  "label": "查看 EA 源码审阅"
+                }
               ]
             }
           },
@@ -967,7 +1058,10 @@ const RESEARCH_ARTICLES = [
         ]
       },
       {
-        "heading": {"en": "What a broker test still needs to confirm", "zh": "券商环境仍需核验的项目"},
+        "heading": {
+          "en": "What a broker test still needs to confirm",
+          "zh": "券商环境仍需核验的项目"
+        },
         "paragraphs": [
           {
             "en": "This one-month replay isolates the effect of an order-modification rule under two explicit models. A MetaTrader comparison would need the same source version and quote window, the broker’s contract specifications and stop rules, and trade logs that capture modification requests and return codes. Until that comparison exists, the results are simulated execution diagnostics and remain outside the EA performance ranking.",
@@ -978,187 +1072,187 @@ const RESEARCH_ARTICLES = [
     ]
   },
   {
-  "slug": "trading-costs-backtest-impact",
-  "title": {
-    "en": "Legacy cost approximation — superseded by exact recorded replay",
-    "zh": "旧版成本近似——已由精确记录回放取代"
-  },
-  "summary": {
-    "en": "Previously scheduled annualized-turnover approximation, replaced here by a current supersession note. Its old 576-result claims were not replayed by the frozen 72-scenario study and must not be read as current exact cost results.",
-    "zh": "原定未来发布的年化换手成本近似，现以当前方法替代说明取代；其中旧版 576 项结果并未由固定 72 情景研究回放验证，不能当作当前精确成本结果。"
-  },
-  "date": "2026-11-07",
-  "readTime": "3 min read",
-  "category": "Legacy methodology",
-  "featured": false,
-  "tags": [
-    "Costs",
-    "Turnover",
-    "Slippage"
-  ],
-  "sections": [
-    {
-      "heading": {
-        "en": "Supersession note dated 7 November 2026",
-        "zh": "方法替代说明：2026 年 11 月 7 日"
-      },
-      "paragraphs": [
-        {
-          "en": "The material below is retained from a previously scheduled draft using an annualized cost subtraction. It is not the current synthetic-exposure-cost-v1 daily replay, and its old figures have not been independently reproduced for the new series. References below to the slider, supported rates and all strategies being walk-forward optimized are legacy statements, not current claims. The prior 2027-01-26 date was an editorial publication schedule. We intentionally replace that scheduled approximation article with this current supersession note; the date above belongs to this note and does not imply the earlier draft had already been published.",
-          "zh": "下文保留自原定未来发布、采用年化成本直接扣减的旧稿，不是当前 synthetic-exposure-cost-v1 逐日回放；旧数字未在新系列中独立复现。下文涉及滑块、支持费率及全部策略均滚动优化的说法均属旧表述，不是当前声明。原日期 2027-01-26 是编辑发布排期。现主动将该排期中的近似算法文章替换为本次方法替代说明；上方日期属于当前说明，不表示旧稿曾经发布。"
+    "slug": "trading-costs-backtest-impact",
+    "title": {
+      "en": "Legacy cost approximation — superseded by exact recorded replay",
+      "zh": "旧版成本近似——已由精确记录回放取代"
+    },
+    "summary": {
+      "en": "Previously scheduled annualized-turnover approximation, replaced here by a current supersession note. Its old 576-result claims were not replayed by the frozen 72-scenario study and must not be read as current exact cost results.",
+      "zh": "原定未来发布的年化换手成本近似，现以当前方法替代说明取代；其中旧版 576 项结果并未由固定 72 情景研究回放验证，不能当作当前精确成本结果。"
+    },
+    "date": "2026-11-07",
+    "readTime": "3 min read",
+    "category": "Legacy methodology",
+    "featured": false,
+    "tags": [
+      "Costs",
+      "Turnover",
+      "Slippage"
+    ],
+    "sections": [
+      {
+        "heading": {
+          "en": "Supersession note dated 7 November 2026",
+          "zh": "方法替代说明：2026 年 11 月 7 日"
         },
-        {
-          "en": {
-            "type": "resources",
-            "items": [
-              {
-                "href": "/research/exact-cost-sensitivity-frozen-pilots/",
-                "label": "Read the exact frozen cost study"
-              },
-              {
-                "href": "/research/cross-market-descriptive-stability/",
-                "label": "Read the separate cross-market study"
-              }
+        "paragraphs": [
+          {
+            "en": "The material below is retained from a previously scheduled draft using an annualized cost subtraction. It is not the current synthetic-exposure-cost-v1 daily replay, and its old figures have not been independently reproduced for the new series. References below to the slider, supported rates and all strategies being walk-forward optimized are legacy statements, not current claims. The prior 2027-01-26 date was an editorial publication schedule. We intentionally replace that scheduled approximation article with this current supersession note; the date above belongs to this note and does not imply the earlier draft had already been published.",
+            "zh": "下文保留自原定未来发布、采用年化成本直接扣减的旧稿，不是当前 synthetic-exposure-cost-v1 逐日回放；旧数字未在新系列中独立复现。下文涉及滑块、支持费率及全部策略均滚动优化的说法均属旧表述，不是当前声明。原日期 2027-01-26 是编辑发布排期。现主动将该排期中的近似算法文章替换为本次方法替代说明；上方日期属于当前说明，不表示旧稿曾经发布。"
+          },
+          {
+            "en": {
+              "type": "resources",
+              "items": [
+                {
+                  "href": "/research/exact-cost-sensitivity-frozen-pilots/",
+                  "label": "Read the exact frozen cost study"
+                },
+                {
+                  "href": "/research/cross-market-descriptive-stability/",
+                  "label": "Read the separate cross-market study"
+                }
+              ]
+            },
+            "zh": {
+              "type": "resources",
+              "items": [
+                {
+                  "href": "/zh/research/exact-cost-sensitivity-frozen-pilots/",
+                  "label": "阅读精确固定成本研究"
+                },
+                {
+                  "href": "/zh/research/cross-market-descriptive-stability/",
+                  "label": "阅读独立跨市场研究"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "The test",
+          "zh": "测试方式"
+        },
+        "paragraphs": [
+          {
+            "en": "We took all 576 strategy-and-market results over the five years to 3 November 2026: 72 strategies on up to 10 markets, all with walk-forward optimization. For each one we estimate the cost of trading from its turnover: every time the position changes by 100% of the account, we charge 10 basis points (0.10%). That covers commission, the bid-ask spread and some slippage, a middle-of-the-road figure for a retail trader. Large ETFs and major currency pairs can be cheaper; crypto and thinner markets usually cost more.",
+            "zh": "我们取了截至 2026 年 11 月 3 日近五年的全部 576 个“策略 × 市场”结果：72 个策略，最多 10 个市场，全部用滚动前推优化。每个结果按换手估算交易成本：仓位每变动相当于账户 100% 的金额，就收 10 个基点（0.10%）。这包括佣金、买卖价差和一部分滑点，对个人交易者来说是个中间水平。大型 ETF 和主要货币对可能更便宜，加密货币和流动性差的市场通常更贵。"
+          },
+          {
+            "en": "The cost is subtracted from the annual return. This is an approximation, but a close one at these sizes, and the same one the cost slider on every strategy page uses.",
+            "zh": "成本直接从年化收益里减掉。这是近似算法，但在这个量级上误差很小，和每个策略页面上的成本滑块用的是同一种算法。"
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "The typical cost: 1.2 points a year",
+          "zh": "典型成本：每年 1.2 个百分点"
+        },
+        "paragraphs": [
+          {
+            "en": "The median result changed position 82 times in five years and paid about **1.2 percentage points a year** at 10 basis points. One in ten paid 2.9 points or more, and the busiest paid 6.8.",
+            "zh": "中位数结果五年里调整了 82 次仓位，按 10 个基点算，每年大约要付 **1.2 个百分点**。十分之一的结果每年要付 2.9 个百分点以上，交易最频繁的要付 6.8 个百分点。"
+          },
+          {
+            "en": "That sounds small, but most strategy returns are small too. Among the 340 results that made more than 1% a year, the cost took a median of **20%** of the return. For 60 of them (18%) it took half or more.",
+            "zh": "听起来不多，但大多数策略的收益本来也不高。在年化超过 1% 的 340 个结果里，成本吃掉的收益中位数是 **20%**；其中 60 个（18%）被吃掉一半甚至更多。"
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "Profitable results that stop being profitable",
+          "zh": "赚钱的结果变得不赚钱"
+        },
+        "paragraphs": [
+          {
+            "en": "380 of the 576 results had a positive annual return before costs. Charging for trading turned some of them into losers:",
+            "zh": "576 个结果里有 380 个扣成本前年化为正。算上交易成本后，一部分变成了亏损："
+          },
+          {
+            "en": [
+              "At 5 basis points: 34 became flat or negative",
+              "At 10 basis points: 53",
+              "At 20 basis points: 94",
+              "At 30 basis points: 149, nearly two in five"
+            ],
+            "zh": [
+              "5 个基点：34 个变成不赚或亏钱",
+              "10 个基点：53 个",
+              "20 个基点：94 个",
+              "30 个基点：149 个，接近五分之二"
             ]
           },
-          "zh": {
-            "type": "resources",
-            "items": [
-              {
-                "href": "/zh/research/exact-cost-sensitivity-frozen-pilots/",
-                "label": "阅读精确固定成本研究"
-              },
-              {
-                "href": "/zh/research/cross-market-descriptive-stability/",
-                "label": "阅读独立跨市场研究"
-              }
-            ]
+          {
+            "en": "The same happens to the results that look best. Before costs, 195 results beat simply holding the market over five years. After 10 basis points 163 still did, after 20 basis points 145, and after 30 basis points 129. On the S&P 500 the bar was already high: 2 of 62 strategies beat holding the index before costs, and only one after.",
+            "zh": "看起来最好的那些结果也一样。扣成本前，有 195 个结果五年下来跑赢了直接持有；扣 10 个基点后还剩 163 个，20 个基点 145 个，30 个基点 129 个。标普 500 上门槛本来就高：扣成本前 62 个策略只有 2 个跑赢持有指数，扣成本后只剩 1 个。"
           }
-        }
-      ]
-    },
-    {
-      "heading": {
-        "en": "The test",
-        "zh": "测试方式"
+        ]
       },
-      "paragraphs": [
-        {
-          "en": "We took all 576 strategy-and-market results over the five years to 3 November 2026: 72 strategies on up to 10 markets, all with walk-forward optimization. For each one we estimate the cost of trading from its turnover: every time the position changes by 100% of the account, we charge 10 basis points (0.10%). That covers commission, the bid-ask spread and some slippage, a middle-of-the-road figure for a retail trader. Large ETFs and major currency pairs can be cheaper; crypto and thinner markets usually cost more.",
-          "zh": "我们取了截至 2026 年 11 月 3 日近五年的全部 576 个“策略 × 市场”结果：72 个策略，最多 10 个市场，全部用滚动前推优化。每个结果按换手估算交易成本：仓位每变动相当于账户 100% 的金额，就收 10 个基点（0.10%）。这包括佣金、买卖价差和一部分滑点，对个人交易者来说是个中间水平。大型 ETF 和主要货币对可能更便宜，加密货币和流动性差的市场通常更贵。"
+      {
+        "heading": {
+          "en": "Who pays the most",
+          "zh": "谁付得最多"
         },
-        {
-          "en": "The cost is subtracted from the annual return. This is an approximation, but a close one at these sizes, and the same one the cost slider on every strategy page uses.",
-          "zh": "成本直接从年化收益里减掉。这是近似算法，但在这个量级上误差很小，和每个策略页面上的成本滑块用的是同一种算法。"
-        }
-      ]
-    },
-    {
-      "heading": {
-        "en": "The typical cost: 1.2 points a year",
-        "zh": "典型成本：每年 1.2 个百分点"
+        "paragraphs": [
+          {
+            "en": "Cost depends almost entirely on how often a strategy trades. A few examples on the S&P 500 over five years:",
+            "zh": "成本几乎完全取决于交易频率。看几个标普 500 上近五年的例子："
+          },
+          {
+            "en": [
+              "**TREND-17 Chandelier Exit** made 6.1% a year before costs from 119 position changes, about 3.8% after",
+              "**MR-16 Connors RSI** made 7.9% a year from 152 changes, about 4.8% after",
+              "**HMA-01 HMA Crossover** was already flat before costs (−0.1%) and lost about 3.9% a year after",
+              "**TREND-10 Ichimoku Cloud** traded 59 times and kept 5.3% of its 6.5%"
+            ],
+            "zh": [
+              "**TREND-17 吊灯止损**：仓位调整 119 次，扣成本前年化 6.1%，扣后约 3.8%",
+              "**MR-16 康纳斯 RSI**：调整 152 次，年化 7.9%，扣后约 4.8%",
+              "**HMA-01 HMA 交叉**：扣成本前就基本持平（−0.1%），扣后每年亏约 3.9%",
+              "**TREND-10 一目均衡表**：只交易了 59 次，6.5% 的年化里保住了 5.3%"
+            ]
+          },
+          {
+            "en": "By family, volatility strategies traded the most (a median of 151 position changes in five years) and paid 1.7 points a year. Regime strategies paid 2.2. Trend and mean-reversion strategies paid about 1.2 each, but that hurts mean reversion far more: its median result made only 0.8% a year, so the cost was larger than the return. The cheapest strategies to run were slow allocation rules such as dual momentum and asset-class rotation, which change position only a few times a year.",
+            "zh": "按类别看，波动率策略交易最频繁（五年调整仓位中位数 151 次），每年成本 1.7 个百分点；市场状态类 2.2 个百分点。趋势和均值回归都是 1.2 个百分点左右，但对均值回归伤害大得多：它的中位数结果年化只有 0.8%，成本比收益还高。运行成本最低的是双动量、资产类别轮动这类慢速配置规则，一年只调整几次仓位。"
+          }
+        ]
       },
-      "paragraphs": [
-        {
-          "en": "The median result changed position 82 times in five years and paid about **1.2 percentage points a year** at 10 basis points. One in ten paid 2.9 points or more, and the busiest paid 6.8.",
-          "zh": "中位数结果五年里调整了 82 次仓位，按 10 个基点算，每年大约要付 **1.2 个百分点**。十分之一的结果每年要付 2.9 个百分点以上，交易最频繁的要付 6.8 个百分点。"
+      {
+        "heading": {
+          "en": "What to take from it",
+          "zh": "结论"
         },
-        {
-          "en": "That sounds small, but most strategy returns are small too. Among the 340 results that made more than 1% a year, the cost took a median of **20%** of the return. For 60 of them (18%) it took half or more.",
-          "zh": "听起来不多，但大多数策略的收益本来也不高。在年化超过 1% 的 340 个结果里，成本吃掉的收益中位数是 **20%**；其中 60 个（18%）被吃掉一半甚至更多。"
-        }
-      ]
-    },
-    {
-      "heading": {
-        "en": "Profitable results that stop being profitable",
-        "zh": "赚钱的结果变得不赚钱"
-      },
-      "paragraphs": [
-        {
-          "en": "380 of the 576 results had a positive annual return before costs. Charging for trading turned some of them into losers:",
-          "zh": "576 个结果里有 380 个扣成本前年化为正。算上交易成本后，一部分变成了亏损："
-        },
-        {
-          "en": [
-            "At 5 basis points: 34 became flat or negative",
-            "At 10 basis points: 53",
-            "At 20 basis points: 94",
-            "At 30 basis points: 149, nearly two in five"
-          ],
-          "zh": [
-            "5 个基点：34 个变成不赚或亏钱",
-            "10 个基点：53 个",
-            "20 个基点：94 个",
-            "30 个基点：149 个，接近五分之二"
-          ]
-        },
-        {
-          "en": "The same happens to the results that look best. Before costs, 195 results beat simply holding the market over five years. After 10 basis points 163 still did, after 20 basis points 145, and after 30 basis points 129. On the S&P 500 the bar was already high: 2 of 62 strategies beat holding the index before costs, and only one after.",
-          "zh": "看起来最好的那些结果也一样。扣成本前，有 195 个结果五年下来跑赢了直接持有；扣 10 个基点后还剩 163 个，20 个基点 145 个，30 个基点 129 个。标普 500 上门槛本来就高：扣成本前 62 个策略只有 2 个跑赢持有指数，扣成本后只剩 1 个。"
-        }
-      ]
-    },
-    {
-      "heading": {
-        "en": "Who pays the most",
-        "zh": "谁付得最多"
-      },
-      "paragraphs": [
-        {
-          "en": "Cost depends almost entirely on how often a strategy trades. A few examples on the S&P 500 over five years:",
-          "zh": "成本几乎完全取决于交易频率。看几个标普 500 上近五年的例子："
-        },
-        {
-          "en": [
-            "**TREND-17 Chandelier Exit** made 6.1% a year before costs from 119 position changes, about 3.8% after",
-            "**MR-16 Connors RSI** made 7.9% a year from 152 changes, about 4.8% after",
-            "**HMA-01 HMA Crossover** was already flat before costs (−0.1%) and lost about 3.9% a year after",
-            "**TREND-10 Ichimoku Cloud** traded 59 times and kept 5.3% of its 6.5%"
-          ],
-          "zh": [
-            "**TREND-17 吊灯止损**：仓位调整 119 次，扣成本前年化 6.1%，扣后约 3.8%",
-            "**MR-16 康纳斯 RSI**：调整 152 次，年化 7.9%，扣后约 4.8%",
-            "**HMA-01 HMA 交叉**：扣成本前就基本持平（−0.1%），扣后每年亏约 3.9%",
-            "**TREND-10 一目均衡表**：只交易了 59 次，6.5% 的年化里保住了 5.3%"
-          ]
-        },
-        {
-          "en": "By family, volatility strategies traded the most (a median of 151 position changes in five years) and paid 1.7 points a year. Regime strategies paid 2.2. Trend and mean-reversion strategies paid about 1.2 each, but that hurts mean reversion far more: its median result made only 0.8% a year, so the cost was larger than the return. The cheapest strategies to run were slow allocation rules such as dual momentum and asset-class rotation, which change position only a few times a year.",
-          "zh": "按类别看，波动率策略交易最频繁（五年调整仓位中位数 151 次），每年成本 1.7 个百分点；市场状态类 2.2 个百分点。趋势和均值回归都是 1.2 个百分点左右，但对均值回归伤害大得多：它的中位数结果年化只有 0.8%，成本比收益还高。运行成本最低的是双动量、资产类别轮动这类慢速配置规则，一年只调整几次仓位。"
-        }
-      ]
-    },
-    {
-      "heading": {
-        "en": "What to take from it",
-        "zh": "结论"
-      },
-      "paragraphs": [
-        {
-          "en": [
-            "Read every backtest as \"before costs\" unless it says otherwise, and check how often the strategy trades.",
-            "At 10 basis points, a strategy that changes position about 30 times a year needs roughly 3 points of extra return just to break even with a version that never trades.",
-            "Fast strategies on small edges are the first to disappear. Slow strategies with larger edges survive costs best.",
-            "Use your own numbers. Every strategy page has a cost slider from 0 to 50 basis points."
-          ],
-          "zh": [
-            "除非特别说明，所有回测都要当成“扣成本前”来看，并且留意策略交易有多频繁。",
-            "按 10 个基点算，一年调整 30 次左右仓位的策略，每年要多赚大约 3 个百分点，才能和不交易的版本打平。",
-            "靠微薄优势、交易又快的策略最先消失；交易慢、优势大的策略最扛得住成本。",
-            "用你自己的成本去算。每个策略页面都有 0 到 50 个基点的成本滑块。"
-          ]
-        },
-        {
-          "en": "These are backtests, not investment advice.",
-          "zh": "以上都是回测结果，不构成投资建议。"
-        }
-      ]
-    }
-  ],
-  "dataAsOf": "2026-11-03",
-  "updated": "2026-11-07"
-},
+        "paragraphs": [
+          {
+            "en": [
+              "Read every backtest as \"before costs\" unless it says otherwise, and check how often the strategy trades.",
+              "At 10 basis points, a strategy that changes position about 30 times a year needs roughly 3 points of extra return just to break even with a version that never trades.",
+              "Fast strategies on small edges are the first to disappear. Slow strategies with larger edges survive costs best.",
+              "Use your own numbers. Every strategy page has a cost slider from 0 to 50 basis points."
+            ],
+            "zh": [
+              "除非特别说明，所有回测都要当成“扣成本前”来看，并且留意策略交易有多频繁。",
+              "按 10 个基点算，一年调整 30 次左右仓位的策略，每年要多赚大约 3 个百分点，才能和不交易的版本打平。",
+              "靠微薄优势、交易又快的策略最先消失；交易慢、优势大的策略最扛得住成本。",
+              "用你自己的成本去算。每个策略页面都有 0 到 50 个基点的成本滑块。"
+            ]
+          },
+          {
+            "en": "These are backtests, not investment advice.",
+            "zh": "以上都是回测结果，不构成投资建议。"
+          }
+        ]
+      }
+    ],
+    "dataAsOf": "2026-11-03",
+    "updated": "2026-11-07"
+  },
   {
     "slug": "walk-forward-out-of-sample-decay",
     "title": {
@@ -1169,7 +1263,7 @@ const RESEARCH_ARTICLES = [
       "en": "We re-tuned 63 strategies on 10 markets every six months for up to 14 years and then traded the chosen settings on data they had never seen. The median Sharpe ratio fell from 0.32 on the training data to 0.19 out of sample. Trend and momentum strategies kept almost all of their edge; mean reversion lost nearly all of it. Re-tuning beat simply keeping the default settings only half the time, and the best predictor of a strategy that holds up was a parameter grid where every setting worked.",
       "zh": "我们让 63 个策略在 10 个市场上每六个月重新调一次参数，最长跑了 14 年，每次都拿选出的参数去交易它们从没见过的数据。夏普中位数从训练期的 0.32 降到了样本外的 0.19。趋势和动量策略几乎保住了全部优势，均值回归则几乎全丢了。重新调参只有一半的时候比一直用默认参数好；最能预示策略经得住考验的，是参数网格里每一组参数都有效。"
     },
-    "date": "2027-01-12",
+    "date": "2099-12-31",
     "readTime": "4 min read",
     "category": "Methodology",
     "featured": false,
@@ -1328,7 +1422,7 @@ const RESEARCH_ARTICLES = [
       "en": "Six \"buy when oversold\" strategies built on different oscillators, tested on ten markets. Plain RSI with a volatility cap was the most consistent: a positive Sharpe ratio on all ten markets over five years and a median drawdown of 10%. Connors RSI was the best on the S&P 500. Stochastic, Williams %R and CCI turned out to be close cousins that stay in the market longer, and lost 27% to 35% in the 2020 crash, against 5% for RSI.",
       "zh": "6 个基于不同震荡指标的“超卖就买”策略，在 10 个市场上回测。带波动率上限的普通 RSI 最稳：近五年在全部 10 个市场上夏普都为正，最大回撤中位数 10%。康纳斯 RSI 在标普 500 上最好。随机指标、威廉指标和 CCI 其实是近亲，持仓时间更长，2020 年暴跌时亏了 27% 到 35%，RSI 只亏了 5%。"
     },
-    "date": "2026-12-29",
+    "date": "2099-12-31",
     "readTime": "3 min read",
     "category": "Strategy Comparison",
     "featured": false,
@@ -1853,17 +1947,35 @@ const RESEARCH_ARTICLES = [
             "en": {
               "type": "resources",
               "items": [
-                {"href": "/methodology/", "label": "Walk-forward test methodology"},
-                {"href": "/evidence/reg-01-regime-switch/gld/", "label": "GLD evidence for Regime Switch"},
-                {"href": "/evidence/risk-03-stop-loss-overlay/gld/", "label": "GLD evidence for Stop Loss Overlay"}
+                {
+                  "href": "/methodology/",
+                  "label": "Walk-forward test methodology"
+                },
+                {
+                  "href": "/evidence/reg-01-regime-switch/gld/",
+                  "label": "GLD evidence for Regime Switch"
+                },
+                {
+                  "href": "/evidence/risk-03-stop-loss-overlay/gld/",
+                  "label": "GLD evidence for Stop Loss Overlay"
+                }
               ]
             },
             "zh": {
               "type": "resources",
               "items": [
-                {"href": "/zh/methodology/", "label": "滚动前推测试方法"},
-                {"href": "/zh/evidence/reg-01-regime-switch/gld/", "label": "市场状态切换策略的 GLD 证据"},
-                {"href": "/zh/evidence/risk-03-stop-loss-overlay/gld/", "label": "止损叠加策略的 GLD 证据"}
+                {
+                  "href": "/zh/methodology/",
+                  "label": "滚动前推测试方法"
+                },
+                {
+                  "href": "/zh/evidence/reg-01-regime-switch/gld/",
+                  "label": "市场状态切换策略的 GLD 证据"
+                },
+                {
+                  "href": "/zh/evidence/risk-03-stop-loss-overlay/gld/",
+                  "label": "止损叠加策略的 GLD 证据"
+                }
               ]
             }
           }
@@ -2182,12 +2294,24 @@ const RESEARCH_ARTICLES = [
             "zh": "我们从收录的 1515 个 MQL5 代码库条目中选出 1063 个尝试自动转换为 Python。计划测试覆盖 EUR/USD、GBP/USD、USD/JPY 和黄金四个市场，使用 2025 年 5 月至 2026 年 5 月的小时线。可执行的运行采用相同账户模型：1 万美元初始资金、1:100 杠杆、EA 自身的手数、一次一张订单、统一的佣金规则，以及净值跌破初始资金的 10% 时强制平仓。"
           },
           {
-            "en": { "type": "resources", "items": [
-              { "label": "Current EA ranking and batch manifest", "href": "/ea-ranking/" }
-            ] },
-            "zh": { "type": "resources", "items": [
-              { "label": "当前 EA 排名和批次记录", "href": "/zh/ea-ranking/" }
-            ] }
+            "en": {
+              "type": "resources",
+              "items": [
+                {
+                  "label": "Current EA ranking and batch manifest",
+                  "href": "/ea-ranking/"
+                }
+              ]
+            },
+            "zh": {
+              "type": "resources",
+              "items": [
+                {
+                  "label": "当前 EA 排名和批次记录",
+                  "href": "/zh/ea-ranking/"
+                }
+              ]
+            }
           }
         ]
       },
@@ -2252,8 +2376,8 @@ const RESEARCH_ARTICLES = [
         },
         "paragraphs": [
           {
-            "en": "The arena's risk review rates 34 of 40 martingale EAs and 14 of 33 grid EAs as \"dangerous\": they increase exposure after losses or keep opening positions against the trend. In our backtests martingale EAs did not show the usual very high win rates (median 49%), most likely because the automatic conversion trades a fixed lot size instead of reproducing the lot multiplication. Their real-world risk is therefore higher than these numbers suggest — read the risk review on each EA page, not only the backtest.",
-            "zh": "竞技场的风险评估把 40 个马丁格尔 EA 中的 34 个、33 个网格 EA 中的 14 个评为“危险”：它们在亏损后加大仓位，或者逆势不断开新仓。在我们的回测里，马丁 EA 并没有表现出通常那种很高的胜率（中位数 49%），很可能是因为自动转换用了固定手数，没有还原加倍下注的逻辑。所以它们在真实交易中的风险比这些数字显示的更高——请看每个 EA 页面上的风险评估，而不只是回测结果。"
+            "en": "Among the 831 EAs whose source we could read, 55 add to a position after losses or open a grid, and 23 of those have no stop loss. In our backtests martingale EAs did not show the usual very high win rates (median 49%), most likely because the automatic conversion trades a fixed lot size instead of reproducing the lot multiplication. Their real-world risk is therefore higher than these numbers suggest — read the risk review on each EA page, not only the backtest.",
+            "zh": "能读到源码的 831 个 EA 里，有 55 个会在亏损后加仓或铺网格，其中 23 个没有止损。在我们的回测里，马丁 EA 并没有表现出通常那种很高的胜率（中位数 49%），很可能是因为自动转换用了固定手数，没有还原加倍下注的逻辑。所以它们在真实交易中的风险比这些数字显示的更高——请看每个 EA 页面上的风险评估，而不只是回测结果。"
           }
         ]
       },
@@ -2473,12 +2597,12 @@ const RESEARCH_ARTICLES = [
   {
     "slug": "why-martingale-and-grid-eas-blow-up",
     "title": {
-      "en": "Why Martingale and Grid EAs Blow Up: What 1,515 Free MT5 Expert Advisors and Their Losing Streaks Show",
-      "zh": "马丁格尔和网格 EA 为什么会爆仓：1515 个免费 MT5 EA 和它们的连亏记录告诉你"
+      "en": "Why Martingale and Grid EAs Blow Up: What 831 Free MT5 EAs and Their Losing Streaks Show",
+      "zh": "马丁格尔和网格 EA 为什么会爆仓：831 个免费 MT5 EA 的代码和连亏记录告诉你"
     },
     "summary": {
-      "en": "Martingale and grid EAs make up 5% of the free MT5 Expert Advisors we review, but more than half of the ones we rate \"dangerous\". The reason is arithmetic: losing streaks of six to eight trades are normal — and that is exactly where doubling the position runs out of money.",
-      "zh": "在我们评估的免费 MT5 智能交易系统里，马丁格尔和网格 EA 只占 5%，却占了被评为“危险”的一半以上。原因是一道算术题：连亏 6 到 8 笔很正常，而这恰恰是加倍下注的资金耗尽的地方。"
+      "en": "Of the free MT5 EAs that add to losing positions or open a grid, 42% have no stop loss in their code. Losing streaks of six to eight trades are normal, and that is where doubling the position runs out of money.",
+      "zh": "会亏损加仓或铺网格的免费 MT5 EA 里，42% 的代码里没有止损。而连亏 6 到 8 笔很正常，这恰恰是加倍下注把钱耗光的地方。"
     },
     "date": "2026-11-03",
     "readTime": "3 min read",
@@ -2493,29 +2617,27 @@ const RESEARCH_ARTICLES = [
     "sections": [
       {
         "heading": {
-          "en": "Where the danger is concentrated",
-          "zh": "危险集中在哪里"
+          "en": "What the code shows",
+          "zh": "代码里能看到什么"
         },
         "paragraphs": [
           {
-            "en": "Our risk review covers all 1,515 EAs in the EA Arena. 88 of them are rated \"dangerous\". Most of those come from two small categories:",
-            "zh": "我们的风险评估覆盖了 EA 竞技场里全部 1515 个 EA，其中 88 个被评为“危险”。它们大多来自两个很小的类别："
+            "en": "We used an AI model to extract the trading rules from the source of free MT5 EAs. For 831 of them the source could be read. We looked for two things: does the EA add to its position after a loss or open a grid, and does it have a stop loss or trailing stop?",
+            "zh": "我们用 AI 从免费 MT5 EA 的源码里提取交易规则，其中 831 个能读到源码。我们看两件事：它会不会在亏损后加仓或铺网格，以及有没有止损或移动止损。"
           },
           {
             "en": [
-              "Martingale: 34 of 40 EAs (85%) rated dangerous.",
-              "Grid: 14 of 33 (42%).",
-              "Trend following, momentum, breakout and mean reversion: 2–4% each."
+              "55 of the 831 (7%) add after losses or open a grid. 23 of these 55 (42%) have no stop loss.",
+              "Of the other 776, 107 (14%) have no stop loss."
             ],
             "zh": [
-              "马丁格尔：40 个里 34 个（85%）被评为危险。",
-              "网格：33 个里 14 个（42%）。",
-              "趋势跟踪、动量、突破和均值回归：各自只有 2%–4%。"
+              "831 个里有 55 个（7%）会在亏损后加仓或铺网格，其中 23 个（42%）没有止损。",
+              "其余 776 个里，没有止损的有 107 个（14%）。"
             ]
           },
           {
-            "en": "Martingale and grid EAs are 73 of 1,515 EAs (5%) but 48 of the 88 dangerous ones (55%).",
-            "zh": "马丁格尔和网格 EA 合计只占 1515 个里的 73 个（5%），却占了 88 个危险 EA 里的 48 个（55%）。"
+            "en": "So the EAs that most need a limit on losses are the ones that most often have none. The extraction can be wrong for a single EA, so read the source before you use one.",
+            "zh": "也就是说，最需要限制亏损的 EA，反而最常没有止损。提取结果对单个 EA 可能有误，用之前请自己看一遍源码。"
           }
         ]
       },
@@ -2552,8 +2674,8 @@ const RESEARCH_ARTICLES = [
         },
         "paragraphs": [
           {
-            "en": "We looked at the longest losing streak in 1,095 reliable EA backtests that made at least 20 trades over one year of hourly data (May 2025 to May 2026). The median longest streak was 6 losses. More than a fifth of them (22.5%) had 8 or more losses in a row, and 5.2% had 10 or more. These are ordinary EAs, not martingales — they simply show how often a run of losses happens. For a doubling martingale, a streak that is unremarkable for a normal EA is fatal.",
-            "zh": "我们统计了 1095 个可信的 EA 回测（2025 年 5 月至 2026 年 5 月一年的小时线数据、至少 20 笔交易）里的最长连亏。中位数是 6 笔；超过五分之一（22.5%）的回测出现过连亏 8 笔或更多，5.2% 出现过 10 笔或更多。这些都是普通 EA，不是马丁格尔——它们只是说明连续亏损有多常见。对普通 EA 来说平平无奇的一段连亏，对翻倍加仓的马丁格尔就是致命的。"
+            "en": "We looked at the longest losing streak in 1,095 of our Python backtests of EAs (not MT5 results) that made at least 20 trades over one year of hourly data (May 2025 to May 2026). The median longest streak was 6 losses. More than a fifth of them (22.5%) had 8 or more losses in a row, and 5.2% had 10 or more. These are ordinary EAs, not martingales — they simply show how often a run of losses happens. For a doubling martingale, a streak that is unremarkable for a normal EA is fatal.",
+            "zh": "我们统计了 1095 个 EA 的 Python 回测（不是 MT5 结果；2025 年 5 月至 2026 年 5 月一年的小时线数据、至少 20 笔交易）里的最长连亏。中位数是 6 笔；超过五分之一（22.5%）的回测出现过连亏 8 笔或更多，5.2% 出现过 10 笔或更多。这些都是普通 EA，不是马丁格尔——它们只是说明连续亏损有多常见。对普通 EA 来说平平无奇的一段连亏，对翻倍加仓的马丁格尔就是致命的。"
           }
         ]
       },
@@ -2564,8 +2686,8 @@ const RESEARCH_ARTICLES = [
         },
         "paragraphs": [
           {
-            "en": "A grid EA places orders at fixed price steps and adds positions as price moves against it, expecting it to come back. In a range that works. In a trend the positions pile up: over our test year gold rose from about $3,280 to $4,730, so a grid adding one short position every $20 would have opened more than 70 of them, all losing at once. Grids without a maximum number of positions or a stop for the whole basket are the ones our review marks as dangerous.",
-            "zh": "网格 EA 按固定价格间隔挂单，价格逆向移动时不断加仓，等着价格回来。在震荡行情里这行得通；遇到趋势，仓位就会越堆越多。我们测试的这一年里，黄金从大约 3280 美元涨到 4730 美元，一个每涨 20 美元加一张空单的网格，会开出 70 多张空单，而且全部同时亏损。没有最大仓位数、也没有整体止损的网格，就是我们评估里标为危险的那一类。"
+            "en": "A grid EA places orders at fixed price steps and adds positions as price moves against it, expecting it to come back. In a range that works. In a trend the positions pile up: over our test year gold rose from about $3,280 to $4,730, so a grid adding one short position every $20 would have opened more than 70 of them, all losing at once. Without a maximum number of positions or a stop for the whole basket, nothing limits that loss.",
+            "zh": "网格 EA 按固定价格间隔挂单，价格逆向移动时不断加仓，等着价格回来。在震荡行情里这行得通；遇到趋势，仓位就会越堆越多。我们测试的这一年里，黄金从大约 3280 美元涨到 4730 美元，一个每涨 20 美元加一张空单的网格，会开出 70 多张空单，而且全部同时亏损。如果没有最大仓位数、也没有整体止损，这个亏损就没有上限。"
           }
         ]
       },
@@ -3643,8 +3765,8 @@ const RESEARCH_ARTICLES = [
       "zh": "抛物线 SAR 对比 Supertrend：哪种移动止损表现更好？"
     },
     "summary": {
-      "en": "Parabolic SAR (SAR-01) earned a positive annual return on nine of ten markets over its full history, before trading costs, with EUR/USD the best at a 1.17 Sharpe ratio. But its maximum drawdown was deeper than Supertrend's (SUPER-01) on eight of ten markets.",
-      "zh": "在未扣交易成本的前提下，抛物线 SAR（SAR-01）在 10 个市场的完整历史中有 9 个年化收益为正，其中欧元/美元表现最好，夏普 1.17；但它的最大回撤在 10 个市场中有 8 个比 Supertrend（SUPER-01）更深。"
+      "en": "Parabolic SAR (SAR-01) earned a positive annual return on eight of nine markets over its full history, before trading costs. On most of them its maximum drawdown was deeper than Supertrend's (SUPER-01). EUR/USD is left out here: its result came from a data error.",
+      "zh": "在未扣交易成本的前提下，抛物线 SAR（SAR-01）在 9 个市场的完整历史中有 8 个年化收益为正，但在其中大多数市场上，最大回撤比 Supertrend（SUPER-01）更深。这里没算欧元/美元，它原来的结果来自一处数据错误。"
     },
     "date": "2026-01-13",
     "readTime": "5 min read",
@@ -5001,15 +5123,27 @@ const RESEARCH_ARTICLES = [
             "en": {
               "type": "resources",
               "items": [
-                {"href": "/claims/price-above-200-day-ma/", "label": "Inspect the rule and latest per-market results"},
-                {"href": "/methodology/", "label": "Read the data and accounting methodology"}
+                {
+                  "href": "/claims/price-above-200-day-ma/",
+                  "label": "Inspect the rule and latest per-market results"
+                },
+                {
+                  "href": "/methodology/",
+                  "label": "Read the data and accounting methodology"
+                }
               ]
             },
             "zh": {
               "type": "resources",
               "items": [
-                {"href": "/zh/claims/price-above-200-day-ma/", "label": "查看规则与各市场的最新结果"},
-                {"href": "/zh/methodology/", "label": "查看数据来源与回测计算方法"}
+                {
+                  "href": "/zh/claims/price-above-200-day-ma/",
+                  "label": "查看规则与各市场的最新结果"
+                },
+                {
+                  "href": "/zh/methodology/",
+                  "label": "查看数据来源与回测计算方法"
+                }
               ]
             }
           }
@@ -6385,6 +6519,524 @@ const RESEARCH_ARTICLES = [
       }
     ],
     "dataAsOf": "2026-11-12"
+  },
+  {
+    "slug": "gold-crash-2026-trading-strategies",
+    "title": {
+      "en": "Gold Fell a Third From Its 2026 Peak. Only 6 of 55 Trading Strategies Made Money.",
+      "zh": "黄金从 2026 年高点跌了三分之一，55 个策略里只有 6 个赚钱"
+    },
+    "summary": {
+      "en": "Gold peaked on 29 January 2026 and was 33.2% lower on 21 December. We checked what 55 rule-based strategies did over those eleven months. Six made money, and all but one did better than simply holding. But most of that protection came from owning less gold: only 16 did better than keeping a fixed share of money in gold.",
+      "zh": "黄金在 2026 年 1 月 29 日见顶，到 12 月 21 日还低 33.2%。我们查了 55 个规则化策略在这 11 个月里的表现：6 个赚钱，只有 1 个比一直拿着还差。但它们少亏，主要是因为黄金拿得少：只有 16 个好过“固定拿一定比例、不择时”。"
+    },
+    "date": "2026-12-29",
+    "readTime": "3 min read",
+    "category": "Market Study",
+    "featured": false,
+    "tags": [
+      "Gold",
+      "2026",
+      "Drawdown"
+    ],
+    "sections": [
+      {
+        "heading": {
+          "en": "What happened to gold",
+          "zh": "黄金这一年怎么了"
+        },
+        "paragraphs": [
+          {
+            "en": "The gold ETF (GLD) reached its high on 29 January 2026. By 20 November it had fallen 34.9%, and on 21 December it was still 33.2% below the high.",
+            "zh": "黄金 ETF（GLD）在 2026 年 1 月 29 日创下最高价，到 11 月 20 日跌了 34.9%，12 月 21 日仍比高点低 33.2%。"
+          },
+          {
+            "en": "We run 56 daily trading rules on gold and publish their positions every trading day. One of them, Elder Triple Screen, has never traded gold since our data starts in 2010, so this study covers the other 55. Every rule decides at one day's close and holds the new position from then on. Settings are chosen only on earlier data.",
+            "zh": "我们每天在黄金上跑 56 条交易规则，并公布持仓。其中“埃尔德三重滤网”从 2010 年有数据以来一次都没交易过黄金，所以这里只看另外 55 个。每条规则都在当天收盘时决定仓位，从那时起持有。参数只用更早的数据来选。"
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "Six made money",
+          "zh": "6 个赚了钱"
+        },
+        "paragraphs": [
+          {
+            "en": "Over the 225 trading days after the peak, the typical strategy lost 14.7%, against 33.2% for holding. Six ended with a gain:",
+            "zh": "见顶之后的 225 个交易日里，一直拿着亏 33.2%，策略的中位数是亏 14.7%。有 6 个是赚的："
+          },
+          {
+            "en": {
+              "type": "table",
+              "caption": "Return from 29 January to 21 December 2026",
+              "headers": [
+                "Strategy",
+                "Before costs",
+                "After 10 basis points per trade",
+                "Traded one day late",
+                "Days in the market"
+              ],
+              "rows": [
+                [
+                  "RSI Mean Reversion",
+                  "+22.6%",
+                  "+19.7%",
+                  "+9.6%",
+                  "27 of 225"
+                ],
+                [
+                  "Money Flow Index Reversion",
+                  "+8.9%",
+                  "+7.2%",
+                  "−3.3%",
+                  "70"
+                ],
+                [
+                  "TRIX Reversion",
+                  "+8.6%",
+                  "+8.2%",
+                  "+5.3%",
+                  "10"
+                ],
+                [
+                  "Z-Score Mean Reversion",
+                  "+5.6%",
+                  "+4.8%",
+                  "+7.6%",
+                  "39"
+                ],
+                [
+                  "Volatility Regime Strategy",
+                  "+5.2%",
+                  "+4.2%",
+                  "+10.2%",
+                  "63"
+                ],
+                [
+                  "Crisis Alpha",
+                  "+0.6%",
+                  "0.0%",
+                  "−3.7%",
+                  "78"
+                ],
+                [
+                  "Holding gold",
+                  "−33.2%",
+                  "",
+                  "",
+                  "225"
+                ]
+              ]
+            },
+            "zh": {
+              "type": "table",
+              "caption": "2026 年 1 月 29 日到 12 月 21 日的收益",
+              "headers": [
+                "策略",
+                "未扣成本",
+                "每次交易扣 10 个基点",
+                "晚一天成交",
+                "持仓天数"
+              ],
+              "rows": [
+                [
+                  "RSI 均值回归",
+                  "+22.6%",
+                  "+19.7%",
+                  "+9.6%",
+                  "225 天里的 27 天"
+                ],
+                [
+                  "资金流量指标回归",
+                  "+8.9%",
+                  "+7.2%",
+                  "−3.3%",
+                  "70"
+                ],
+                [
+                  "TRIX 回归",
+                  "+8.6%",
+                  "+8.2%",
+                  "+5.3%",
+                  "10"
+                ],
+                [
+                  "Z 分数均值回归",
+                  "+5.6%",
+                  "+4.8%",
+                  "+7.6%",
+                  "39"
+                ],
+                [
+                  "波动率状态策略",
+                  "+5.2%",
+                  "+4.2%",
+                  "+10.2%",
+                  "63"
+                ],
+                [
+                  "危机 Alpha",
+                  "+0.6%",
+                  "0.0%",
+                  "−3.7%",
+                  "78"
+                ],
+                [
+                  "一直拿着黄金",
+                  "−33.2%",
+                  "",
+                  "",
+                  "225"
+                ]
+              ]
+            }
+          },
+          {
+            "en": "Four of the six buy after a sharp fall and sell the rebound. The best of them, RSI Mean Reversion, bought twelve times and held gold on only 27 days. More than half of its gain disappears if every trade happens one day later, so do not read 22.6% as a forecast. Crisis Alpha is the odd one out: it never owned gold. It bets on a fall when prices swing hard, and its 78 days were all spent short.",
+            "zh": "6 个里有 4 个都是大跌之后买、反弹就卖。最好的是 RSI 均值回归，做了 12 次短线，总共只持仓 27 天。如果每次都晚一天成交，它的收益会少掉一半以上，所以别把 22.6% 当成预测。危机 Alpha 是个例外：它从没买过黄金，而是在波动变大时押下跌，那 78 天全是做空。"
+          },
+          {
+            "en": "One strategy lost more than holding: 52-Week High Momentum, down 33.9%. It was fully invested at the peak and rode the fall down until March. Then it kept buying back in and selling again, usually within a day or two, while gold was 13% to 24% below its high.",
+            "zh": "也有一个亏得比一直拿着还多：52 周新高动量，亏了 33.9%。见顶时它满仓，一路拿到 3 月才卖。之后金价比高点低 13% 到 24% 时，它又反复买进，多半一两天就卖掉。"
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "Most of the protection was simply owning less",
+          "zh": "少亏，主要是因为买得少"
+        },
+        "paragraphs": [
+          {
+            "en": "Losing less than the market sounds like skill. Often it is just a smaller position. The typical strategy had 30% of its money in gold on an average day, and 49 of the 55 averaged less than half.",
+            "zh": "亏得比市场少，听起来像是有本事，其实很多时候只是仓位小。这些策略平均每天放在黄金上的钱，中位数只有 30%，55 个里有 49 个平均不到一半。"
+          },
+          {
+            "en": "So we compared each strategy with the dullest alternative: keep that same share of money in gold every day, with no timing at all. That is the dashed line in the chart. Only 16 of the 55 finished above it. (Two strategies were net short, so their fixed share is a bet on a fall.)",
+            "zh": "所以我们拿每个策略和最省事的做法比：每天都把同样比例的钱放在黄金上，完全不择时，也就是图里的虚线。55 个里只有 16 个在虚线上方。（有两个策略总体是做空的，它们对应的固定仓位就是押下跌。）"
+          },
+          {
+            "en": [
+              "Dip buyers (14 rules): 4 made money and 9 beat the fixed position. The typical one lost 6.6%.",
+              "Trend rules (12): none made money and none beat the fixed position. The typical one lost 19.7%.",
+              "Momentum rules (5): none made money and none beat the fixed position. The typical one lost 24.5%."
+            ],
+            "zh": [
+              "抄底类（14 个）：4 个赚钱，9 个好过固定仓位，中位数亏 6.6%。",
+              "趋势类（12 个）：没有一个赚钱，也没有一个好过固定仓位，中位数亏 19.7%。",
+              "动量类（5 个）：没有一个赚钱，也没有一个好过固定仓位，中位数亏 24.5%。"
+            ]
+          },
+          {
+            "en": "Trend rules did get out of the long slide in the end. They gave up the gain in the first drop and then kept getting caught by short rebounds.",
+            "zh": "趋势类规则最后确实躲开了漫长的下跌，但第一波急跌先吐回了利润，后面又一次次被短反弹骗进去。"
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "Does the result survive costs and delays?",
+          "zh": "扣掉成本、晚一天成交，结论还在吗？"
+        },
+        "paragraphs": [
+          {
+            "en": "The count does. With 10 basis points charged on every trade, six strategies still made money, although Crisis Alpha was barely above zero, and the typical loss was 15.0%. If every trade happens one day later, the count is again six, but not the same six: Money Flow Index and Crisis Alpha drop out, and Turn of Month and the Detrended Price Oscillator come in.",
+            "zh": "数量没变。每次交易扣 10 个基点，还是 6 个赚钱，只是危机 Alpha 刚刚过零，中位数是亏 15.0%。如果每次都晚一天成交，赚钱的还是 6 个，但不是原来那 6 个：资金流量指标和危机 Alpha 掉了出去，换成了月末月初效应和去趋势价格震荡指标。"
+          },
+          {
+            "en": "The starting day matters more. Gold lost 10.3% on 30 January, the day after the peak. Counted from that evening, 12 strategies made money instead of six. Choosing the exact top as the start is the harshest test, and nobody knew it was the top. Which rules win, and how many, depends partly on luck.",
+            "zh": "影响更大的是从哪天算起。见顶第二天，也就是 1 月 30 日，黄金一天就跌了 10.3%。如果从那天收盘算起，赚钱的是 12 个，不是 6 个。从最高点算起是最严的一种算法，而当时没人知道那就是顶。哪些规则能赢、有几个能赢，都有运气的成分。"
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "What to take from it",
+          "zh": "可以带走的几点"
+        },
+        "paragraphs": [
+          {
+            "en": [
+              "Most strategies lost less because they held less gold, not because their timing was good.",
+              "Before you credit a strategy for losing less, compare it with a smaller, fixed position.",
+              "One year in one market is a small test. In the five years to November 2026 only three of these strategies earned more than holding gold."
+            ],
+            "zh": [
+              "多数策略少亏，是因为黄金拿得少，不是因为买卖时机选得好。",
+              "夸一个策略“少亏”之前，先拿它和固定的小仓位比一比。",
+              "一个市场、一年时间，样本很小。到 2026 年 11 月为止的五年里，这些策略只有 3 个比一直拿着黄金赚得多。"
+            ]
+          },
+          {
+            "en": "These are backtests on daily prices, not investment advice.",
+            "zh": "以上是日线回测结果，不构成投资建议。"
+          },
+          {
+            "en": {
+              "type": "resources",
+              "items": [
+                {
+                  "label": "Today's positions of every strategy on gold",
+                  "href": "/market/gold/"
+                },
+                {
+                  "label": "All 56 strategies on gold over five years",
+                  "href": "/research/gold-trading-strategies-backtested/"
+                }
+              ]
+            },
+            "zh": {
+              "type": "resources",
+              "items": [
+                {
+                  "label": "每个策略今天在黄金上的持仓",
+                  "href": "/zh/market/gold/"
+                },
+                {
+                  "label": "56 个策略在黄金上的五年成绩",
+                  "href": "/zh/research/gold-trading-strategies-backtested/"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "dataAsOf": "2026-12-21",
+    "figure": {
+      "title": {
+        "en": "Gold since its peak: 55 strategies",
+        "zh": "黄金见顶以来的 55 个策略"
+      },
+      "caption": {
+        "en": "Return from 29 January to 21 December 2026, before costs, against average position. One dot per strategy. The dashed line is a fixed share of money in gold with no timing. Dots above it (teal or green) did better than that, dots below it (orange) did worse.",
+        "zh": "2026 年 1 月 29 日到 12 月 21 日的收益（未扣成本）和平均仓位，一个点是一个策略。虚线是固定拿一定比例的黄金、不择时。线上方的点（青色或绿色）比它好，线下方的点（橙色）比它差。"
+      },
+      "svg": {
+        "en": "<svg viewBox=\"0 0 440 330\" role=\"img\" aria-label=\"Return since the peak against average position size\" style=\"display:block;max-width:620px;margin:0 auto\"><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"284.0\" y2=\"284.0\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"288.0\" text-anchor=\"end\">-40%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"245.4\" y2=\"245.4\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"249.4\" text-anchor=\"end\">-30%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"206.9\" y2=\"206.9\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"210.9\" text-anchor=\"end\">-20%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"168.3\" y2=\"168.3\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"172.3\" text-anchor=\"end\">-10%</text><line class=\"qa-zero\" x1=\"52\" x2=\"426\" y1=\"129.7\" y2=\"129.7\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"133.7\" text-anchor=\"end\">0%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"91.1\" y2=\"91.1\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"95.1\" text-anchor=\"end\">+10%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"52.6\" y2=\"52.6\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"56.6\" text-anchor=\"end\">+20%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"14.0\" y2=\"14.0\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"18.0\" text-anchor=\"end\">+30%</text><text class=\"eq-axis\" style=\"font-size:12px\" x=\"52.0\" y=\"302.0\" text-anchor=\"start\">-50%</text><text class=\"eq-axis\" style=\"font-size:12px\" x=\"176.7\" y=\"302.0\" text-anchor=\"middle\">0%</text><text class=\"eq-axis\" style=\"font-size:12px\" x=\"301.3\" y=\"302.0\" text-anchor=\"middle\">50%</text><text class=\"eq-axis\" style=\"font-size:12px\" x=\"426.0\" y=\"302.0\" text-anchor=\"end\">100%</text><text class=\"eq-axis\" style=\"font-size:12px\" x=\"239.0\" y=\"322.0\" text-anchor=\"middle\">Average position (below 0%: betting on a fall)</text><path class=\"qa-line qa-line-c\" d=\"M52.0,57.9 L64.5,65.2 L76.9,72.5 L89.4,79.8 L101.9,87.1 L114.3,94.3 L126.8,101.4 L139.3,108.6 L151.7,115.7 L164.2,122.7 L176.7,129.7 L189.1,136.7 L201.6,143.6 L214.1,150.4 L226.5,157.2 L239.0,164.0 L251.5,170.7 L263.9,177.3 L276.4,183.9 L288.9,190.4 L301.3,196.9 L313.8,203.3 L326.3,209.6 L338.7,215.8 L351.2,222.0 L363.7,228.2 L376.1,234.2 L388.6,240.2 L401.1,246.1 L413.5,252.0 L426.0,257.8\"/><circle cx=\"90.2\" cy=\"127.4\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TAIL-01: +0.6%, -35%</title></circle><circle cx=\"146.7\" cy=\"246.7\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-14: -30.3%, -12%</title></circle><circle cx=\"177.8\" cy=\"169.3\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>REG-01: -10.3%, 0%</title></circle><circle cx=\"187.7\" cy=\"96.5\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-13: +8.6%, 4%</title></circle><circle cx=\"196.6\" cy=\"152.2\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>KC-01: -5.8%, 8%</title></circle><circle cx=\"203.3\" cy=\"150.1\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>VOL-01: -5.3%, 11%</title></circle><circle cx=\"206.6\" cy=\"149.6\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MR-16: -5.2%, 12%</title></circle><circle cx=\"206.6\" cy=\"175.4\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>ADX-01: -11.8%, 12%</title></circle><circle cx=\"206.6\" cy=\"42.4\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-01: +22.6%, 12%</title></circle><circle cx=\"212.1\" cy=\"183.2\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>COMBO-04: -13.9%, 14%</title></circle><circle cx=\"219.9\" cy=\"108.0\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-06: +5.6%, 17%</title></circle><circle cx=\"221.0\" cy=\"174.0\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MR-04: -11.5%, 18%</title></circle><circle cx=\"222.1\" cy=\"144.1\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-02: -3.7%, 18%</title></circle><circle cx=\"223.2\" cy=\"200.0\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-11: -18.2%, 19%</title></circle><circle cx=\"225.4\" cy=\"172.8\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-10: -11.2%, 20%</title></circle><circle cx=\"227.6\" cy=\"109.5\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>VOL-13: +5.2%, 20%</title></circle><circle cx=\"228.7\" cy=\"148.9\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>COMBO-01: -5.0%, 21%</title></circle><circle cx=\"229.9\" cy=\"166.0\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-16: -9.4%, 21%</title></circle><circle cx=\"229.9\" cy=\"184.1\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-02: -14.1%, 21%</title></circle><circle cx=\"233.2\" cy=\"174.9\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TURTLE-01: -11.7%, 23%</title></circle><circle cx=\"237.6\" cy=\"147.4\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>REG-10: -4.6%, 24%</title></circle><circle cx=\"237.6\" cy=\"212.2\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MOM-06: -21.4%, 24%</title></circle><circle cx=\"243.2\" cy=\"190.8\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MR-07: -15.8%, 27%</title></circle><circle cx=\"246.5\" cy=\"129.8\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>CAL-01: -0.0%, 28%</title></circle><circle cx=\"246.5\" cy=\"223.2\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>VOL-10: -24.2%, 28%</title></circle><circle cx=\"248.7\" cy=\"164.2\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>RISK-03: -8.9%, 29%</title></circle><circle cx=\"251.8\" cy=\"186.3\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>RP-01: -14.7%, 30%</title></circle><circle cx=\"252.0\" cy=\"209.2\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-20: -20.6%, 30%</title></circle><circle cx=\"253.1\" cy=\"202.4\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-15: -18.9%, 31%</title></circle><circle cx=\"253.1\" cy=\"207.9\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>SUPER-01: -20.3%, 31%</title></circle><circle cx=\"254.2\" cy=\"95.3\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-12: +8.9%, 31%</title></circle><circle cx=\"258.1\" cy=\"208.8\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MOM-10: -20.5%, 33%</title></circle><circle cx=\"259.8\" cy=\"222.9\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-17: -24.1%, 33%</title></circle><circle cx=\"262.0\" cy=\"211.4\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>EVENT-01: -21.2%, 34%</title></circle><circle cx=\"264.2\" cy=\"179.7\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-18: -13.0%, 35%</title></circle><circle cx=\"265.3\" cy=\"191.5\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MR-14: -16.0%, 36%</title></circle><circle cx=\"271.7\" cy=\"219.4\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>REG-14: -23.2%, 38%</title></circle><circle cx=\"272.0\" cy=\"260.6\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MOM-03: -33.9%, 38%</title></circle><circle cx=\"274.5\" cy=\"225.7\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>RISK-01: -24.9%, 39%</title></circle><circle cx=\"276.5\" cy=\"224.3\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MOM-11: -24.5%, 40%</title></circle><circle cx=\"277.5\" cy=\"232.9\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-12: -26.8%, 40%</title></circle><circle cx=\"279.7\" cy=\"181.2\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>COMBO-02: -13.4%, 41%</title></circle><circle cx=\"280.8\" cy=\"191.1\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MR-05: -15.9%, 42%</title></circle><circle cx=\"283.0\" cy=\"245.2\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>SAR-01: -29.9%, 43%</title></circle><circle cx=\"284.2\" cy=\"166.9\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-15: -9.6%, 43%</title></circle><circle cx=\"285.3\" cy=\"213.9\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>SEAS-01: -21.8%, 44%</title></circle><circle cx=\"291.9\" cy=\"228.9\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-05: -25.7%, 46%</title></circle><circle cx=\"293.0\" cy=\"218.5\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>RISK-04: -23.0%, 47%</title></circle><circle cx=\"295.2\" cy=\"196.6\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>HMA-01: -17.4%, 48%</title></circle><circle cx=\"303.0\" cy=\"154.2\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-10: -6.4%, 51%</title></circle><circle cx=\"308.5\" cy=\"218.3\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-13: -23.0%, 53%</title></circle><circle cx=\"309.6\" cy=\"192.9\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-03: -16.4%, 53%</title></circle><circle cx=\"324.1\" cy=\"155.8\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-11: -6.8%, 59%</title></circle><circle cx=\"382.8\" cy=\"242.8\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MOM-01: -29.3%, 83%</title></circle><circle cx=\"407.2\" cy=\"246.2\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>COMBO-03: -30.2%, 92%</title></circle><text class=\"eq-axis\" style=\"font-size:12px\" x=\"215.6\" y=\"46.4\" text-anchor=\"start\">RSI</text></svg>",
+        "zh": "<svg viewBox=\"0 0 440 330\" role=\"img\" aria-label=\"见顶以来的收益与平均仓位\" style=\"display:block;max-width:620px;margin:0 auto\"><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"284.0\" y2=\"284.0\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"288.0\" text-anchor=\"end\">-40%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"245.4\" y2=\"245.4\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"249.4\" text-anchor=\"end\">-30%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"206.9\" y2=\"206.9\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"210.9\" text-anchor=\"end\">-20%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"168.3\" y2=\"168.3\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"172.3\" text-anchor=\"end\">-10%</text><line class=\"qa-zero\" x1=\"52\" x2=\"426\" y1=\"129.7\" y2=\"129.7\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"133.7\" text-anchor=\"end\">0%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"91.1\" y2=\"91.1\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"95.1\" text-anchor=\"end\">+10%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"52.6\" y2=\"52.6\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"56.6\" text-anchor=\"end\">+20%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"14.0\" y2=\"14.0\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"18.0\" text-anchor=\"end\">+30%</text><text class=\"eq-axis\" style=\"font-size:12px\" x=\"52.0\" y=\"302.0\" text-anchor=\"start\">-50%</text><text class=\"eq-axis\" style=\"font-size:12px\" x=\"176.7\" y=\"302.0\" text-anchor=\"middle\">0%</text><text class=\"eq-axis\" style=\"font-size:12px\" x=\"301.3\" y=\"302.0\" text-anchor=\"middle\">50%</text><text class=\"eq-axis\" style=\"font-size:12px\" x=\"426.0\" y=\"302.0\" text-anchor=\"end\">100%</text><text class=\"eq-axis\" style=\"font-size:12px\" x=\"239.0\" y=\"322.0\" text-anchor=\"middle\">平均仓位（低于 0% 是押下跌）</text><path class=\"qa-line qa-line-c\" d=\"M52.0,57.9 L64.5,65.2 L76.9,72.5 L89.4,79.8 L101.9,87.1 L114.3,94.3 L126.8,101.4 L139.3,108.6 L151.7,115.7 L164.2,122.7 L176.7,129.7 L189.1,136.7 L201.6,143.6 L214.1,150.4 L226.5,157.2 L239.0,164.0 L251.5,170.7 L263.9,177.3 L276.4,183.9 L288.9,190.4 L301.3,196.9 L313.8,203.3 L326.3,209.6 L338.7,215.8 L351.2,222.0 L363.7,228.2 L376.1,234.2 L388.6,240.2 L401.1,246.1 L413.5,252.0 L426.0,257.8\"/><circle cx=\"90.2\" cy=\"127.4\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TAIL-01: +0.6%, -35%</title></circle><circle cx=\"146.7\" cy=\"246.7\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-14: -30.3%, -12%</title></circle><circle cx=\"177.8\" cy=\"169.3\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>REG-01: -10.3%, 0%</title></circle><circle cx=\"187.7\" cy=\"96.5\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-13: +8.6%, 4%</title></circle><circle cx=\"196.6\" cy=\"152.2\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>KC-01: -5.8%, 8%</title></circle><circle cx=\"203.3\" cy=\"150.1\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>VOL-01: -5.3%, 11%</title></circle><circle cx=\"206.6\" cy=\"149.6\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MR-16: -5.2%, 12%</title></circle><circle cx=\"206.6\" cy=\"175.4\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>ADX-01: -11.8%, 12%</title></circle><circle cx=\"206.6\" cy=\"42.4\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-01: +22.6%, 12%</title></circle><circle cx=\"212.1\" cy=\"183.2\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>COMBO-04: -13.9%, 14%</title></circle><circle cx=\"219.9\" cy=\"108.0\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-06: +5.6%, 17%</title></circle><circle cx=\"221.0\" cy=\"174.0\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MR-04: -11.5%, 18%</title></circle><circle cx=\"222.1\" cy=\"144.1\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-02: -3.7%, 18%</title></circle><circle cx=\"223.2\" cy=\"200.0\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-11: -18.2%, 19%</title></circle><circle cx=\"225.4\" cy=\"172.8\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-10: -11.2%, 20%</title></circle><circle cx=\"227.6\" cy=\"109.5\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>VOL-13: +5.2%, 20%</title></circle><circle cx=\"228.7\" cy=\"148.9\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>COMBO-01: -5.0%, 21%</title></circle><circle cx=\"229.9\" cy=\"166.0\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-16: -9.4%, 21%</title></circle><circle cx=\"229.9\" cy=\"184.1\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-02: -14.1%, 21%</title></circle><circle cx=\"233.2\" cy=\"174.9\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TURTLE-01: -11.7%, 23%</title></circle><circle cx=\"237.6\" cy=\"147.4\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>REG-10: -4.6%, 24%</title></circle><circle cx=\"237.6\" cy=\"212.2\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MOM-06: -21.4%, 24%</title></circle><circle cx=\"243.2\" cy=\"190.8\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MR-07: -15.8%, 27%</title></circle><circle cx=\"246.5\" cy=\"129.8\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>CAL-01: -0.0%, 28%</title></circle><circle cx=\"246.5\" cy=\"223.2\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>VOL-10: -24.2%, 28%</title></circle><circle cx=\"248.7\" cy=\"164.2\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>RISK-03: -8.9%, 29%</title></circle><circle cx=\"251.8\" cy=\"186.3\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>RP-01: -14.7%, 30%</title></circle><circle cx=\"252.0\" cy=\"209.2\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-20: -20.6%, 30%</title></circle><circle cx=\"253.1\" cy=\"202.4\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-15: -18.9%, 31%</title></circle><circle cx=\"253.1\" cy=\"207.9\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>SUPER-01: -20.3%, 31%</title></circle><circle cx=\"254.2\" cy=\"95.3\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-12: +8.9%, 31%</title></circle><circle cx=\"258.1\" cy=\"208.8\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MOM-10: -20.5%, 33%</title></circle><circle cx=\"259.8\" cy=\"222.9\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-17: -24.1%, 33%</title></circle><circle cx=\"262.0\" cy=\"211.4\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>EVENT-01: -21.2%, 34%</title></circle><circle cx=\"264.2\" cy=\"179.7\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-18: -13.0%, 35%</title></circle><circle cx=\"265.3\" cy=\"191.5\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MR-14: -16.0%, 36%</title></circle><circle cx=\"271.7\" cy=\"219.4\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>REG-14: -23.2%, 38%</title></circle><circle cx=\"272.0\" cy=\"260.6\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MOM-03: -33.9%, 38%</title></circle><circle cx=\"274.5\" cy=\"225.7\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>RISK-01: -24.9%, 39%</title></circle><circle cx=\"276.5\" cy=\"224.3\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MOM-11: -24.5%, 40%</title></circle><circle cx=\"277.5\" cy=\"232.9\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-12: -26.8%, 40%</title></circle><circle cx=\"279.7\" cy=\"181.2\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>COMBO-02: -13.4%, 41%</title></circle><circle cx=\"280.8\" cy=\"191.1\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MR-05: -15.9%, 42%</title></circle><circle cx=\"283.0\" cy=\"245.2\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>SAR-01: -29.9%, 43%</title></circle><circle cx=\"284.2\" cy=\"166.9\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-15: -9.6%, 43%</title></circle><circle cx=\"285.3\" cy=\"213.9\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>SEAS-01: -21.8%, 44%</title></circle><circle cx=\"291.9\" cy=\"228.9\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-05: -25.7%, 46%</title></circle><circle cx=\"293.0\" cy=\"218.5\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>RISK-04: -23.0%, 47%</title></circle><circle cx=\"295.2\" cy=\"196.6\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>HMA-01: -17.4%, 48%</title></circle><circle cx=\"303.0\" cy=\"154.2\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-10: -6.4%, 51%</title></circle><circle cx=\"308.5\" cy=\"218.3\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>TREND-13: -23.0%, 53%</title></circle><circle cx=\"309.6\" cy=\"192.9\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-03: -16.4%, 53%</title></circle><circle cx=\"324.1\" cy=\"155.8\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>MR-11: -6.8%, 59%</title></circle><circle cx=\"382.8\" cy=\"242.8\" r=\"4.5\" style=\"fill:var(--accent-2);stroke:var(--surface);stroke-width:1.5\"><title>MOM-01: -29.3%, 83%</title></circle><circle cx=\"407.2\" cy=\"246.2\" r=\"4.5\" style=\"fill:var(--accent);stroke:var(--surface);stroke-width:1.5\"><title>COMBO-03: -30.2%, 92%</title></circle><text class=\"eq-axis\" style=\"font-size:12px\" x=\"215.6\" y=\"46.4\" text-anchor=\"start\">RSI</text></svg>"
+      }
+    }
+  },
+  {
+    "slug": "santa-claus-rally-stocks-vs-gold",
+    "title": {
+      "en": "The Santa Claus Rally: Nothing Special in Stocks Since 2010, but Gold Rose 14 Times in 16",
+      "zh": "圣诞行情：2010 年以来美股没什么特别，黄金 16 次涨了 14 次"
+    },
+    "summary": {
+      "en": "The Santa Claus rally covers the last five trading days of December and the first two of January. Since 2010 the S&P 500 has gained 0.35% on average in that window, about the same as in any seven days. Gold gained 1.85% and rose in 14 of 16 years. Then again, the last three years were close to flat.",
+      "zh": "圣诞行情指 12 月最后五个交易日加 1 月头两个交易日。2010 年以来，标普 500 在这段时间平均涨 0.35%，和任意七天差不多。黄金平均涨 1.85%，16 年里涨了 14 年。不过最近三年，黄金也没怎么涨。"
+    },
+    "date": "2026-12-24",
+    "readTime": "3 min read",
+    "category": "Market Study",
+    "featured": false,
+    "tags": [
+      "Seasonality",
+      "Gold",
+      "S&P 500"
+    ],
+    "sections": [
+      {
+        "heading": {
+          "en": "What we measured",
+          "zh": "我们怎么算的"
+        },
+        "paragraphs": [
+          {
+            "en": "The usual definition is seven trading days: the last five of December and the first two of January. This season they run from 24 December 2026 to 5 January 2027.",
+            "zh": "通常的定义是七个交易日：12 月最后五个，加上 1 月头两个。今年是 2026 年 12 月 24 日到 2027 年 1 月 5 日。"
+          },
+          {
+            "en": "We measured every complete window since December 2010, sixteen in all, on the S&P 500 (SPY) and gold (GLD), dividends included. You buy at the close before the first day and sell at the close of the seventh. As a yardstick we used the average return of every seven-day stretch in the same data.",
+            "zh": "我们算了 2010 年 12 月以来每一个完整的窗口，一共 16 个，看标普 500（SPY）和黄金（GLD），分红算在内。在第一天的前一个收盘价买入，第七天收盘卖出。对照的标准，是同一份数据里任意连续七天的平均收益。"
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "Stocks: no sign of Santa",
+          "zh": "美股：看不到圣诞老人"
+        },
+        "paragraphs": [
+          {
+            "en": {
+              "type": "table",
+              "caption": "The seven-day window, 2010 to January 2026",
+              "headers": [
+                "",
+                "S&P 500",
+                "Gold"
+              ],
+              "rows": [
+                [
+                  "Average return",
+                  "+0.35%",
+                  "+1.85%"
+                ],
+                [
+                  "Any seven days",
+                  "+0.38%",
+                  "+0.22%"
+                ],
+                [
+                  "Years with a gain",
+                  "11 of 16",
+                  "14 of 16"
+                ],
+                [
+                  "Bought and sold a day late",
+                  "+0.30%",
+                  "+1.66%"
+                ],
+                [
+                  "After 10 basis points each way",
+                  "+0.15%",
+                  "+1.65%"
+                ]
+              ]
+            },
+            "zh": {
+              "type": "table",
+              "caption": "七天窗口的结果，2010 年到 2026 年 1 月",
+              "headers": [
+                "",
+                "标普 500",
+                "黄金"
+              ],
+              "rows": [
+                [
+                  "平均收益",
+                  "+0.35%",
+                  "+1.85%"
+                ],
+                [
+                  "任意七天",
+                  "+0.38%",
+                  "+0.22%"
+                ],
+                [
+                  "上涨的年份",
+                  "16 年里 11 年",
+                  "16 年里 14 年"
+                ],
+                [
+                  "买卖都晚一天",
+                  "+0.30%",
+                  "+1.66%"
+                ],
+                [
+                  "买卖各扣 10 个基点",
+                  "+0.15%",
+                  "+1.65%"
+                ]
+              ]
+            }
+          },
+          {
+            "en": "The S&P 500 did rise in most years, but it rises in 62% of all seven-day stretches anyway. In the last three seasons it slipped each time: −0.8%, −0.5% and −0.03%.",
+            "zh": "标普 500 多数年份确实涨了，但它本来就有 62% 的七天是涨的。最近三次还都没涨：−0.8%、−0.5% 和 −0.03%。"
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "Gold: a stronger pattern than we expected",
+          "zh": "黄金：比我们预想的明显"
+        },
+        "paragraphs": [
+          {
+            "en": "Gold's average is about eight times its usual seven-day return. It holds up if you trade a day late, and after costs. It was the same in both halves of the period, 1.8% in the first eight years and 1.9% in the last eight.",
+            "zh": "黄金这七天的平均涨幅，大约是平时七天的八倍。晚一天买卖、扣掉成本，结果都还在。前八年平均 1.8%，后八年平均 1.9%，两段差不多。"
+          },
+          {
+            "en": "We also moved the window to every other starting day within half a year. Out of 251 other starting days, only one had a higher average: ten trading days later, in January.",
+            "zh": "我们还把窗口往前、往后挪，把前后半年里的其他起始日都试了一遍。251 个起始日里，只有一个平均涨幅更高，就是再晚十个交易日，已经到了 1 月。"
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "Three reasons not to bet on it",
+          "zh": "别急着下注，有三个原因"
+        },
+        "paragraphs": [
+          {
+            "en": [
+              "We looked at ten markets. Test ten and one of them will often look good by chance. Silver, which usually moves with gold, also rose (+2.4% on average). Bitcoin and ether rose more, but they have only 12 and 9 windows and swing far more. Oil, natural gas, farm goods and EUR/USD showed nothing clear.",
+              "Sixteen windows are few, and we know of no solid reason why gold should rise in exactly these days.",
+              "It has faded lately: −0.2%, +1.1% and −1.2% in the last three seasons."
+            ],
+            "zh": [
+              "我们一共看了十个市场。看得多了，碰巧总会有一个好看。通常和黄金同涨同跌的白银也涨了（平均 +2.4%）。比特币和以太坊平均涨得更多，但分别只有 12 个和 9 个窗口，波动也大得多。原油、天然气、农产品和欧元/美元看不出明显规律。",
+              "16 个窗口太少，我们也没找到可靠的理由，说明黄金为什么偏偏该在这几天涨。",
+              "最近三次弱了不少：−0.2%、+1.1%、−1.2%。"
+            ]
+          }
+        ]
+      },
+      {
+        "heading": {
+          "en": "This year",
+          "zh": "今年会怎样"
+        },
+        "paragraphs": [
+          {
+            "en": "Gold goes into this window about a third below its high of the past year, a deeper one-year fall than before any of the sixteen windows above. We will add the result here on 6 January, whichever way it goes.",
+            "zh": "今年进入这个窗口时，黄金比过去一年的高点低了大约三分之一，前面 16 次都没有跌得这么深。1 月 6 日我们会把结果补在这里，不管涨还是跌。"
+          },
+          {
+            "en": "These are historical figures, not investment advice.",
+            "zh": "以上是历史数据，不构成投资建议。"
+          },
+          {
+            "en": {
+              "type": "resources",
+              "items": [
+                {
+                  "label": "Today's positions of 56 strategies on gold",
+                  "href": "/market/gold/"
+                },
+                {
+                  "label": "The Santa Claus rally claim, retested every day",
+                  "href": "/claims/santa-claus-rally/"
+                }
+              ]
+            },
+            "zh": {
+              "type": "resources",
+              "items": [
+                {
+                  "label": "56 个策略今天在黄金上的持仓",
+                  "href": "/zh/market/gold/"
+                },
+                {
+                  "label": "“圣诞行情”这个说法，每天重新检验",
+                  "href": "/zh/claims/santa-claus-rally/"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "dataAsOf": "2026-12-21",
+    "figure": {
+      "title": {
+        "en": "The Santa rally window, year by year",
+        "zh": "每年的圣诞行情窗口"
+      },
+      "caption": {
+        "en": "Return over the last five trading days of December and the first two of January, before costs. Years mark the December.",
+        "zh": "12 月最后五个交易日加 1 月头两个交易日的收益，未扣成本。年份指 12 月那一年。"
+      },
+      "svg": {
+        "en": "<svg viewBox=\"0 0 440 330\" role=\"img\" aria-label=\"Santa rally return by year, S&amp;P 500 and gold\" style=\"display:block;max-width:620px;margin:0 auto\"><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"284.0\" y2=\"284.0\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"288.0\" text-anchor=\"end\">-4%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"254.0\" y2=\"254.0\"/><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"224.0\" y2=\"224.0\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"228.0\" text-anchor=\"end\">-2%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"194.0\" y2=\"194.0\"/><line class=\"qa-zero\" x1=\"52\" x2=\"426\" y1=\"164.0\" y2=\"164.0\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"168.0\" text-anchor=\"end\">0%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"134.0\" y2=\"134.0\"/><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"104.0\" y2=\"104.0\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"108.0\" text-anchor=\"end\">+2%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"74.0\" y2=\"74.0\"/><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"44.0\" y2=\"44.0\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"48.0\" text-anchor=\"end\">+4%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"14.0\" y2=\"14.0\"/><rect x=\"54.8\" y=\"131.1\" width=\"8.4\" height=\"32.9\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2010: +1.10%</title></rect><rect x=\"65.2\" y=\"162.0\" width=\"8.4\" height=\"2.0\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2010: +0.07%</title></rect><text class=\"eq-axis\" style=\"font-size:12px\" x=\"63.7\" y=\"302.0\" text-anchor=\"middle\">2010</text><rect x=\"78.2\" y=\"105.9\" width=\"8.4\" height=\"58.1\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2011: +1.94%</title></rect><rect x=\"88.6\" y=\"151.1\" width=\"8.4\" height=\"12.9\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2011: +0.43%</title></rect><rect x=\"101.6\" y=\"102.2\" width=\"8.4\" height=\"61.8\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2012: +2.06%</title></rect><rect x=\"112.0\" y=\"147.8\" width=\"8.4\" height=\"16.2\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2012: +0.54%</title></rect><rect x=\"124.9\" y=\"158.2\" width=\"8.4\" height=\"5.8\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2013: +0.19%</title></rect><rect x=\"135.3\" y=\"67.7\" width=\"8.4\" height=\"96.3\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2013: +3.21%</title></rect><text class=\"eq-axis\" style=\"font-size:12px\" x=\"133.8\" y=\"302.0\" text-anchor=\"middle\">2013</text><rect x=\"148.3\" y=\"164.0\" width=\"8.4\" height=\"87.1\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2014: -2.90%</title></rect><rect x=\"158.7\" y=\"82.8\" width=\"8.4\" height=\"81.2\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2014: +2.71%</title></rect><rect x=\"171.7\" y=\"164.0\" width=\"8.4\" height=\"67.9\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2015: -2.26%</title></rect><rect x=\"182.1\" y=\"138.6\" width=\"8.4\" height=\"25.4\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2015: +0.85%</title></rect><rect x=\"195.1\" y=\"148.1\" width=\"8.4\" height=\"15.9\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2016: +0.53%</title></rect><rect x=\"205.5\" y=\"72.8\" width=\"8.4\" height=\"91.2\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2016: +3.04%</title></rect><text class=\"eq-axis\" style=\"font-size:12px\" x=\"203.9\" y=\"302.0\" text-anchor=\"middle\">2016</text><rect x=\"218.4\" y=\"131.6\" width=\"8.4\" height=\"32.4\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2017: +1.08%</title></rect><rect x=\"228.8\" y=\"51.5\" width=\"8.4\" height=\"112.5\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2017: +3.75%</title></rect><rect x=\"241.8\" y=\"120.3\" width=\"8.4\" height=\"43.7\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2018: +1.46%</title></rect><rect x=\"252.2\" y=\"70.2\" width=\"8.4\" height=\"93.8\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2018: +3.13%</title></rect><rect x=\"265.2\" y=\"152.9\" width=\"8.4\" height=\"11.1\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2019: +0.37%</title></rect><rect x=\"275.6\" y=\"37.4\" width=\"8.4\" height=\"126.6\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2019: +4.22%</title></rect><text class=\"eq-axis\" style=\"font-size:12px\" x=\"274.1\" y=\"302.0\" text-anchor=\"middle\">2019</text><rect x=\"288.6\" y=\"133.4\" width=\"8.4\" height=\"30.6\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2020: +1.02%</title></rect><rect x=\"299.0\" y=\"40.6\" width=\"8.4\" height=\"123.4\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2020: +4.11%</title></rect><rect x=\"311.9\" y=\"119.7\" width=\"8.4\" height=\"44.3\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2021: +1.48%</title></rect><rect x=\"322.3\" y=\"153.3\" width=\"8.4\" height=\"10.7\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2021: +0.36%</title></rect><rect x=\"335.3\" y=\"140.0\" width=\"8.4\" height=\"24.0\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2022: +0.80%</title></rect><rect x=\"345.7\" y=\"57.7\" width=\"8.4\" height=\"106.3\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2022: +3.54%</title></rect><text class=\"eq-axis\" style=\"font-size:12px\" x=\"344.2\" y=\"302.0\" text-anchor=\"middle\">2022</text><rect x=\"358.7\" y=\"164.0\" width=\"8.4\" height=\"24.8\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2023: -0.83%</title></rect><rect x=\"369.1\" y=\"164.0\" width=\"8.4\" height=\"4.7\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2023: -0.16%</title></rect><rect x=\"382.1\" y=\"164.0\" width=\"8.4\" height=\"13.8\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2024: -0.46%</title></rect><rect x=\"392.5\" y=\"132.4\" width=\"8.4\" height=\"31.6\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2024: +1.05%</title></rect><rect x=\"405.4\" y=\"164.0\" width=\"8.4\" height=\"1.0\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2025: -0.03%</title></rect><rect x=\"415.8\" y=\"164.0\" width=\"8.4\" height=\"35.4\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2025: -1.18%</title></rect><text class=\"eq-axis\" style=\"font-size:12px\" x=\"414.3\" y=\"302.0\" text-anchor=\"middle\">2025</text><rect x=\"130.0\" y=\"313\" width=\"11\" height=\"11\" rx=\"2\" style=\"fill:var(--accent-2)\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"147.0\" y=\"323.0\" text-anchor=\"start\">S&amp;P 500</text><rect x=\"240.0\" y=\"313\" width=\"11\" height=\"11\" rx=\"2\" style=\"fill:var(--accent)\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"257.0\" y=\"323.0\" text-anchor=\"start\">Gold</text></svg>",
+        "zh": "<svg viewBox=\"0 0 440 330\" role=\"img\" aria-label=\"标普 500 和黄金每年的圣诞行情收益\" style=\"display:block;max-width:620px;margin:0 auto\"><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"284.0\" y2=\"284.0\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"288.0\" text-anchor=\"end\">-4%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"254.0\" y2=\"254.0\"/><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"224.0\" y2=\"224.0\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"228.0\" text-anchor=\"end\">-2%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"194.0\" y2=\"194.0\"/><line class=\"qa-zero\" x1=\"52\" x2=\"426\" y1=\"164.0\" y2=\"164.0\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"168.0\" text-anchor=\"end\">0%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"134.0\" y2=\"134.0\"/><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"104.0\" y2=\"104.0\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"108.0\" text-anchor=\"end\">+2%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"74.0\" y2=\"74.0\"/><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"44.0\" y2=\"44.0\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"46.0\" y=\"48.0\" text-anchor=\"end\">+4%</text><line class=\"eq-grid\" x1=\"52\" x2=\"426\" y1=\"14.0\" y2=\"14.0\"/><rect x=\"54.8\" y=\"131.1\" width=\"8.4\" height=\"32.9\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2010: +1.10%</title></rect><rect x=\"65.2\" y=\"162.0\" width=\"8.4\" height=\"2.0\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2010: +0.07%</title></rect><text class=\"eq-axis\" style=\"font-size:12px\" x=\"63.7\" y=\"302.0\" text-anchor=\"middle\">2010</text><rect x=\"78.2\" y=\"105.9\" width=\"8.4\" height=\"58.1\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2011: +1.94%</title></rect><rect x=\"88.6\" y=\"151.1\" width=\"8.4\" height=\"12.9\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2011: +0.43%</title></rect><rect x=\"101.6\" y=\"102.2\" width=\"8.4\" height=\"61.8\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2012: +2.06%</title></rect><rect x=\"112.0\" y=\"147.8\" width=\"8.4\" height=\"16.2\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2012: +0.54%</title></rect><rect x=\"124.9\" y=\"158.2\" width=\"8.4\" height=\"5.8\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2013: +0.19%</title></rect><rect x=\"135.3\" y=\"67.7\" width=\"8.4\" height=\"96.3\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2013: +3.21%</title></rect><text class=\"eq-axis\" style=\"font-size:12px\" x=\"133.8\" y=\"302.0\" text-anchor=\"middle\">2013</text><rect x=\"148.3\" y=\"164.0\" width=\"8.4\" height=\"87.1\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2014: -2.90%</title></rect><rect x=\"158.7\" y=\"82.8\" width=\"8.4\" height=\"81.2\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2014: +2.71%</title></rect><rect x=\"171.7\" y=\"164.0\" width=\"8.4\" height=\"67.9\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2015: -2.26%</title></rect><rect x=\"182.1\" y=\"138.6\" width=\"8.4\" height=\"25.4\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2015: +0.85%</title></rect><rect x=\"195.1\" y=\"148.1\" width=\"8.4\" height=\"15.9\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2016: +0.53%</title></rect><rect x=\"205.5\" y=\"72.8\" width=\"8.4\" height=\"91.2\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2016: +3.04%</title></rect><text class=\"eq-axis\" style=\"font-size:12px\" x=\"203.9\" y=\"302.0\" text-anchor=\"middle\">2016</text><rect x=\"218.4\" y=\"131.6\" width=\"8.4\" height=\"32.4\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2017: +1.08%</title></rect><rect x=\"228.8\" y=\"51.5\" width=\"8.4\" height=\"112.5\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2017: +3.75%</title></rect><rect x=\"241.8\" y=\"120.3\" width=\"8.4\" height=\"43.7\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2018: +1.46%</title></rect><rect x=\"252.2\" y=\"70.2\" width=\"8.4\" height=\"93.8\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2018: +3.13%</title></rect><rect x=\"265.2\" y=\"152.9\" width=\"8.4\" height=\"11.1\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2019: +0.37%</title></rect><rect x=\"275.6\" y=\"37.4\" width=\"8.4\" height=\"126.6\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2019: +4.22%</title></rect><text class=\"eq-axis\" style=\"font-size:12px\" x=\"274.1\" y=\"302.0\" text-anchor=\"middle\">2019</text><rect x=\"288.6\" y=\"133.4\" width=\"8.4\" height=\"30.6\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2020: +1.02%</title></rect><rect x=\"299.0\" y=\"40.6\" width=\"8.4\" height=\"123.4\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2020: +4.11%</title></rect><rect x=\"311.9\" y=\"119.7\" width=\"8.4\" height=\"44.3\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2021: +1.48%</title></rect><rect x=\"322.3\" y=\"153.3\" width=\"8.4\" height=\"10.7\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2021: +0.36%</title></rect><rect x=\"335.3\" y=\"140.0\" width=\"8.4\" height=\"24.0\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2022: +0.80%</title></rect><rect x=\"345.7\" y=\"57.7\" width=\"8.4\" height=\"106.3\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2022: +3.54%</title></rect><text class=\"eq-axis\" style=\"font-size:12px\" x=\"344.2\" y=\"302.0\" text-anchor=\"middle\">2022</text><rect x=\"358.7\" y=\"164.0\" width=\"8.4\" height=\"24.8\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2023: -0.83%</title></rect><rect x=\"369.1\" y=\"164.0\" width=\"8.4\" height=\"4.7\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2023: -0.16%</title></rect><rect x=\"382.1\" y=\"164.0\" width=\"8.4\" height=\"13.8\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2024: -0.46%</title></rect><rect x=\"392.5\" y=\"132.4\" width=\"8.4\" height=\"31.6\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2024: +1.05%</title></rect><rect x=\"405.4\" y=\"164.0\" width=\"8.4\" height=\"1.0\" rx=\"2\" style=\"fill:var(--accent-2)\"><title>SPY 2025: -0.03%</title></rect><rect x=\"415.8\" y=\"164.0\" width=\"8.4\" height=\"35.4\" rx=\"2\" style=\"fill:var(--accent)\"><title>GLD 2025: -1.18%</title></rect><text class=\"eq-axis\" style=\"font-size:12px\" x=\"414.3\" y=\"302.0\" text-anchor=\"middle\">2025</text><rect x=\"130.0\" y=\"313\" width=\"11\" height=\"11\" rx=\"2\" style=\"fill:var(--accent-2)\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"147.0\" y=\"323.0\" text-anchor=\"start\">标普 500</text><rect x=\"240.0\" y=\"313\" width=\"11\" height=\"11\" rx=\"2\" style=\"fill:var(--accent)\"/><text class=\"eq-axis\" style=\"font-size:12px\" x=\"257.0\" y=\"323.0\" text-anchor=\"start\">黄金</text></svg>"
+      }
+    }
   }
 ];
 // BEGIN GENERATED R7 EVIDENCE SERIES
