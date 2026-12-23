@@ -1,0 +1,100 @@
+# Tests for the private source repository, run here because hosted minutes are
+# free for public repositories.
+#
+# This log is public, so it only shows which check passed or failed. The full
+# output goes to the private branch "refresh-logs" of the source repository,
+# in the folder checks/<run id>-<attempt>/.
+name: checks
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: "Branch or full commit id of the source repository to test"
+        default: main
+        type: string
+  schedule:
+    - cron: "17 4 * * 0"   # Sunday: a weekly check of main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ inputs.revision || 'main' }}
+  cancel-in-progress: true
+
+env:
+  SOURCE_REPO: Caesarcph/StratArena
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf -- /usr/local/lib/android/sdk
+
+      # Not actions/checkout: it can print a private commit message to this
+      # public log. The token is passed through the environment, never on a
+      # command line, and it is not kept in the checkout.
+      - name: Check out the source repository
+        env:
+          TOKEN: ${{ secrets.GITHUB }}
+          REVISION: ${{ inputs.revision || 'main' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/checks"
+          exec > "$RUNNER_TEMP/checks/checkout.txt" 2>&1
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          git init -q source
+          cd source
+          git fetch -q --depth 1 "https://github.com/$SOURCE_REPO.git" "$REVISION"
+          git checkout -q FETCH_HEAD
+          git log -1 --format='%H %s'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        working-directory: source
+        run: |
+          {
+            pip install --no-cache-dir pyflakes -r scripts/requirements.txt
+            npm install --no-save playwright@1.49.1
+            timeout 240 npx playwright install --with-deps --only-shell chromium || npx playwright install --only-shell chromium
+          } > "$RUNNER_TEMP/checks/install.txt" 2>&1
+
+      - name: Run every check
+        working-directory: source
+        shell: bash   # turns on pipefail, so a failed check is not hidden by tee
+        run: scripts/run_checks.sh "$RUNNER_TEMP/checks" | tee "$RUNNER_TEMP/checks/summary.txt"
+
+      - name: Save the full output in the private repository
+        if: always()
+        env:
+          TOKEN: ${{ secrets.GITHUB }}
+          RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          [ -n "$TOKEN" ] && [ -d "$RUNNER_TEMP/checks" ] || exit 0
+          git config --global user.name "Quant Arena Bot"
+          git config --global user.email "bot@quantarenas.com"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          remote="https://github.com/$SOURCE_REPO.git"
+          cd "$(mktemp -d)"
+          git init -q
+          for attempt in 1 2 3; do
+            git fetch -q --depth 1 "$remote" refresh-logs 2>/dev/null && git checkout -q -f FETCH_HEAD
+            mkdir -p "checks/$RUN"
+            cp "$RUNNER_TEMP"/checks/*.txt "checks/$RUN/"
+            git add -A
+            git diff --cached --quiet || git commit -q -m "Checks $RUN"
+            git push -q "$remote" HEAD:refs/heads/refresh-logs 2>/dev/null && exit 0
+            sleep 10
+          done
+          echo "::warning::Could not save the output"
