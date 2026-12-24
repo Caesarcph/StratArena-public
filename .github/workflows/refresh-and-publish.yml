@@ -10,6 +10,11 @@
 # every run's files are pushed to the private source repository on the
 # branch "refresh-logs" (one folder per run). The public log only shows
 # which step passed or failed.
+#
+# How the site goes live depends on Settings > Pages > Source. With "Deploy
+# from a branch" the package is pushed to main. With "GitHub Actions" nothing
+# is pushed: deploy-pages.yml takes over the package kept as the artifact
+# "site". The package is kept in both cases, so it can also be rehearsed.
 name: refresh-and-publish
 
 on:
@@ -19,7 +24,9 @@ on:
 
 permissions:
   contents: write
+  actions: read
   pages: write
+  id-token: write
 
 concurrency:
   group: refresh-and-publish
@@ -32,6 +39,8 @@ jobs:
   refresh:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    outputs:
+      pages: ${{ steps.pages.outputs.source }}
     steps:
       - name: Check the source token
         env:
@@ -113,7 +122,17 @@ jobs:
             echo "base=$base" >> "$GITHUB_OUTPUT"
           } > "$RUNNER_TEMP/package.txt" 2>&1
 
+      - name: See how the site is published
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source="$(gh api "repos/$GITHUB_REPOSITORY/pages" -q .build_type)"
+          echo "Pages source: $source"
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+
       - name: Push the site
+        if: steps.pages.outputs.source != 'workflow'
         working-directory: public-site
         run: |
           test "$BASE" = "$(git ls-remote origin refs/heads/main | cut -f1)"
@@ -130,7 +149,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BASE: ${{ steps.package.outputs.base }}
 
+      # The base tells deploy-pages.yml which later changes on main to add.
+      - name: Pack the site
+        id: pack
+        continue-on-error: ${{ steps.pages.outputs.source != 'workflow' }}
+        env:
+          BASE: ${{ steps.package.outputs.base }}
+          SOURCE: ${{ steps.pages.outputs.source }}
+        run: |
+          mkdir pack
+          if [ "$SOURCE" = workflow ]; then echo "$BASE"; else git -C public-site rev-parse HEAD; fi > pack/base.txt
+          tar -C public-site --exclude=./.git --exclude=./.github -cf - . | zstd -q -T0 -6 -o pack/site.tar.zst
+          ls -l pack
+
+      - name: Keep the packed site
+        if: steps.pack.outcome == 'success'
+        continue-on-error: ${{ steps.pages.outputs.source != 'workflow' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: pack
+          compression-level: 0
+          retention-days: 30
+
       - name: Wait for the website to serve the new data
+        if: steps.pages.outputs.source != 'workflow'
         working-directory: source
         run: |
           for attempt in $(seq 1 40); do
@@ -171,3 +214,13 @@ jobs:
             git -c http.extraheader="$auth" fetch -q --depth 1 "$remote" refresh-logs && git rebase -q FETCH_HEAD
           done
           echo "::warning::Could not save the run files"
+
+  deploy:
+    needs: refresh
+    if: needs.refresh.outputs.pages == 'workflow'
+    uses: ./.github/workflows/deploy-pages.yml
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write

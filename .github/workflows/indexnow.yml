@@ -8,6 +8,9 @@
 # so the sitemaps were never among them and the workflow was skipped. Instead
 # the job compares the sitemaps with the previous commit and submits only URLs
 # that are new or whose <lastmod> changed. A manual run submits every URL.
+#
+# When Settings > Pages > Source is "GitHub Actions", main no longer holds the
+# generated sitemaps; deploy-pages.yml submits the URLs and this job stops early.
 name: indexnow
 
 on:
@@ -27,6 +30,7 @@ on:
 
 permissions:
   contents: read
+  pages: read
 
 concurrency:
   group: indexnow
@@ -42,12 +46,20 @@ jobs:
       KEY: eb5705b902437f617771f2c39101b998
       SUBMIT_ALL: ${{ github.event_name == 'workflow_dispatch' && inputs.all }}
     steps:
+      - name: See how the site is published
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "source=$(gh api "repos/$GITHUB_REPOSITORY/pages" -q .build_type)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
+        if: steps.pages.outputs.source != 'workflow'
         with:
           fetch-depth: 2
 
       - name: Find new or changed URLs
         id: urls
+        if: steps.pages.outputs.source != 'workflow'
         run: |
           python3 - <<'EOF'
           import glob, json, os, re, subprocess
@@ -95,7 +107,7 @@ jobs:
           EOF
 
       - name: Wait for the key file and the new pages to be live
-        if: steps.urls.outputs.count != '0'
+        if: steps.pages.outputs.source != 'workflow' && steps.urls.outputs.count != '0'
         run: |
           python3 - <<'EOF'
           import json, os, time, urllib.request
@@ -121,7 +133,7 @@ jobs:
           EOF
 
       - name: Submit to IndexNow
-        if: steps.urls.outputs.count != '0'
+        if: steps.pages.outputs.source != 'workflow' && steps.urls.outputs.count != '0'
         run: |
           python3 - <<'EOF'
           import json, os, urllib.request
