@@ -17,8 +17,25 @@
 # "site". The package is kept in both cases, so it can also be rehearsed.
 name: refresh-and-publish
 
+#
+# Evidence and cost data travel outside git once the source repository holds
+# data/evidence_state.json: see scripts/evidence_state.py there. The run
+# fetches them from a private release and keeps the new set in the next one.
+#
+# A rehearsal does all the work on real data and pushes or publishes nothing.
+run-name: ${{ inputs.rehearsal && 'Rehearsal of refresh-and-publish' || 'refresh-and-publish' }}
+
 on:
   workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: "Do all the work, but push and publish nothing"
+        type: boolean
+        default: false
+      revision:
+        description: "Branch of the source repository, for a rehearsal only"
+        type: string
+        default: main
   schedule:
     - cron: "41 9 * * 2-6"   # 09:41 UTC Tue–Sat, after the US close
 
@@ -29,7 +46,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: refresh-and-publish
+  group: refresh-and-publish${{ inputs.rehearsal && '-rehearsal' || '' }}
   cancel-in-progress: false
 
 env:
@@ -55,7 +72,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ env.SOURCE_REPO }}
-          ref: main
+          ref: ${{ inputs.rehearsal && inputs.revision || 'main' }}
           token: ${{ secrets.GITHUB }}
           path: source
 
@@ -77,19 +94,63 @@ jobs:
           git config --global user.name "Quant Arena Bot"
           git config --global user.email "bot@quantarenas.com"
 
+      # The local commit lets the refresh roll back as if git still held the files.
+      - name: Take the evidence and cost data
+        id: state
+        working-directory: source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB }}
+          REHEARSAL: ${{ inputs.rehearsal }}
+        run: |
+          {
+            echo "base=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            [ -f data/evidence_state.json ] || exit 0
+            echo "outside=true" >> "$GITHUB_OUTPUT"
+            if [ ! -f data/evidence/index.json ]; then
+              python scripts/evidence_state.py fetch
+            elif [ "$REHEARSAL" = true ]; then
+              python scripts/evidence_state.py slim
+            fi
+            git add -A -- data/evidence data/costs data/evidence_state.json
+            git diff --cached --quiet || git commit -q -m "Local evidence"
+            df -h .
+          } > "$RUNNER_TEMP/state.txt" 2>&1
+
       - name: Refresh data
         working-directory: source
         env:
           GITHUB_TOKEN: ${{ github.token }}   # public GitHub API reads (frameworks, trending)
-        run: python scripts/daily_update.py --no-publish --no-push > "$RUNNER_TEMP/refresh.txt" 2>&1
+          SYNC: ${{ inputs.rehearsal && '--no-sync' || '' }}
+        run: python scripts/daily_update.py --no-publish --no-push $SYNC > "$RUNNER_TEMP/refresh.txt" 2>&1
 
       - name: Push the refreshed source
         id: source
         working-directory: source
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB }}
+          BASE: ${{ steps.state.outputs.base }}
+          OUTSIDE: ${{ steps.state.outputs.outside }}
+          REHEARSAL: ${{ inputs.rehearsal }}
         run: |
-          revision="$(git rev-parse HEAD)"
-          git push -q origin "$revision:refs/heads/main" > "$RUNNER_TEMP/push-source.txt" 2>&1
-          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          {
+            revision="$(git rev-parse HEAD)"
+            if [ "$OUTSIDE" = true ]; then
+              tag="evidence-$(date -u +%F)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+              package="$RUNNER_TEMP/$tag.tar.gz"
+              # The refresh may have moved on to a newer main.
+              [ "$REHEARSAL" = true ] || BASE="$(git merge-base HEAD origin/main)"
+              revision="$(python scripts/evidence_state.py detach "$BASE" "$package" --release "$tag")"
+              ls -l "$package"
+              git diff --shortstat "$BASE" "$revision"
+              if [ "$REHEARSAL" != true ]; then
+                gh release create "$tag" "$package" -R "$SOURCE_REPO" --target main --title "$tag" \
+                  --notes "Evidence and cost data for the next daily run. Fetch it with scripts/evidence_state.py."
+              fi
+              rm "$package"
+            fi
+            [ "$REHEARSAL" = true ] || git push -q origin "$revision:refs/heads/main"
+            echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          } > "$RUNNER_TEMP/push-source.txt" 2>&1
 
       - name: Build the public package
         id: package
@@ -132,7 +193,7 @@ jobs:
           echo "source=$source" >> "$GITHUB_OUTPUT"
 
       - name: Push the site
-        if: steps.pages.outputs.source != 'workflow'
+        if: steps.pages.outputs.source != 'workflow' && !inputs.rehearsal
         working-directory: public-site
         run: |
           test "$BASE" = "$(git ls-remote origin refs/heads/main | cut -f1)"
@@ -163,7 +224,7 @@ jobs:
           ls -l pack
 
       - name: Keep the packed site
-        if: steps.pack.outcome == 'success'
+        if: steps.pack.outcome == 'success' && !inputs.rehearsal
         continue-on-error: ${{ steps.pages.outputs.source != 'workflow' }}
         uses: actions/upload-artifact@v4
         with:
@@ -173,7 +234,7 @@ jobs:
           retention-days: 30
 
       - name: Wait for the website to serve the new data
-        if: steps.pages.outputs.source != 'workflow'
+        if: steps.pages.outputs.source != 'workflow' && !inputs.rehearsal
         working-directory: source
         run: |
           for attempt in $(seq 1 40); do
@@ -217,7 +278,7 @@ jobs:
 
   deploy:
     needs: refresh
-    if: needs.refresh.outputs.pages == 'workflow'
+    if: needs.refresh.outputs.pages == 'workflow' && !inputs.rehearsal
     uses: ./.github/workflows/deploy-pages.yml
     permissions:
       contents: read
