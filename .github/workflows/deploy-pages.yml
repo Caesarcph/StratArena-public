@@ -1,0 +1,136 @@
+# Deploys the website as a package, without storing generated pages in git.
+#
+# It works only when Settings > Pages > Source is "GitHub Actions". With the
+# source "Deploy from a branch" it stops after the first job, and GitHub
+# publishes the main branch as before. Changing the setting back is the way
+# to undo the switch.
+#
+# The package is the newest artifact "site" that refresh-and-publish built,
+# plus every file that main changed after that build (the nightly league, or a
+# page fixed by hand). Without an artifact it is the main branch itself.
+#
+# To rehearse, run it by hand: everything happens except the deployment.
+name: deploy-pages
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: [".github/**"]
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      rehearsal:
+        description: "Prepare and check the package, but do not deploy it"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: deploy-pages
+  cancel-in-progress: false
+
+jobs:
+  mode:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      source: ${{ steps.source.outputs.source }}
+    steps:
+      - id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source="$(gh api "repos/$GITHUB_REPOSITORY/pages" -q .build_type)"
+          echo "Pages source: $source"
+          echo "source=$source" >> "$GITHUB_OUTPUT"
+
+  package:
+    needs: mode
+    if: needs.mode.outputs.source == 'workflow' || inputs.rehearsal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+
+      - name: Test the helper
+        working-directory: main/.github/scripts
+        run: python3 -B -m unittest test_pages
+
+      - name: Fetch the newest package
+        run: |
+          mkdir site download
+          id="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=site&per_page=100" \
+            -q '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "main")] | sort_by(.created_at) | last | .id // empty')"
+          if [ -n "$id" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > download/site.zip
+            unzip -q download/site.zip -d download
+            tar --zstd -xf download/site.tar.zst -C site
+            base="$(cat download/base.txt)"
+            echo "Artifact $id, built on $base"
+            git -C main fetch -q --depth 1 origin "$base"
+            (cd main && python3 -B .github/scripts/pages.py overlay ../site "$base")
+          else
+            echo "No package yet: using the main branch"
+            tar -C main --exclude=./.git --exclude=./.github -cf - . | tar -C site -xf -
+          fi
+
+      - name: Check the package
+        run: |
+          python3 -B main/.github/scripts/pages.py check site
+          python3 -B main/.github/scripts/pages.py previous sitemaps-before.json
+
+      - name: Upload the package
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+          retention-days: 3
+
+      # What the next job compares the website with, without the whole package.
+      - name: Keep the files that prove the deployment
+        run: |
+          mkdir -p proof/data
+          cp site/data/performance.json site/data/ai_daily.json proof/data/
+          cp -r site/sitemap.xml site/sitemaps sitemaps-before.json proof/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proof
+          path: proof
+          retention-days: 3
+
+  deploy:
+    needs: package
+    if: ${{ !inputs.rehearsal }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: github-pages
+    steps:
+      - uses: actions/deploy-pages@v4
+
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: .github
+          path: main
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: proof
+          path: proof
+
+      - name: Wait for the website
+        run: python3 -B main/.github/scripts/pages.py wait proof
+
+      - name: Tell the search engines
+        continue-on-error: true
+        run: python3 -B main/.github/scripts/pages.py submit proof proof/sitemaps-before.json
