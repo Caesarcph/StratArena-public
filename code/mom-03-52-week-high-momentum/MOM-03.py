@@ -6,8 +6,8 @@ STRATEGY = {'id': 'MOM-03',
  'mode': 'single',
  'tags': ['Momentum', 'Technical'],
  'summary': 'Buy near a rolling closing-price high and hold until a deeper pullback.',
- 'description': 'The52-week label uses252 observations of closing prices, not calendar weeks '
-                'or intraday highs. Entry and exit thresholds create a holding band.',
+ 'description': 'The 52-week label uses 252 observations of closing prices, not calendar '
+                'weeks or intraday highs. Entry and exit thresholds create a holding band.',
  'bestOn': 'Trending markets',
  'frequency': 'Daily',
  'assetClasses': ['Index', 'Commodity', 'FX'],
@@ -15,7 +15,7 @@ STRATEGY = {'id': 'MOM-03',
  'instruments': ['SPY', 'GLD', 'USO', 'EURUSD=X'],
  'pseudocode': {'Entry': ['After 252 rows, when flat enter if ratio≥.95.'],
                 'Exit': ['When held, exit if ratio<.85; otherwise keep holding.'],
-                'Indicators': ['Ratio=current close/maximum close over the current252-row '
+                'Indicators': ['Ratio=current close/maximum close over the current 252-row '
                                'window.'],
                 'Inputs': ['lookback=252, entry_threshold=.95, exit_threshold=.85.'],
                 'Position sizing': ['100% long or cash.']},
@@ -111,6 +111,10 @@ def _load_prices(source):
         raise ValueError("Prices must be finite and positive.")
     if source.upper().endswith("=X"):
         # Yahoo stamps a currency close with the start of its date, so the close of a day is on the next row.
+        # The row of a day that is still running holds the current price; its open is the price at the start.
+        today = pd.Timestamp.now("UTC").date()
+        if "Open" in frame:
+            frame["Close"] = frame["Close"].where(frame.index.date < today, frame["Open"])
         frame["Close"] = frame["Close"].shift(-1)
         frame = frame.dropna(subset=required)
         if "High" in required:

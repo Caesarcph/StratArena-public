@@ -97,7 +97,10 @@ def verify_source(snapshot, source_dir):
     performance = inputs["performance.json"]
     if performance["updated"] != snapshot["source"]["buildDate"]:
         raise ValueError("Unexpected performance build date")
-    if extract_snapshot(performance, inputs["strategies.json"]) != snapshot["markets"]:
+    # Markets recalculated after publication no longer match the pinned files.
+    corrected = snapshot["source"].get("corrected", {})
+    published = extract_snapshot(performance, inputs["strategies.json"])
+    if [m for m in published if m["symbol"] not in corrected] != [m for m in snapshot["markets"] if m["symbol"] not in corrected]:
         raise ValueError("Frozen research rows differ from the published inputs")
 
 

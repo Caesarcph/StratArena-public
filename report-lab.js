@@ -10,7 +10,20 @@
     invalid: t("Check numeric values, units, seed and limits.", "请核对数值、单位、种子及范围。"),
     too_large: t("Use up to 20 MiB, 100,000 rows, 128 columns and 8,192 characters per field.", "最多 20 MiB、10 万行、128 列，每格最多 8,192 个字符。"),
     no_trades: t("No closed trades found. Include completed deals, beyond deposits or entries.", "没有找到已平仓交易。请保留出场成交，仅有入金或开仓记录无法复核。"),
-    format: t("Choose a UTF-8 CSV or the MT5 tester HTML with its Deals table.", "请选择 UTF-8 CSV 或含成交表的 MT5 测试器 HTML。"),
+    format: t("Choose a UTF-8 CSV, a TradingView trade list or the MT5 tester HTML with its Deals table.", "请选择 UTF-8 CSV、TradingView 成交列表，或含成交表的 MT5 测试器 HTML。"),
+    tv_sheet: t("No list of trades in this workbook. Export it from the Strategy Tester in TradingView, or save the sheet as CSV.",
+      "这个表格里没有成交列表。请从 TradingView 的策略测试器导出，或把那一页另存为 CSV。"),
+    tv_language: t("We could not read these column names. Switch TradingView to English and export the list of trades again.",
+      "认不出这些列名。把 TradingView 切换成英文，再导出一次成交列表。"),
+    tv_layout: t("This list of trades has rows we could not read. Export it again and do not edit it.",
+      "成交列表里有读不懂的行。请重新导出，不要改动文件。"),
+    tv_xlsx: t("This browser cannot open Excel files. Save the List of trades sheet as CSV.",
+      "这个浏览器打不开 Excel 文件。请把成交列表那一页另存为 CSV。"),
+    tv_date: t("The dates mix day-first and month-first order.", "日期里“日在前”和“月在前”混在一起了。"),
+    tv_capital: t("TradingView leaves out the starting capital. We worked it out from the cumulative columns.",
+      "TradingView 的文件不写初始资金，这里按累计盈亏的两列反推。"),
+    tv_open: t("The position still open at the end is left out.", "期末还没平仓的那笔不计入。"),
+    tv_date_order: t("Day and month could not be told apart for certain. Check the dates.", "日和月分不太清，请核对日期。"),
     unsupported: t("Unsupported layout or transaction. Check type and direction or use the sample CSV format.", "无法识别格式或交易。请核对成交类型和方向，或改用示例 CSV 格式。"),
     inconsistent: t("Check chronological order, time zones, cash flows, signed fees and balance totals.", "核对时间顺序、时区、出入金、费用正负号和余额合计。"),
     time: t("Daily tests require a full date and time for each trade.", "按日考核需要每笔交易的完整日期和时间。"),
@@ -365,13 +378,23 @@
     const pending = serial;
     $("source").textContent = t("Reading locally…","正在本地读取…");
     try {
-      const result = file ? await QAReport.read(file) : QAReport.parse(QAReport.samples[0]);
+      let result, notes = [];
+      if (file && /\.(csv|xlsx)$/i.test(file.name)) {
+        if (file.size > QAReport.MAX_BYTES) throw Error("too_large");
+        const trades = await QATradingView.convert(await file.arrayBuffer(), QAReport.decode);
+        if (trades) {
+          result = QAReport.parse(trades.csv);
+          result.format = "TradingView";
+          notes = trades.notes;
+        }
+      }
+      result ||= file ? await QAReport.read(file) : QAReport.parse(QAReport.samples[0]);
       if (pending !== serial) return;
       report = result;
       synthetic = !file;
       $("source").textContent = file ? t("Your local file", "本地文件") : t("Synthetic sample", "模拟样本");
-      $("count").textContent = result.format.toUpperCase()+" · "+fmt(result.count)+t(" closed trades"," 笔平仓");
-      const notes = result.warnings.map(k=>words[k]).filter(Boolean);
+      $("count").textContent = (result.format === "TradingView" ? result.format : result.format.toUpperCase())+" · "+fmt(result.count)+t(" closed trades"," 笔平仓");
+      notes = [...notes, ...result.warnings].map(k=>words[k]).filter(Boolean);
       if (result.count < 30) notes.push(t("Small sample. One trade can dominate.", "样本较少，单笔交易可能显著改变结果。"));
       $("warning").textContent = notes.join(" ");
       draw();

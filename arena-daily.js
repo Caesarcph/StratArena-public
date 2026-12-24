@@ -17,7 +17,7 @@
     "BTC-USD": [t("Crypto", "加密货币"), "BTC/USD", t("Coinbase Exchange · Daily candles, UTC.", "Coinbase Exchange · UTC 自然日。")],
     SPY: [t("US equities", "美股"), "SPY", t("S&P 500 ETF · US sessions, price return only.", "标普 500 ETF · 按美股交易日计算价格收益，不含分红。")],
     GLD: [t("Gold ETF", "黄金 ETF"), "GLD", t("Gold ETF · US sessions, not spot gold.", "SPDR 黄金 ETF · 按美股交易日计算，与现货金价有差异。")],
-    "EURUSD=X": [t("Forex", "外汇"), "EUR/USD", t("Indicative FX closes · No volume. High/low include opening and closing quotes.", "外汇参考收盘价 · 无成交量，高低价范围包含开盘及收盘报价。")]
+    "EURUSD=X": [t("Forex", "外汇"), "EUR/USD", t("Indicative FX closes · No volume. High/low include opening and closing quotes. Yahoo prices a currency date at its start, so a move shown up to 22 December took place on 21 December. This is the same for every model.", "外汇参考收盘价 · 无成交量，高低价范围包含开盘及收盘报价。雅虎的外汇价格是当天开始时的，所以标到 12 月 22 日的涨跌，其实发生在 12 月 21 日。所有模型都一样。")]
   };
   function deskView(parent, data, row) {
     const box = el(parent, "section", null, "dl-desk");

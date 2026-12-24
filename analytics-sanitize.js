@@ -298,7 +298,7 @@ function qaStudyLinkStep(link) {
   }
   if (target.origin !== location.origin) return null;
   if (/^\/ea-pages\/(?:zh\/)?category\/$/.test(target.pathname) && !target.hash) return "tool";
-  if (/^\/(?:zh\/)?(?:trade-review|risk-lab|series|rule-lab|ea-compare)\/$/.test(target.pathname)) {
+  if (/^\/(?:zh\/)?(?:trade-review|risk-lab|series|rule-lab|ea-compare|tools\/grid-martingale-calculator)\/$/.test(target.pathname)) {
     return !target.hash || ["#grid", "#costs", "#sizing", "#kelly", "#recovery", "#simulation", "#report", "#challenge"].includes(target.hash) ? "tool" : null;
   }
   const study = qaStudyPath(target);

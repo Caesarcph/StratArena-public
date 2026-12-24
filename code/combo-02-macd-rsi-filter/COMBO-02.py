@@ -18,7 +18,7 @@ STRATEGY = {'id': 'COMBO-02',
                           'signal AND RSI<30.'],
                 'Exit': ['Bearish crossover, RSI>80, or MACD not above signal while RSI>70.'],
                 'Indicators': ['MACD uses recursive EMA12−EMA26 and EMA9 signal. RSI uses EMA '
-                               'span14 of gains/losses with denominator offset1e-10.'],
+                               'span 14 of gains/losses with denominator offset 1e-10.'],
                 'Inputs': ['macd_fast=12, macd_slow=26, macd_signal=9, rsi_period=14, '
                            'rsi_overbought=70, rsi_oversold=30, rsi_extreme=80.'],
                 'Position sizing': ['100% long or cash.']},
@@ -164,6 +164,10 @@ def _load_prices(source):
         raise ValueError("Prices must be finite and positive.")
     if source.upper().endswith("=X"):
         # Yahoo stamps a currency close with the start of its date, so the close of a day is on the next row.
+        # The row of a day that is still running holds the current price; its open is the price at the start.
+        today = pd.Timestamp.now("UTC").date()
+        if "Open" in frame:
+            frame["Close"] = frame["Close"].where(frame.index.date < today, frame["Open"])
         frame["Close"] = frame["Close"].shift(-1)
         frame = frame.dropna(subset=required)
         if "High" in required:

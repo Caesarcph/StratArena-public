@@ -18,9 +18,9 @@ STRATEGY = {'id': 'MR-04',
  'pseudocode': {'Entry': ['Valid fit, half-life within inclusive[1,30], and current z<−1.5.'],
                 'Exit': ['Exit if z>−.5, the fit becomes invalid, or its half-life leaves the '
                          'allowed range.'],
-                'Indicators': ['OLS slope uses matched covariance/variance normalization. '
-                               'For0<b<1, theta=−log(b), mu=a/(1−b), half-life=log(2)/theta; '
-                               'z uses fitted equilibrium volatility.'],
+                'Indicators': ['OLS slope uses matched covariance/variance normalization. For '
+                               '0<b<1, theta=−log(b), mu=a/(1−b), half-life=log(2)/theta; z '
+                               'uses fitted equilibrium volatility.'],
                 'Inputs': ['lookback=60, entry_std=1.5, exit_std=.5, min_halflife=1, '
                            'max_halflife=30.'],
                 'Position sizing': ['100% long or cash.']},
@@ -170,6 +170,10 @@ def _load_prices(source):
         raise ValueError("Prices must be finite and positive.")
     if source.upper().endswith("=X"):
         # Yahoo stamps a currency close with the start of its date, so the close of a day is on the next row.
+        # The row of a day that is still running holds the current price; its open is the price at the start.
+        today = pd.Timestamp.now("UTC").date()
+        if "Open" in frame:
+            frame["Close"] = frame["Close"].where(frame.index.date < today, frame["Open"])
         frame["Close"] = frame["Close"].shift(-1)
         frame = frame.dropna(subset=required)
         if "High" in required:

@@ -165,7 +165,12 @@ def _load_closes(sources):
         for symbol in sources:
             if symbol.upper().endswith("=X"):
                 # Yahoo stamps a currency close with the start of its date, so the close of a day is on the next row.
-                frame[symbol] = frame[symbol].dropna().shift(-1)
+                # The row of a day that is still running holds the current price; its open is the price at the start.
+                close = frame[symbol]
+                if "Open" in downloaded.columns.get_level_values(levels[0]):
+                    opening = downloaded.xs("Open", axis=1, level=levels[0])[symbol]
+                    close = close.where(frame.index.date < pd.Timestamp.now("UTC").date(), opening)
+                frame[symbol] = close.dropna().shift(-1)
     if isinstance(frame.columns, pd.MultiIndex) or frame.columns.has_duplicates or len(frame.columns) < 2:
         raise ValueError("A basket needs at least two distinct asset columns.")
     if not isinstance(frame.index, pd.DatetimeIndex) or frame.index.hasnans or frame.index.has_duplicates:

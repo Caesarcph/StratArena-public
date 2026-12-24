@@ -3,20 +3,20 @@ import pandas as pd
 STRATEGY = {'id': 'MOM-01',
  'name': 'Time-Series Momentum',
  'tags': ['Momentum', 'Trend'],
- 'summary': 'Target long while the fixed252-observation return is positive.',
- 'description': 'Re-evaluates momentum at every observed close. It has no21-row/monthly '
+ 'summary': 'Long while the return over the past 252 trading days is positive.',
+ 'description': 'Re-evaluates momentum at every observed close. It has no 21-row/monthly '
                 'rebalance scheduler or macro-event filter.',
  'bestOn': 'Long-horizon momentum comparisons',
  'frequency': 'Daily',
  'assetClasses': ['FX', 'Index'],
  'holdingPeriod': 'Months',
  'instruments': ['EURUSD=X', 'SPY', 'GLD', 'USO'],
- 'pseudocode': {'Entry': ['Target1 when momentum>0.'],
-                'Exit': ['Target0 when momentum≤0 or unavailable.'],
-                'Indicators': ['Momentum=close/close252 observations earlier−1.'],
-                'Inputs': ['Fixed lookback252; config does not alter this rule.'],
+ 'pseudocode': {'Entry': ['Target 1 when momentum>0.'],
+                'Exit': ['Target 0 when momentum≤0 or unavailable.'],
+                'Indicators': ['Momentum=close/close 252 observations earlier−1.'],
+                'Inputs': ['Fixed lookback 252; config does not alter this rule.'],
                 'Position sizing': ['100% long or cash.']},
- 'notes': ['252 observations need not equal12 calendar months. No event skip or stateful '
+ 'notes': ['252 observations need not equal 12 calendar months. No event skip or stateful '
            'monthly holding is implemented.'],
  'updated': '2025-01-05',
  'recommendedCompare': ['EURUSD=X', 'SPY', 'GLD']}
@@ -80,6 +80,10 @@ def _load_prices(source):
         raise ValueError("Prices must be finite and positive.")
     if source.upper().endswith("=X"):
         # Yahoo stamps a currency close with the start of its date, so the close of a day is on the next row.
+        # The row of a day that is still running holds the current price; its open is the price at the start.
+        today = pd.Timestamp.now("UTC").date()
+        if "Open" in frame:
+            frame["Close"] = frame["Close"].where(frame.index.date < today, frame["Open"])
         frame["Close"] = frame["Close"].shift(-1)
         frame = frame.dropna(subset=required)
         if "High" in required:

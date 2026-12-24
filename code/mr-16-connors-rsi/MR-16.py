@@ -9,8 +9,8 @@ STRATEGY = {'id': 'MR-16',
  'tags': ['Mean Reversion', 'Oscillator', 'Connors RSI'],
  'summary': 'Combine SMA-based price/streak RSI with an inclusive return rank.',
  'description': 'This Connors-style variant averages price RSI, signed-streak RSI and return '
-                'rank. Corrected RSI maps positive gains without losses to100, losses without '
-                'gains to0, and flat or unavailable windows to50.',
+                'rank. Corrected RSI maps positive gains without losses to 100, losses '
+                'without gains to 0, and flat or unavailable windows to 50.',
  'bestOn': 'Mean reverting ETFs and FX',
  'frequency': 'Daily',
  'assetClasses': ['Index', 'Commodity', 'FX'],
@@ -197,6 +197,10 @@ def _load_prices(source):
         raise ValueError("Prices must be finite and positive.")
     if source.upper().endswith("=X"):
         # Yahoo stamps a currency close with the start of its date, so the close of a day is on the next row.
+        # The row of a day that is still running holds the current price; its open is the price at the start.
+        today = pd.Timestamp.now("UTC").date()
+        if "Open" in frame:
+            frame["Close"] = frame["Close"].where(frame.index.date < today, frame["Open"])
         frame["Close"] = frame["Close"].shift(-1)
         frame = frame.dropna(subset=required)
         if "High" in required:

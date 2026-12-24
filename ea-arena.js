@@ -938,6 +938,9 @@ function renderEADetail(route) {
         </div>
         <h1>${ea.name || (getLang() === "zh" ? "未知 EA" : "Unknown EA")}</h1>
         ${renderEAEvidenceStatus(evidence, isZh, ea.mt5 === true)}
+        ${ea.unread ? `<p class="data-notice warn"><strong>${isZh ? "源码没有读到" : "Source not read"}</strong> <span>${isZh
+          ? "这个 EA 的源码文件我们没能打开，下面的文字是根据名称写的，只是推测。参考之前，请先去 MQL5 看它的源码。"
+          : "We could not open this EA's source file. The text below was written from its name and is a guess. Read the code on MQL5 before you rely on it."}</span></p>` : ""}
         ${renderEAPublishedLinks(ea, isZh)}
         ${renderEASourcePair(ea, isZh)}
         <p class="ea-detail-desc">${ea.description || (getLang() === "zh" ? "暂无描述。" : "No description available.")}</p>
@@ -966,7 +969,8 @@ function eaEvidence(ea, analysis, raw) {
     .map(symbol => [symbol, raw[symbol]]));
   const markets = Object.keys(records).filter(symbol => isReliableBacktest(records[symbol]));
   const attempts = Object.values(records);
-  const state = markets.length ? "tested" : attempts.some(result => result.status === "error" || EA_FAILED_CONVERSION.has(result.quality))
+  const state = markets.length ? "tested" : attempts.some(result => result.quality === "unconfirmed") ? "unconfirmed"
+    : attempts.some(result => result.status === "error" || EA_FAILED_CONVERSION.has(result.quality))
     ? "failed" : attempts.length || raw?.status ? "limited" : "source";
   return { state, records, markets };
 }
@@ -977,12 +981,14 @@ function renderEAEvidenceStatus(evidence, isZh, hasHistoricalMT5) {
     tested: ["已有 Python 小时线模拟", `可比较的品种为 ${markets}。${hasHistoricalMT5 ? "历史 MT5 对照使用单独的批次和执行假设。" : "原生 MT5 执行仍待核验。"}`],
     source: ["仅有源码分析", "本 EA 暂无可参考的回测记录。"],
     failed: ["转换或运行失败", "自动运行没有得到可比较的模拟结果。"],
+    unconfirmed: ["回测已撤下", "我们没法确认回测用的就是这个 EA 自己的规则，所以不再展示它的数字。"],
     limited: ["模拟证据不足", "已记录的模拟结果无法用于比较策略表现。"],
     utility: ["辅助工具", "此工具用于辅助交易或管理仓位，因此不报告独立策略收益。"]
   } : {
     tested: ["Python H1 simulation available", `Comparable markets: ${markets}. ${hasHistoricalMT5 ? "The historical MT5 comparison uses a separate batch and execution assumptions." : "Native MT5 execution remains unverified."}`],
     source: ["Source notes only", "No usable backtest is recorded for this EA."],
     failed: ["Conversion or run failed", "The automated run produced no comparable simulation."],
+    unconfirmed: ["Backtest withdrawn", "We could not confirm that our backtest used this EA's own rules, so its numbers are no longer shown."],
     limited: ["Simulation inconclusive", "The recorded runs provide no comparable performance result."],
     utility: ["Utility", "This tool assists trading or manages positions. A standalone strategy return is not reported."]
   };
@@ -1060,7 +1066,7 @@ function bindEADetail(route) {
     const summary = records[symbol];
     const canvas = market.querySelector("#equity-curve-chart");
     if (!canvas || !EA_MARKETS.includes(symbol) || !isReliableBacktest(summary)) return;
-    fetch(`data/backtest-results/${symbol}/${id}.json`, { cache: "no-cache" })
+    fetch(`${getBasePath()}data/backtest-results/${symbol}/${id}.json`, { cache: "no-cache" })
       .then(response => response.ok ? response.json() : null)
       .then(data => {
         if (!matchesEACurve(summary, data)) return;
@@ -1106,6 +1112,7 @@ const BACKTEST_QUALITY_TEXT = {
   open_position: { en: "The EA opened one position and held it until the end of the test, so there are no closed trades to evaluate; treat the P&L as a single buy-and-hold-like bet.", zh: "这个 EA 开了一笔仓位并一直持有到测试结束，没有已平仓的交易可以评估；盈亏只相当于一笔类似买入持有的单次押注。" },
   few_trades: { en: `Fewer than ${10} trades — too few to judge the strategy.`, zh: `交易少于 ${10} 笔，样本太少，不足以判断策略好坏。` },
   approximated: { en: "This EA relies on a custom indicator the converter could not translate, so the backtest used a placeholder in its place. Its reported metrics are omitted.", zh: "这个 EA 依赖一个转换器无法翻译的自定义指标，回测里用了占位指标代替，本页不展示该次模拟的表现数据。" },
+  unconfirmed: { en: "We could not confirm that the rules in this backtest are the ones in the EA's code, so we no longer show its numbers.", zh: "我们没法确认这次回测用的规则和 EA 源码里的一致，所以不再展示它的数字。" },
   flat: { en: "The equity curve is essentially flat (no real P&L or drawdown); treat these numbers with caution.", zh: "权益曲线几乎是平的（没有实际盈亏和回撤），这些数字请谨慎参考。" }
 };
 
@@ -1169,7 +1176,7 @@ function renderBacktestQualityNote(result, isZh) {
 // Runs whose conversion did not reproduce the EA (no trades because the entry
 // logic was lost, replaced by a placeholder, or the run failed). Their 0.00%
 // figures describe the converter, not the EA, so the metric tiles are hidden.
-const EA_FAILED_CONVERSION = new Set(["error", "unsupported", "approximated", "conversion_issue"]);
+const EA_FAILED_CONVERSION = new Set(["error", "unsupported", "approximated", "conversion_issue", "unconfirmed"]);
 function isReliableBacktest(result) {
   return !!result && result.status === "completed" && result.bar_clock === EA_H1_CLOCK
     && result.quality === "ok" && Number.isInteger(result.total_trades) && result.total_trades > 0

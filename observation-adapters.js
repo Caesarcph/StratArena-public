@@ -163,10 +163,10 @@
       try{
         ensure(typeof fetcher==='function','fetch-unavailable');const raw=await bytes('data/observations/index.json',32768,request.signal),descriptor=parse(raw);
         keys(descriptor,['schemaVersion','method','publishedAt','projection','sourceEvidenceIndexSha256']);ensure(descriptor.schemaVersion===2&&descriptor.method===METHOD,'unsupported-projection');time(descriptor.publishedAt);digest(descriptor.sourceEvidenceIndexSha256);
-        const body=await referenced(descriptor.projection,`data/observations/${digest(descriptor.projection.sha256)}.json`,8*1024*1024,request.signal);
+        const body=await referenced(descriptor.projection,`data/observations/${digest(descriptor.projection.sha256)}.json`,16*1024*1024,request.signal);
         keys(body.source,FINANCIAL.slice(0,3),FINANCIAL.slice(3));ensure((body.season===null)===(!body.source[FINANCIAL[3]]&&!body.source[FINANCIAL[4]]),'season-capability-mismatch');
         const financial=Object.create(null);
-        await Promise.all(Object.entries(body.source).map(async([name,ref])=>{financial[name]=await referenced(ref,name,32*1024*1024,request.signal);}));
+        await Promise.all(Object.entries(body.source).map(async([name,ref])=>{financial[name]=await referenced(ref,name,64*1024*1024,request.signal);}));
         const pairs=await validate(body,descriptor,financial);
         const tools=financial['data/costs/index.json'].tools;
         const methodPins=['cost_scenarios.py','build_cost_rankings.py'].map(name=>{const tool=tools?.[name];ensure(tool?.path===`data/costs/tools/${name}`,'missing-rank-method');return digest(tool.sha256);});

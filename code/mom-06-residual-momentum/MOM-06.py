@@ -20,11 +20,11 @@ STRATEGY = {'id': 'MOM-06',
                 'Indicators': ['r=one-row close return; residual=r−SMA60(r). Sum '
                                'momentum_lookback−skip_period residuals after shifting them '
                                'skip_period rows.'],
-                'Inputs': ['momentum_lookback=252, skip_period=21; trailing mean fixed60; '
+                'Inputs': ['momentum_lookback=252, skip_period=21; trailing mean fixed 60; '
                            'beta_window=252 is accepted but unused.'],
                 'Position sizing': ['100% long or cash.']},
- 'notes': ['Default full indicator history first exists at zero-based row311. This proxy does '
-           'not remove market exposure or establish alpha.'],
+ 'notes': ['Default full indicator history first exists at zero-based row 311. This proxy '
+           'does not remove market exposure or establish alpha.'],
  'updated': '2025-06-01',
  'recommendedCompare': ['GLD', 'USO']}
 
@@ -124,6 +124,10 @@ def _load_prices(source):
         raise ValueError("Prices must be finite and positive.")
     if source.upper().endswith("=X"):
         # Yahoo stamps a currency close with the start of its date, so the close of a day is on the next row.
+        # The row of a day that is still running holds the current price; its open is the price at the start.
+        today = pd.Timestamp.now("UTC").date()
+        if "Open" in frame:
+            frame["Close"] = frame["Close"].where(frame.index.date < today, frame["Open"])
         frame["Close"] = frame["Close"].shift(-1)
         frame = frame.dropna(subset=required)
         if "High" in required:

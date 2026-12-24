@@ -11,7 +11,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function (root) {
   "use strict";
   const MODEL = "synthetic-daily-target-v3";
-  const LIMITS = Object.freeze({ indexBytes: 24 * 1024 * 1024, compressedIndexBytes: 17 * 1024 * 1024,
+  const LIMITS = Object.freeze({ indexBytes: 48 * 1024 * 1024, compressedIndexBytes: 32 * 1024 * 1024,
     performanceBytes: 64 * 1024 * 1024,
     manifestBytes: 8 * 1024 * 1024, objectBytes: 128 * 1024 * 1024,
     compressedBytes: 128 * 1024 * 1024, totalRecordBytes: 256 * 1024 * 1024, recordChunks: 4096 });

@@ -271,8 +271,8 @@
       const uncompressedBytes = Number(meta.indexRaw);
       const count = Number(meta.indexRecords);
       if (!/^[0-9a-f]{64}$/.test(sha256) ||
-          !Number.isSafeInteger(compressedBytes) || compressedBytes <= 0 || compressedBytes > 17 * 1024 * 1024 ||
-          !Number.isSafeInteger(uncompressedBytes) || uncompressedBytes <= 0 || uncompressedBytes > 24 * 1024 * 1024 ||
+          !Number.isSafeInteger(compressedBytes) || compressedBytes <= 0 || compressedBytes > 32 * 1024 * 1024 ||
+          !Number.isSafeInteger(uncompressedBytes) || uncompressedBytes <= 0 || uncompressedBytes > 48 * 1024 * 1024 ||
           !Number.isSafeInteger(count) || count < 1) fail("Invalid archive reference");
       const response = await fetch(`/data/evidence/indexes/${sha256}.json.gz`,
         { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });

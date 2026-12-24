@@ -9,7 +9,6 @@ const DATA_FILES = {
   eaAnalysis: "data/ea_analysis.json",
   eaAnalysisDir: "data/ea-analysis",
   eaBacktestIndex: "data/backtest_results_index.json",
-  home: "data/home.json",
   metricsExt: "data/metrics_ext.json"
 };
 const FAVORITES_KEY = "favorites";
@@ -133,6 +132,7 @@ document.addEventListener("DOMContentLoaded", () => {
   init().catch((err) => {
     console.error(err);
     const app = document.getElementById("app");
+    if (PRERENDERED_PAGES.has(app.dataset.prerender)) return; // Readable without the data.
     app.innerHTML = `<section class="section"><h2>${t("common.failed_load_title")}</h2><p>${t("common.failed_load_desc")}</p></section>`;
   });
 });
@@ -174,6 +174,7 @@ function waitForChartLib(timeoutMs = 8000) {
 }
 
 async function init() {
+  if (openWrittenHome(document.getElementById("app"), getRoute())) return;
   await Promise.all([loadData(), waitForChartLib()]);
   ensureChartLib();
   initFavorites();
@@ -245,7 +246,7 @@ function loadEAKey(key) {
         // Keep the fields the slim index decides: analysed flag, category (from the
         // code analysis, as on the static pages) and blow-up risk.
         const slim = new Map(store.eaCatalog.map((ea) => [ea.id, ea]));
-        const indexOnly = ["analyzed", "category", "facts", "blowup", "bf", "bm", "bp", "bt", "h1", "mt5", "h1Stats", "mt5Stats"];
+        const indexOnly = ["analyzed", "category", "facts", "unread", "blowup", "bf", "bm", "bp", "bt", "h1", "mt5", "h1Stats", "mt5Stats"];
         store.eaCatalog = catalog.map((ea) => {
           const extra = slim.get(ea.id);
           if (!extra) return ea;
@@ -302,25 +303,6 @@ function ensureMetricsExt() {
     });
 }
 
-// Home charts use a small pre-computed file (scripts/build_light_data.py)
-// instead of three full equity files.
-let homeChartsState = "idle";
-
-function ensureHomeCharts() {
-  if (homeChartsState !== "idle") return Promise.resolve();
-  homeChartsState = "loading";
-  return fetchJson(DATA_FILES.home)
-    .then((payload) => {
-      store.homeCharts = Array.isArray(payload?.charts) ? payload.charts : null;
-    })
-    .catch(() => {
-      store.homeCharts = null;
-    })
-    .then(() => {
-      homeChartsState = "done";
-    });
-}
-
 function hasLivePerformanceData() {
   const strategies = store.performance?.strategies || {};
   return Object.values(strategies).some(
@@ -373,9 +355,6 @@ function requiredEquitySymbols(route) {
   const params = route.params;
   const instrument = params.get("instrument");
   switch (route.page) {
-    case "home":
-      // Pre-computed home charts make the full equity files unnecessary.
-      return store.homeCharts && store.homeCharts.length ? [] : [defaultInstrument(), "SPY", "GLD", "EURUSD=X"];
     case "arena":
     case "favorites":
       // Leaderboards only need the pre-computed metrics.
@@ -418,7 +397,8 @@ function queueRenderAfterEquity(symbol) {
 async function fetchJson(path) {
   // "no-cache" revalidates with the server (ETag) instead of re-downloading
   // unchanged files on every visit.
-  const res = await fetch(path, { cache: "no-cache" });
+  // 404.html serves this app at any depth, so paths start at the site root.
+  const res = await fetch(`${getBasePath()}${path}`, { cache: "no-cache" });
   if (!res.ok) {
     throw new Error(`Failed to load ${path}`);
   }
@@ -468,7 +448,7 @@ function strategySlug(strategy) {
 // selections) and should not be indexed.
 // Tool views whose content only exists after JavaScript runs; search engines
 // saw them as empty ("soft 404"), so keep them out of the index.
-const NOINDEX_PAGES = new Set(["favorites", "compare", "ea-ranking", "lab"]);
+const NOINDEX_PAGES = new Set(["not-found", "favorites", "compare", "ea-ranking", "lab"]);
 // App views with a static, fully rendered version (scripts/generate_static_pages.py).
 const STATIC_TWINS = {
   start: "start/",
@@ -505,7 +485,7 @@ function hasStaticTwin(page) {
 // fall through to the home page while its canonical pointed at itself, which
 // Google reported as "Duplicate without user-selected canonical".
 const APP_PAGES = new Set([
-  "home", "arena", "strategies", "favorites", "strategy", "compare", "research", "methodology", "changelog",
+  "home", "not-found", "arena", "strategies", "favorites", "strategy", "compare", "research", "methodology", "changelog",
   "ea-arena", "ea-detail", "ea-ranking", "lab", "about", "privacy-policy", "terms", "faq"
 ]);
 // Query params that identify a page; everything else (filters, windows,
@@ -531,6 +511,9 @@ function buildCanonicalUrl(route) {
     return null;
   }
   const base = new URL(getBasePath(), window.location.origin);
+  if (route.page === "not-found") {
+    return null; // A missing address has no canonical version.
+  }
   if (route.page === "home" || (!APP_PAGES.has(route.page) && !hasStaticTwin(route.page))) {
     return base.toString();
   }
@@ -646,6 +629,14 @@ function getPageMeta(route) {
 }
 
 function updatePageMeta(route, canonicalUrl) {
+  const robots = NOINDEX_PAGES.has(route.page) ? "noindex, follow" : "index, follow";
+  ensureMetaTag("robots").setAttribute("content", robots);
+  if (route.page === "not-found") {
+    document.querySelector('link[rel="canonical"]')?.remove();
+    return;
+  }
+  ensureCanonicalLink().setAttribute("href", canonicalUrl || window.location.href);
+  if (PRERENDERED_PAGES.has(route.page)) return; // Its title and description are in the HTML.
   const meta = getPageMeta(route);
   if (meta?.title) {
     document.title = meta.title;
@@ -661,10 +652,6 @@ function updatePageMeta(route, canonicalUrl) {
     const tag = document.querySelector(selector);
     if (tag) tag.setAttribute("content", value);
   }
-  const canonicalTag = ensureCanonicalLink();
-  canonicalTag.setAttribute("href", canonicalUrl || window.location.href);
-  const robotsTag = ensureMetaTag("robots");
-  robotsTag.setAttribute("content", NOINDEX_PAGES.has(route.page) ? "noindex, follow" : "index, follow");
 }
 
 function initTheme() {
@@ -804,6 +791,27 @@ function destroyCharts() {
   portfolioRiskChart = null;
 }
 
+const PRERENDERED_PAGES = new Set(["home", "not-found"]);
+
+// This file holds the English home page only, and only until another view replaces it.
+function openWrittenHome(app, route) {
+  if (route.page !== "home" || (getLang() !== "zh" && app.dataset.prerender === "home")) return false;
+  window.location.replace(`${getBasePath()}${getLang() === "zh" ? "zh/" : ""}`);
+  return true;
+}
+
+// Keep the content that came with the HTML and add what depends on this visitor.
+function showWrittenPage(app, route) {
+  const slot = app.querySelector("[data-recent-slot]");
+  if (slot && typeof renderRecentlyViewed === "function") slot.innerHTML = renderRecentlyViewed();
+  if (route.page === "not-found") {
+    app.querySelectorAll("[data-open-search]").forEach((button) => {
+      button.onclick = () => openSearch();
+    });
+  }
+  if (typeof window.afterRender === "function") window.afterRender(route);
+}
+
 function registerChart(chart) {
   charts.push(chart);
 }
@@ -815,26 +823,18 @@ function render() {
   if (normalized.redirected) {
     return;
   }
-  const launch = document.getElementById("pro-launch");
-  if (launch) {
-    launch.hidden = route.page !== "home" || launch.dataset.dismissed === "yes";
-    launch.querySelector("button").setAttribute("aria-label", getLang() === "zh" ? "关闭会员公告" : "Dismiss Pro announcement");
-  }
+  const app = document.getElementById("app");
+  // The home and not-found pages are written into the HTML by scripts/home_pages.py.
+  if (openWrittenHome(app, route)) return;
   highlightNav(route.page);
   updatePageMeta(route, normalized.canonicalUrl);
-
-  const app = document.getElementById("app");
   if (!store.strategies.length) {
     showLoading(app, route, `<section class="section"><h2>${t("common.loading")}</h2></section>`);
     return;
   }
 
-  if (route.page === "home" && homeChartsState !== "done") {
-    const pendingHref = window.location.href;
-    showLoading(app, route, `<section class="section page-loading"><div class="loading-spinner" aria-hidden="true"></div><p>${t("common.loading")}</p></section>`);
-    ensureHomeCharts().then(() => {
-      if (window.location.href === pendingHref) render();
-    });
+  if (PRERENDERED_PAGES.has(route.page)) {
+    showWrittenPage(app, route);
     return;
   }
 
@@ -932,9 +932,6 @@ function render() {
     case "faq":
       app.innerHTML = renderFaq();
       break;
-    default:
-      app.innerHTML = renderHome();
-      bindHome();
   }
   if (typeof window.afterRender === "function") {
     window.afterRender(route);
@@ -991,6 +988,9 @@ function getRoute() {
     page = "research";
     alias = true;
   }
+  if (!page && document.body.dataset.shell === "missing") {
+    page = "not-found";
+  }
   return { page: page || "home", params, fromPath: fromPath && !hasPageParam, alias };
 }
 
@@ -1023,10 +1023,15 @@ function buildCompareShareUrl(instrument, windowLabel, strategies) {
   return url.toString();
 }
 
+// App views without their own header entry belong to one of these.
+const NAV_PARENT = {
+  "ea-detail": "ea-arena", "ea-ranking": "ea-arena", strategies: "arena", strategy: "arena", compare: "arena", lab: "arena"
+};
+
 function highlightNav(page) {
-  const activePage = page;
   document.querySelectorAll(".site-nav a").forEach((link) => {
-    link.classList.toggle("active", link.dataset.route === activePage);
+    const route = link.dataset.route;
+    link.classList.toggle("active", Boolean(route) && (route === page || route === NAV_PARENT[page]));
   });
 }
 
@@ -1039,404 +1044,8 @@ function defaultWindow() {
   return "1Y";
 }
 
-const HOME_ICONS = {
-  arena: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V10M10 19V5M16 19v-7M22 19H2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  ea: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 3v4M9 13h.01M15 13h.01M9 16.5h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  ranking: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
-  compare: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 4-6 5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 21h18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
-};
-
-const HOME_ROADMAP = [
-  { key: "home.roadmap_item_heatmaps", done: true },
-  { key: "home.roadmap_item_attribution", done: true },
-  { key: "home.roadmap_item_search", done: true },
-  { key: "home.roadmap_item_uploads", done: false },
-  { key: "home.roadmap_item_intraday", done: false },
-  { key: "home.roadmap_item_regime", done: false }
-];
-
 function formatScore(value) {
   return Number.isFinite(value) ? value.toFixed(1) : "—";
-}
-
-function renderHome() {
-  const instrument = defaultInstrument();
-  const window = defaultWindow();
-  const topRows = buildLeaderboard(instrument, window)
-    .sort((a, b) => b.metrics.arenaScore - a.metrics.arenaScore)
-    .slice(0, 5);
-  const updates = store.changelog.slice(0, 5);
-  const researchArticles = sortResearchArticles(getResearchArticles());
-  const homeArticles = researchArticles.filter((article) => Number.isInteger(article.homeFeaturedOrder))
-    .sort((a, b) => a.homeFeaturedOrder - b.homeFeaturedOrder);
-  const zhPrefix = getLang() === "zh" ? "zh/" : "";
-  const marketCount = (store.performance.instruments || []).filter(
-    (item) => !store.strategies.some((s) => s.portfolioSymbol === item.symbol)
-  ).length;
-  const observedDates = Object.values(store.performance.marketData || {})
-    .map((market) => market.asOf).filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value || "")).sort();
-  const updated = observedDates.length ? (observedDates[0] === observedDates[observedDates.length - 1]
-    ? observedDates[0] : `${observedDates[0]} – ${observedDates[observedDates.length - 1]}`) : null;
-  const recentHtml = typeof renderRecentlyViewed === "function" ? renderRecentlyViewed() : "";
-  const explore = [
-    { href: `/${zhPrefix}arena/`, icon: HOME_ICONS.arena, title: t("nav.arena"), desc: t("home.explore_arena_desc") },
-    { href: getLang() === "zh" ? "/ea-pages/zh/category/" : "/ea-pages/category/", icon: HOME_ICONS.ea, title: t("nav.ea_arena"), desc: t("home.ea_promo_desc", { count: store.eaCatalog.length }) },
-    { href: `/${zhPrefix}ea-ranking/`, icon: HOME_ICONS.ranking, title: t("nav.ea_ranking"), desc: t("home.explore_ranking_desc") },
-    { href: `/${zhPrefix}compare/`, icon: HOME_ICONS.compare, title: t("nav.compare"), desc: t("home.explore_compare_desc") }
-  ];
-
-  const features = ["market", "claims", "events", "famous", "code", "versus", "github", "tools"].map((key) => ({
-    href: `/${zhPrefix}${key}/`, kind: t(`home.feat_${key}_kind`), title: t(`nav.${key}`), desc: t(`home.feat_${key}_desc`)
-  }));
-
-  return `
-    <section class="hero">
-      <div class="hero-copy">
-        <div class="eyebrow">${t("home.hero_eyebrow")}</div>
-        <h1>${t("meta.site_name")}</h1>
-        <p>${t("home.hero_desc")}</p>
-        <nav class="home-tasks" aria-label="${t("home.tasks")}">
-          <a href="${explore[1].href}" data-qa-pro="home"><strong>${t("home.task_ea")}</strong><small>${t("home.task_ea_hint")}</small></a>
-          <a href="/${zhPrefix}trade-review/#simulation" data-qa-pro="home"><strong>${t("home.task_report")}</strong><small>${t("home.task_report_hint")}</small></a>
-          <a href="/${zhPrefix}rule-lab/" data-qa-pro="home"><strong>${t("home.task_rules")}</strong><small>${t("home.task_rules_hint")}</small></a>
-        </nav>
-        <div class="home-task-links">
-          <a href="/${zhPrefix}research-desk/">${t("home.research_desk")}</a>
-          <a href="/${zhPrefix}arena/">${t("home.explore_arena")}</a>
-          <a href="/${zhPrefix}start/">${t("home.research_guide")}</a>
-          <a href="/${zhPrefix}daily/">${t("home.daily_sample")}</a>
-        </div>
-        <button class="hero-search" type="button" onclick="openSearch()">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.2 13.2 L17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <span>${t("search.hero_placeholder")}</span>
-          <kbd>/</kbd>
-        </button>
-      </div>
-      <div class="hero-panel">
-        <h3>${t("home.at_a_glance")}</h3>
-        <div class="hero-stats">
-          <a class="hero-stat" href="/${zhPrefix}strategies/"><strong>${store.strategies.length}</strong><span>${t("home.stat_strategies")}</span></a>
-          <a class="hero-stat" href="${explore[1].href}"><strong>${store.eaCatalog.length.toLocaleString()}</strong><span>${t("home.stat_eas")}</span></a>
-          <a class="hero-stat" href="/${zhPrefix}arena/"><strong>${marketCount}</strong><span>${t("home.stat_markets")}</span></a>
-          <a class="hero-stat" href="/${zhPrefix}research/"><strong>${researchArticles.length}</strong><span>${t("home.stat_articles")}</span></a>
-        </div>
-        <div class="hero-panel-foot">
-          <span class="status-dot ${!hasLivePerformanceData() ? "warn" : typeof isPerformanceStale === "function" && isPerformanceStale() ? "stale" : "ok"}" aria-hidden="true"></span>
-          ${updated ? t("home.data_as_of", { date: updated }) : t("home.daily_backtest")}
-          <span class="muted">· ${t("home.data_source")}: yfinance</span>
-        </div>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="section-header">
-        <div>
-          <h2>${t("home.latest_research_title")}</h2>
-          <p>${t("home.latest_research_desc")}</p>
-        </div>
-        <a class="button ghost small" href="/${zhPrefix}research/">${t("common.view_all")}</a>
-      </div>
-      <div class="card-grid article-grid">
-        ${homeArticles.map(renderArticleCard).join("")}
-      </div>
-    </section>
-
-    <section class="section home-practice" aria-label="${t("home.practice_title")} · Quant Arena Pro">
-      <div class="home-practice-free">
-        <h2>${t("home.practice_title")}</h2>
-        <p>${t("home.practice_lead")}</p>
-        <a href="/${zhPrefix}research-checks/">${t("home.practice_quiz")}</a>
-        <a href="/${zhPrefix}ea-compare/">${t("home.practice_pair")}</a>
-        <a href="/${zhPrefix}rule-lab/#case-cost">${t("home.practice_fees")}</a>
-        <a href="/${zhPrefix}daily/">${t("home.practice_brief")}</a>
-      </div>
-      <div class="home-practice-library">
-        <h2>${t("home.library_title")}</h2>
-        <p>${t("home.library_lead")}</p>
-        <a href="/${zhPrefix}pro/range-lab/" data-qa-pro="home">${t("home.library_range")}</a>
-        <a href="/${zhPrefix}pro/open-gap-audit/" data-qa-pro="home">${t("home.library_gap")}</a>
-        ${document.getElementById("pro-launch")?.hasAttribute("data-replay-demo") ? `
-          <a href="/${zhPrefix}pro/#demo" data-qa-pro="home">${t("home.library_sample")}</a>
-          <a href="/${zhPrefix}pro/#member-tools" data-qa-pro="home">${t("home.library_plans")}</a>` : `
-          <a href="/${zhPrefix}pro/#studies" data-qa-pro="home">${t("home.library_overview")}</a>`}
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="section-title">
-        <h2>${t("home.features_title")}</h2>
-        <p class="muted">${t("home.features_desc")}</p>
-      </div>
-      <div class="feature-grid">
-        ${features
-          .map(
-            (item) => `
-          <a class="feature-card" href="${item.href}">
-            <span class="feature-kind">${item.kind}</span>
-            <span class="feature-title">${item.title}<span class="explore-arrow" aria-hidden="true">→</span></span>
-            <span class="feature-desc">${item.desc}</span>
-          </a>`
-          )
-          .join("")}
-      </div>
-    </section>
-
-    ${recentHtml}
-
-    <section class="section">
-      <div class="explore-grid">
-        ${explore
-          .map(
-            (item) => `
-          <a class="explore-card" href="${item.href}">
-            <span class="explore-icon">${item.icon}</span>
-            <span class="explore-title">${item.title}<span class="explore-arrow" aria-hidden="true">→</span></span>
-            <span class="explore-desc">${item.desc}</span>
-          </a>`
-          )
-          .join("")}
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="quick-links">
-        <span class="quick-links-label">${t("home.more_tools")}</span>
-        <a class="quick-link" href="?page=lab">${t("nav.lab")}</a>
-        <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}signals/">${t("nav.signals")}</a>
-        <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}heatmap/">${t("nav.heatmap")}</a>
-        <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}reports/">${t("nav.reports")}</a>
-        <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}glossary/">${t("nav.glossary")}</a>
-        <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}ai-arena/seasons/#my-challenge">${getLang() === "zh" ? "你对战 AI" : "You vs AI"}</a>
-        <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}ai-arena/seasons/#daily-league">${getLang() === "zh" ? "每日 AI 模拟赛" : "Daily AI league"}</a>
-        <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}ai-arena/seasons/#model-match">${getLang() === "zh" ? "AI 模型对决" : "AI model matchups"}</a>
-        <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}ai-arena/">${t("nav.ai_arena")}</a>
-        <a class="quick-link" href="/${getLang() === "zh" ? "zh/" : ""}frameworks/">${t("nav.frameworks")}</a>
-      </div>
-    </section>
-
-    <section class="section split">
-      <div class="card">
-        <div class="card-head">
-          <h3>${t("home.top_strategies_title", { window, instrument })}</h3>
-          <a class="link small-link" href="?page=arena&instrument=${encodeURIComponent(instrument)}&window=${window}">${t("common.view_all")} →</a>
-        </div>
-        <ol class="rank-list">
-          ${topRows
-            .map(
-              (row, index) => `
-            <li>
-              <span class="rank-badge rank-${index + 1}">${index + 1}</span>
-              <a class="rank-name" href="?page=strategy&id=${row.strategy.id}&instrument=${encodeURIComponent(instrument)}&window=${window}">
-                <strong>${row.strategy.id}</strong> ${row.strategy.name}
-              </a>
-              <span class="rank-score" title="${t("arena.score")}">${formatScore(row.metrics.arenaScore)}</span>
-              <span class="rank-return ${row.metrics.totalReturn >= 0 ? "pos" : "neg"}">${formatPercent(row.metrics.totalReturn)}</span>
-            </li>`
-            )
-            .join("")}
-        </ol>
-      </div>
-      <div class="card">
-        <div class="card-head">
-          <h3>${t("home.latest_updates_title")}</h3>
-          <a class="link small-link" href="/${zhPrefix}changelog/">${t("common.view_all")} →</a>
-        </div>
-        <ul class="update-list">
-          ${updates
-            .map(
-              (entry) => `
-            <li>
-              <time>${entry.date}</time>
-              <span>${tc(entry.title)}</span>
-            </li>`
-            )
-            .join("")}
-        </ul>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="section-header">
-        <div>
-          <h2>${t("home.top_leaderboards_title")}</h2>
-          <p>${t("home.top_leaderboards_desc")}</p>
-        </div>
-      </div>
-      <div class="home-chart-grid">
-        <div class="chart-card">
-          <div class="chart-header">
-            <div>
-              <strong>${t("home.chart_spy_1y_title")}</strong>
-              <div class="muted">${t("home.chart_spy_1y_desc")}</div>
-            </div>
-          </div>
-          <div class="chart-body">
-            <canvas id="home-chart-spy-1y"></canvas>
-          </div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-header">
-            <div>
-              <strong>${t("home.chart_spy_5y_title")}</strong>
-              <div class="muted">${t("home.chart_spy_5y_desc")}</div>
-            </div>
-          </div>
-          <div class="chart-body">
-            <canvas id="home-chart-spy-5y"></canvas>
-          </div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-header">
-            <div>
-              <strong>${t("home.chart_gld_1y_title")}</strong>
-              <div class="muted">${t("home.chart_gld_1y_desc")}</div>
-            </div>
-          </div>
-          <div class="chart-body">
-            <canvas id="home-chart-gld-1y"></canvas>
-          </div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-header">
-            <div>
-              <strong>${t("home.chart_eurusd_1y_title")}</strong>
-              <div class="muted">${t("home.chart_eurusd_1y_desc")}</div>
-            </div>
-          </div>
-          <div class="chart-body">
-            <canvas id="home-chart-eurusd-1y"></canvas>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="section-header">
-        <div>
-          <h2>${t("home.learn_method_title")}</h2>
-          <p>${t("home.learn_method_desc")}</p>
-        </div>
-      </div>
-      <div class="card-grid">
-        <a class="card link-card" href="/${zhPrefix}methodology/">
-          <div class="eyebrow">${t("nav.methodology")}</div>
-          <h3>${t("home.methodology_card_title")}</h3>
-          <p>${t("home.methodology_card_desc")}</p>
-        </a>
-        <a class="card link-card" href="/${zhPrefix}about/">
-          <div class="eyebrow">${t("nav.about")}</div>
-          <h3>${t("home.about_card_title")}</h3>
-          <p>${t("home.about_card_desc")}</p>
-        </a>
-        <a class="card link-card" href="/${zhPrefix}faq/">
-          <div class="eyebrow">${t("nav.faq")}</div>
-          <h3>${t("home.faq_card_title")}</h3>
-          <p>${t("home.faq_card_desc")}</p>
-        </a>
-      </div>
-    </section>
-
-    <section class="section">
-      <details class="home-roadmap">
-        <summary>${t("home.priority_upgrades_title")}</summary>
-        <p>${t("home.priority_upgrades_desc")}</p>
-          <ul class="roadmap-list">
-            ${HOME_ROADMAP.map(
-              (item) => `<li class="${item.done ? "done" : ""}"><span class="roadmap-status">${item.done ? t("home.roadmap_shipped") : t("home.roadmap_planned")}</span>${t(item.key)}</li>`
-            ).join("")}
-          </ul>
-      </details>
-    </section>
-  `;
-}
-
-function bindHome() {
-  drawHomeCharts();
-}
-
-function drawHomeCharts() {
-  const chartConfigs = [
-    { id: "home-chart-spy-1y", instrument: "SPY", window: "1Y" },
-    { id: "home-chart-spy-5y", instrument: "SPY", window: "5Y" },
-    { id: "home-chart-gld-1y", instrument: "GLD", window: "1Y" },
-    { id: "home-chart-eurusd-1y", instrument: "EURUSD=X", window: "1Y" }
-  ];
-
-  chartConfigs.forEach((config) => {
-    drawHomeChart(config.id, config.instrument, config.window);
-  });
-}
-
-function homeChartData(canvasId, instrument, window) {
-  const precomputed = (store.homeCharts || []).find((chart) => chart.id === canvasId);
-  if (precomputed) {
-    return {
-      labels: precomputed.dates,
-      series: precomputed.series.map((item) => ({ id: item.id, values: item.values }))
-    };
-  }
-  const leaderboard = buildLeaderboard(instrument, window)
-    .sort((a, b) => b.metrics.arenaScore - a.metrics.arenaScore)
-    .slice(0, 5);
-  if (!leaderboard.length) return null;
-  const baseSeries = sliceSeries(getSeries(leaderboard[0].strategy.id, instrument), window);
-  return {
-    labels: baseSeries.dates,
-    series: leaderboard.map((row) => ({
-      id: row.strategy.id,
-      values: normalizeSeries(sliceSeries(getSeries(row.strategy.id, instrument), window)).strategy
-    }))
-  };
-}
-
-function drawHomeChart(canvasId, instrument, window) {
-  const ctx = document.getElementById(canvasId);
-  const chartData = ctx ? homeChartData(canvasId, instrument, window) : null;
-  if (!chartData || !chartData.series.length) return;
-
-  const labels = chartData.labels;
-  const datasets = chartData.series.map((item, index) => {
-    return {
-      label: item.id,
-      data: item.values,
-      borderColor: palette(index),
-      backgroundColor: "transparent",
-      borderWidth: 2,
-      pointRadius: 0,
-      tension: 0.25
-    };
-  });
-
-  registerChart(
-    new Chart(ctx, {
-      type: "line",
-      data: { labels, datasets },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        interaction: { mode: "index", intersect: false },
-        plugins: {
-          legend: {
-            position: "bottom",
-            labels: {
-              boxWidth: 10,
-              font: { size: 10 },
-              padding: 8
-            }
-          }
-        },
-        scales: {
-          y: { type: "linear" },
-          x: {
-            ticks: {
-              maxTicksLimit: 6,
-              font: { size: 9 }
-            }
-          }
-        }
-      }
-    })
-  );
 }
 
 function renderArena(route) {
@@ -2565,7 +2174,8 @@ function buildResearchUrl(slug) {
 
 function renderArticleMeta(article) {
   const asOf = article.dataAsOf ? (getLang() === "zh" ? `数据截至 ${article.dataAsOf}` : `Data as of ${article.dataAsOf}`) : "";
-  const parts = [article.date, article.readTime, article.category, asOf].filter(
+  const revised = article.updated > article.date ? `${getLang() === "zh" ? "更新于" : "Updated"} ${article.updated}` : "";
+  const parts = [article.date, revised, article.readTime, article.category, asOf].filter(
     Boolean
   );
   return parts.length ? `<div class="article-meta">${parts.join(" • ")}</div>` : "";
@@ -2599,9 +2209,12 @@ function renderArticleCard(article) {
   `;
 }
 
-// A paragraph is a string; a bullet list is an array of strings. **bold** is supported.
+// A paragraph is a string; a bullet list is an array of strings. **bold**, `code` and [links](/to/site/pages/) are supported.
 function contentInline(text) {
-  return escapeHtml(String(text ?? "")).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+  return escapeHtml(String(text ?? ""))
+    .replace(/\[([^[\]]+)\]\((\/(?!\/)[A-Za-z0-9_./#-]*)\)/g, '<a href="$2">$1</a>')
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
 }
 
 function renderContentBlock(block) {

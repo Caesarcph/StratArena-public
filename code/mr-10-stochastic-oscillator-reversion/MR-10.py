@@ -5,7 +5,7 @@ STRATEGY = {'id': 'MR-10',
  'name': 'Stochastic Oscillator Reversion',
  'mode': 'single',
  'tags': ['Mean Reversion', 'Oscillator'],
- 'summary': 'Buy an oversold close-range stochastic K and exit above50 or at 20 bars.',
+ 'summary': 'Buy an oversold close-range stochastic K and exit above 50 or at 20 bars.',
  'description': 'This is a close-only stochastic approximation. D is calculated but does not '
                 'confirm trades; its period contributes to warmup.',
  'bestOn': 'Range-bound markets',
@@ -138,6 +138,10 @@ def _load_prices(source):
         raise ValueError("Prices must be finite and positive.")
     if source.upper().endswith("=X"):
         # Yahoo stamps a currency close with the start of its date, so the close of a day is on the next row.
+        # The row of a day that is still running holds the current price; its open is the price at the start.
+        today = pd.Timestamp.now("UTC").date()
+        if "Open" in frame:
+            frame["Close"] = frame["Close"].where(frame.index.date < today, frame["Open"])
         frame["Close"] = frame["Close"].shift(-1)
         frame = frame.dropna(subset=required)
         if "High" in required:

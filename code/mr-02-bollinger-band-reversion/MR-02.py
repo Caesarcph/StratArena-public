@@ -19,11 +19,11 @@ STRATEGY = {'id': 'MR-02',
                 'Indicators': ['SMA20 ±2 sample standard deviations; '
                                'bandwidth=(upper−lower)/middle, compared with its 20-row '
                                'SMA.'],
-                'Inputs': ['period=20, num_std=2, max_hold=10; decisions start at row40 with '
+                'Inputs': ['period=20, num_std=2, max_hold=10; decisions start at row 40 with '
                            'defaults.'],
                 'Position sizing': ['100% long or cash.']},
  'notes': ['Above-average bandwidth need not be rising. Two-standard-deviation bands do not '
-           'guarantee95% price coverage.'],
+           'guarantee 95% price coverage.'],
  'updated': '2025-06-01',
  'recommendedCompare': ['SPY', 'GLD']}
 
@@ -130,6 +130,10 @@ def _load_prices(source):
         raise ValueError("Prices must be finite and positive.")
     if source.upper().endswith("=X"):
         # Yahoo stamps a currency close with the start of its date, so the close of a day is on the next row.
+        # The row of a day that is still running holds the current price; its open is the price at the start.
+        today = pd.Timestamp.now("UTC").date()
+        if "Open" in frame:
+            frame["Close"] = frame["Close"].where(frame.index.date < today, frame["Open"])
         frame["Close"] = frame["Close"].shift(-1)
         frame = frame.dropna(subset=required)
         if "High" in required:
