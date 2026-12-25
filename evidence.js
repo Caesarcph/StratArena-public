@@ -256,6 +256,16 @@
     follow();
   }
 
+  // Older records live in sealed files the index lists by checksum.
+  async function sealedRecords(ref) {
+    if (!/^[0-9a-f]{64}$/.test(ref.sha256) || !(ref.compressedBytes > 0 && ref.compressedBytes <= 32 * 1024 * 1024) ||
+        !(ref.uncompressedBytes > 0 && ref.uncompressedBytes <= 48 * 1024 * 1024)) fail("Invalid history reference");
+    const response = await fetch(`/data/evidence/history/${ref.sha256}.json.gz`,
+      { credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });
+    if (!response.ok || !response.body) fail("History unavailable");
+    return verifiedJson(await bounded(response.body, ref.compressedBytes, "Compressed size mismatch"), ref);
+  }
+
   async function openRevisions() {
     if (revisionButton.disabled) return;
     if (revisionOutput.childElementCount) {
@@ -279,12 +289,15 @@
       if (!response.ok || !response.body) fail("Archive unavailable");
       const bytes = await bounded(response.body, compressedBytes, "Compressed size mismatch");
       const index = await verifiedJson(bytes, { sha256, compressedBytes, uncompressedBytes });
-      if (index?.schemaVersion !== 2 || !Array.isArray(index.corrections) || index.corrections.length !== count ||
-          index.corrections.some(item => !item || typeof item !== "object" || Array.isArray(item))) {
+      if (index?.schemaVersion !== 2 || !Array.isArray(index.corrections)) fail("Invalid correction records");
+      const older = [];
+      for (const ref of JSON.parse(meta.indexHistory || "[]")) older.push(...(await sealedRecords(ref)).corrections);
+      const corrections = [...older, ...index.corrections];
+      if (corrections.length !== count || corrections.some(item => !item || typeof item !== "object" || Array.isArray(item))) {
         fail("Invalid correction records");
       }
       if (!globalThis.QAEvidenceHistory) await loadScript("/evidence-history.js?v=20261219desk1");
-      selectRevision = globalThis.QAEvidenceHistory.render(revisionOutput, index.corrections, zh, revisionPreset);
+      selectRevision = globalThis.QAEvidenceHistory.render(revisionOutput, corrections, zh, revisionPreset);
       revisionButton.disabled = false;
       toggleHistory();
       revisionState.textContent = text("Index verified. Filters work on this device.", "索引校验通过。筛选仅在本机进行。");

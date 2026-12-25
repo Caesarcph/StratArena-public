@@ -11,6 +11,7 @@ const DATA_FILES = {
   eaBacktestIndex: "data/backtest_results_index.json",
   metricsExt: "data/metrics_ext.json"
 };
+const CHART_LIB = "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js";
 const FAVORITES_KEY = "favorites";
 const CATEGORY_TOP_COUNT = 5;
 const TRADING_DAYS = 252;
@@ -129,13 +130,14 @@ let portfolioChart = null;
 let portfolioRiskChart = null;
 
 document.addEventListener("DOMContentLoaded", () => {
-  init().catch((err) => {
-    console.error(err);
-    const app = document.getElementById("app");
-    if (PRERENDERED_PAGES.has(app.dataset.prerender)) return; // Readable without the data.
-    app.innerHTML = `<section class="section"><h2>${t("common.failed_load_title")}</h2><p>${t("common.failed_load_desc")}</p></section>`;
-  });
+  // Let the other scripts bind first: the written pages render at once.
+  setTimeout(() => init().catch(showLoadError));
 });
+
+function showLoadError(err) {
+  console.error(err);
+  document.getElementById("app").innerHTML = `<section class="section"><h2>${t("common.failed_load_title")}</h2><p>${t("common.failed_load_desc")}</p></section>`;
+}
 
 function ensureChartLib() {
   if (typeof window.Chart !== "undefined") return;
@@ -159,44 +161,65 @@ function ensureChartLib() {
   };
 }
 
-// Chart.js loads async so it never blocks the app scripts; wait for it (or
-// give up after a few seconds) before the first render.
-function waitForChartLib(timeoutMs = 8000) {
+// Only the views with charts load Chart.js; give up on it after a few seconds.
+function loadChartLib(timeoutMs = 8000) {
   if (typeof window.Chart !== "undefined") return Promise.resolve();
-  const tag = document.getElementById("chartjs");
-  if (!tag || window.__chartFailed) return Promise.resolve();
   return new Promise((resolve) => {
-    const done = () => resolve();
-    tag.addEventListener("load", done, { once: true });
-    tag.addEventListener("error", done, { once: true });
-    setTimeout(done, timeoutMs);
-  });
+    const tag = document.createElement("script");
+    tag.src = CHART_LIB;
+    tag.onload = resolve;
+    tag.onerror = resolve;
+    setTimeout(resolve, timeoutMs);
+    document.head.appendChild(tag);
+  }).then(ensureChartLib);
 }
 
 async function init() {
-  if (openWrittenHome(document.getElementById("app"), getRoute())) return;
-  await Promise.all([loadData(), waitForChartLib()]);
-  ensureChartLib();
+  const route = getRoute();
+  if (openWrittenHome(document.getElementById("app"), route) || normalizeRoute(route).redirected) return;
   initFavorites();
   bindGlobal();
-  render();
-  window.addEventListener("popstate", render);
+  window.addEventListener("popstate", () => showRoute().catch(showLoadError));
+  await showRoute();
 }
 
-async function loadData() {
-  const [strategies, performance, changelog, eaIndex] = await Promise.all([
+// The home and not-found pages are written into the HTML and need no data.
+// They load the lists for search and recent visits; every other view loads all.
+async function showRoute() {
+  if (!PRERENDERED_PAGES.has(getRoute().page)) await loadData();
+  render();
+}
+
+let listsLoad = null;
+let dataLoad = null;
+
+function loadLists() {
+  listsLoad = listsLoad || Promise.all([
     fetchJson(DATA_FILES.strategies),
-    fetchJson(DATA_FILES.performance),
-    fetchJson(DATA_FILES.changelog),
     // Slim EA list (ids, names, categories, ratings); the full catalog with
     // descriptions is only fetched on EA detail pages.
     fetchJson(DATA_FILES.eaIndex).catch(() => fetchJson(DATA_FILES.eaCatalog).catch(() => []))
-  ]);
+  ]).then(([strategies, eaIndex]) => {
+    store.strategies = strategies.strategies || [];
+    if (Array.isArray(eaIndex)) store.eaCatalog = eaIndex;
+  }).catch((err) => {
+    listsLoad = null; // The next search or view tries again.
+    throw err;
+  });
+  return listsLoad;
+}
 
-  store.strategies = strategies.strategies || [];
-  store.performance = performance || { instruments: [], windows: [] };
-  store.changelog = changelog.entries || [];
-  if (Array.isArray(eaIndex)) store.eaCatalog = eaIndex;
+function loadData() {
+  dataLoad = dataLoad || Promise.all([
+    fetchJson(DATA_FILES.performance), fetchJson(DATA_FILES.changelog), loadLists(), loadChartLib()
+  ]).then(([performance, changelog]) => {
+    store.performance = performance || { instruments: [], windows: [] };
+    store.changelog = changelog.entries || [];
+  }).catch((err) => {
+    dataLoad = null;
+    throw err;
+  });
+  return dataLoad;
 }
 
 // EA pages load only what they need:
@@ -555,12 +578,21 @@ function buildCanonicalUrl(route) {
   return base.toString();
 }
 
+// The published article data has no text (see scripts/public_content.py), so
+// an old ?page=research&slug= link goes to the article's own page.
+function isArticleWithoutText(route) {
+  const slug = route.page === "research" ? route.params.get("slug") : null;
+  const article = slug ? getResearchArticle(slug) : null;
+  return Boolean(article && !article.sections);
+}
+
 function normalizeRoute(route) {
   const canonicalUrl = buildCanonicalUrl(route);
   // Pages the app does not render (static-only sections, unknown values) are
   // sent to their static page or the home page instead of showing the home
   // page under a different URL.
-  const shouldRedirect = (route.fromPath || route.alias || !APP_PAGES.has(route.page)) && canonicalUrl;
+  const staticOnly = !APP_PAGES.has(route.page) || isArticleWithoutText(route);
+  const shouldRedirect = (route.fromPath || route.alias || staticOnly) && canonicalUrl;
   if (shouldRedirect && canonicalUrl !== window.location.href) {
     let target = canonicalUrl;
     const lang = route.params.get("lang");
@@ -803,7 +835,7 @@ function openWrittenHome(app, route) {
 // Keep the content that came with the HTML and add what depends on this visitor.
 function showWrittenPage(app, route) {
   const slot = app.querySelector("[data-recent-slot]");
-  if (slot && typeof renderRecentlyViewed === "function") slot.innerHTML = renderRecentlyViewed();
+  if (slot && typeof showRecentVisits === "function") showRecentVisits(slot);
   if (route.page === "not-found") {
     app.querySelectorAll("[data-open-search]").forEach((button) => {
       button.onclick = () => openSearch();
@@ -828,13 +860,13 @@ function render() {
   if (openWrittenHome(app, route)) return;
   highlightNav(route.page);
   updatePageMeta(route, normalized.canonicalUrl);
-  if (!store.strategies.length) {
-    showLoading(app, route, `<section class="section"><h2>${t("common.loading")}</h2></section>`);
+  if (PRERENDERED_PAGES.has(route.page)) {
+    showWrittenPage(app, route);
     return;
   }
 
-  if (PRERENDERED_PAGES.has(route.page)) {
-    showWrittenPage(app, route);
+  if (!store.strategies.length) {
+    showLoading(app, route, `<section class="section"><h2>${t("common.loading")}</h2></section>`);
     return;
   }
 

@@ -467,6 +467,7 @@ class EvidenceBuildV2:
         return ref
 
     def activate(self, performance, wfo_choices, write_performance, fail_at=None, strategy_metadata=None):
+        from evidence_records import split
         from strategy_evidence import active_snapshot, restore_active_snapshot, archive_snapshot, compare_previous_snapshot
         if set(self.statuses) != set(self.declared) or not self.runs:
             raise ValueError("Every declared pair needs a resolved status and at least one verified run")
@@ -517,6 +518,9 @@ class EvidenceBuildV2:
             else:
                 verify_v2(directory / "manifest.json", root=self.root)
                 os.replace(directory, destination)
+        if previous.get("history"):
+            index["history"] = previous["history"]
+        index = split(self.root, index, self.generated_at)
         index["storage"] = storage_report(self.data)
         performance["evidenceIndexFile"] = "data/evidence/index.json"
         performance["evidenceRunIds"] = {sid: {symbol: ref["runId"] for symbol, ref in markets.items()} for sid, markets in self.runs.items()}

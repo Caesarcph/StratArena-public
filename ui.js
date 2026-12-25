@@ -153,6 +153,15 @@ function renderRecentlyViewed() {
     </section>`;
 }
 
+// The names of recent strategies and EAs need the lists.
+function showRecentVisits(slot) {
+  if (!loadRecentVisits().length) return;
+  loadLists().then(() => {
+    slot.innerHTML = renderRecentlyViewed();
+    bindRecentlyViewed();
+  }).catch((err) => console.warn("Recent visits unavailable", err));
+}
+
 function bindRecentlyViewed() {
   const button = document.querySelector("[data-clear-recent]");
   if (!button) return;
@@ -180,7 +189,7 @@ function isPerformanceStale() {
 }
 
 function renderDataNotice(page) {
-  if (!PERFORMANCE_PAGES.has(page)) return "";
+  if (!store.performance || !PERFORMANCE_PAGES.has(page)) return "";
   if (typeof hasLivePerformanceData !== "function") return "";
   if (!hasLivePerformanceData()) {
     return `
@@ -207,8 +216,9 @@ function renderDataNotice(page) {
 
 function updateFooterMeta() {
   const meta = document.getElementById("footer-meta");
-  if (!meta) return;
-  const updated = store.performance?.updated;
+  // The home page has this line in its HTML and does not load the results.
+  if (!meta || !store.performance) return;
+  const updated = store.performance.updated;
   const parts = [];
   if (updated) parts.push(t("footer.data_updated", { date: updated }));
   parts.push(t("footer.counts", { strategies: store.strategies.length, eas: (store.eaCatalog || []).length }));
@@ -390,7 +400,8 @@ function renderSearchResults(query) {
   const groups = buildSearchResults(query);
   searchResults = [];
   if (!groups.length) {
-    container.innerHTML = `<div class="search-empty">${t("search.no_results", { query: uiEscape(query) })}</div>`;
+    const text = store.strategies.length ? t("search.no_results", { query: uiEscape(query) }) : t("common.loading");
+    container.innerHTML = `<div class="search-empty">${text}</div>`;
     return;
   }
   container.innerHTML = groups
@@ -449,6 +460,9 @@ function openSearch(initialQuery = "") {
   searchActive = 0;
   input.value = initialQuery;
   renderSearchResults(initialQuery);
+  if (!store.strategies.length) {
+    loadLists().then(() => renderSearchResults(input.value)).catch((err) => console.warn("Search lists unavailable", err));
+  }
   requestAnimationFrame(() => input.focus());
 }
 
@@ -620,7 +634,6 @@ function afterRender(route) {
   if (app && notice && !app.querySelector(".data-notice")) {
     app.insertAdjacentHTML("afterbegin", notice);
   }
-  if (page === "home") bindRecentlyViewed();
   recordRecentVisit(route);
   window.dispatchEvent(new Event("scroll"));
 }
