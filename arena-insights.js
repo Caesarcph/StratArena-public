@@ -24,7 +24,8 @@
         continue;
       }
       const settled = r.settlement <= cutoff && Number.isFinite(r.marketReturn) && r.marketReturn >= -1;
-      rows.push({date: r.date, execution: r.execution, entries: r.entries, move: settled ? r.marketReturn : null});
+      rows.push({date: r.date, execution: r.execution, settlement: r.settlement,
+        entries: r.entries, move: settled ? r.marketReturn : null});
     }
     return rows;
   }
@@ -119,7 +120,46 @@
     return stats;
   }
 
-  const api = Object.freeze({consensus, profile, pair});
+  function slot(row, key) {
+    if (key === "passive" || !Object.hasOwn(row.entries, key)) return "not_entered";
+    if (call(row, key)) return "accepted";
+    const status = row.entries[key]?.status;
+    return ["late", "unavailable", "unconfirmed", "not_submitted"].includes(status) ? status : "invalid";
+  }
+
+  // The recap uses results known at the snapshot date. Profiles still stop at their selected signal.
+  function roundResults(data, key = null) {
+    return through(data).map((row, i, rows) => {
+      const {date, execution, settlement, move} = row;
+      const previous = rows[i - 1];
+      const gap = previous && previous.execution < date ? previous.execution : null;
+      const status = key === null ? null : slot(row, key);
+      const action = key === null ? null : call(row, key);
+      const {keys, missing} = key === null ? votes(row) : {
+        keys: action ? [key] : [], missing: !action && status !== "not_entered" ? [key] : []
+      };
+      const correct = move === null || !keys.length ? null : keys.filter(k => hit(call(row, k), move)).length;
+      return {date, execution, settlement, move, gap, status, action, correct, total: keys.length, absent: missing.length};
+    });
+  }
+
+  function resultsCsv(data) {
+    if (!["BTC-USD", "SPY", "GLD", "EURUSD=X"].includes(data?.symbol)) throw Error("Unknown market");
+    const lines = ["market,signal,execution,settlement,participant,status,action,hit"];
+    for (const row of through(data)) {
+      for (const key of Object.keys(row.entries).sort()) {
+        // Export only constrained tokens and scores. Never include free-form provider text or price moves.
+        if (key === "passive" || !/^[a-z][a-z0-9_-]{0,31}$/.test(key)) continue;
+        const action = call(row, key);
+        const score = action && row.move !== null ? Number(hit(action, row.move)) : "";
+        lines.push([data.symbol, row.date, row.execution, row.settlement, key,
+          slot(row, key), action, score].join(","));
+      }
+    }
+    return lines.join("\r\n") + "\r\n";
+  }
+
+  const api = Object.freeze({consensus, profile, pair, roundResults, resultsCsv});
   root.arenaInsights = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(globalThis);

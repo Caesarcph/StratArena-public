@@ -84,14 +84,140 @@
       team?.manager.reason || t("Evaluates research, risk and fees.", "综合研究、风控与交易成本决定仓位。"));
     if (!entry) el(box, "p", t("The team starts with the Dec 20 BTC signal and Dec 21 ETF and FX signals. Earlier calls stay locked.",
       "团队从 12 月 20 日的 BTC 信号、12 月 21 日的 ETF 和外汇信号起参赛。更早的轮次已锁定。"));
-    if (entry && !team) el(box, "p", t("Incomplete or late role sequence. No directional credit.", "角色回执不完整或超时，本场不计命中。"));
+    if (entry && !team) el(box, "p", absence(entry.status, "desk") + t(" No score for this round.", "本场不计分。"));
     const demo = el(box, "details", null, "dt-trial");
     el(demo, "summary", t("SPY rehearsal · outside standings", "SPY 试跑记录 · 不计分"));
     el(demo, "p", t("Using the Dec 18 candle, Kronos projected +0.126%, Chronos −0.103% and DeepSeek leaned long. Claude allowed discretion. The manager chose cash because fees and the negative mean outweighed the bullish evidence. Tested after the round was locked. No performance is attributed.",
       "使用 12 月 18 日收盘数据。Kronos 预测 +0.126%，Chronos 预测 −0.103%，DeepSeek 偏多。Claude 放行，经理认为负向预测和换仓成本抵消了看多依据，最终空仓。试跑在封盘后进行，不计入成绩。"));
   }
 
-  function render(snapshot, symbol = "BTC-USD") {
+  function absence(status, key) {
+    if (status === "not_entered") return t("Not yet in the league.", "本轮尚未加入联赛。");
+    if (status === "unconfirmed") return t("Attempt recorded, but no reply was confirmed.", "有尝试记录，未确认收到回复。");
+    if (status === "not_submitted") return t("No submission recorded before the deadline.", "截止前没有提交记录。");
+    if (status === "late") return t("The reply arrived after the deadline.", "回复到达时已截止。");
+    if (key === "grok") return t("No free provider connected.", "未接入免费通道。");
+    return t("No eligible reply recorded.", "没有符合条件的回执。");
+  }
+
+  function historyView(parent, data, select, focus) {
+    const math = globalThis.arenaInsights;
+    if (!math?.roundResults) return null;
+    const panel = el(parent, "section", null, "dl-history");
+    panel.id = "daily-results";
+    const head = el(panel, "div", null, "dl-head");
+    el(head, "h3", t("Round history", "逐场回看"));
+    const pick = el(head, "select");
+    pick.setAttribute("aria-label", t("Review a participant", "选择回看对象"));
+    pick.add(new Option(t("Independent models", "全部独立模型"), ""));
+    for (const [key, name] of Object.entries(labels)) pick.add(new Option(name, key));
+    pick.value = focus;
+    const legend = el(panel, "p", null, "dr-legend");
+    const strip = el(panel, "div", null, "dr-strip");
+    strip.setAttribute("role", "group");
+    strip.setAttribute("aria-label", t("Signal dates and direction hits", "信号日与方向命中情况"));
+    const controls = el(panel, "div", null, "dr-controls");
+    const detail = el(panel, "div", null, "dr-detail");
+    detail.setAttribute("aria-live", "polite");
+    const gap = el(panel, "p", null, "dr-gap");
+    const pageSize = 5;
+    const slots = Array.from({length: Math.min(pageSize, data.rounds.length)}, () => {
+      const button = el(strip, "button");
+      button.type = "button";
+      const date = el(button, "span");
+      const bar = el(button, "i");
+      bar.setAttribute("aria-hidden", "true");
+      const fill = el(bar, "i");
+      return {button, date, fill, value: el(button, "strong")};
+    });
+    let results, first = Math.max(0, data.rounds.length - pageSize);
+    function go(index) {
+      select.value = results[index].date;
+      select.onchange();
+    }
+    function control(text, label, fn) {
+      const button = el(controls, "button", text);
+      button.type = "button";
+      button.setAttribute("aria-label", label);
+      button.onclick = fn;
+      return button;
+    }
+    const older = control("‹", t("Earlier rounds", "更早的场次"), () => go(first - 1));
+    const last = control(t("Last settled", "最近结算"), t("Last settled round", "最近已结算场次"),
+      () => go(results.findLastIndex(r => r.move !== null)));
+    const latest = control(t("Latest", "最新信号"), t("Latest signal", "最新信号"), () => go(results.length - 1));
+    const newer = control("›", t("Later rounds", "更晚的场次"), () => go(Math.min(results.length - 1, first + 2 * pageSize - 1)));
+    const foot = el(panel, "div", null, "dr-foot");
+    const note = el(foot, "details");
+    el(note, "summary", t("How to read the results · CSV", "如何看赛果 · 导出 CSV"));
+    const link = el(foot, "a", t("Link to this round", "本场链接"));
+    el(note, "p", t("A flat close counts as cash. Missing calls earn no hit. Results use settlements through ",
+      "持平算空仓命中，缺席不计入分母。赛果统计截至 ") + data.date +
+      t(". Select QA Desk separately. The CSV includes all participants in this market. A blank hit means no scored decision.",
+        "。团队单独查看。CSV 包含本市场所有参赛者，命中栏留空表示未计分。"));
+    const save = el(note, "button", t("Download market results (CSV)", "下载本市场全部赛果（CSV）"));
+    save.type = "button";
+    save.onclick = () => {
+      const a = document.createElement("a");
+      a.download = "QA-rounds-" + data.symbol.replace("=", "_") + "-" + data.date + ".csv";
+      a.href = URL.createObjectURL(new Blob([math.resultsCsv(data)], {type: "text/csv;charset=utf-8"}));
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    function score(r) {
+      if (r.correct !== null) return pick.value ? (r.correct ? t("Hit", "命中") : t("Miss", "未中")) : r.correct + "/" + r.total;
+      if (r.status === "not_entered") return "—";
+      return r.total ? t("Pending", "待结") : t("Absent", "缺席");
+    }
+    function update() {
+      const index = results.findIndex(r => r.date === select.value);
+      if (index < 0 || results.length !== data.rounds.length) {
+        panel.hidden = true;
+        return;
+      }
+      panel.hidden = false;
+      if (index < first) first = Math.max(0, index - pageSize + 1);
+      if (index >= first + pageSize) first = index - pageSize + 1;
+      for (const [i, slot] of slots.entries()) {
+        const r = results[first + i];
+        slot.button.onclick = () => go(first + i);
+        slot.button.setAttribute("aria-pressed", String(first + i === index));
+        slot.button.setAttribute("aria-label", r.date + " · " + (r.status === "not_entered" ? absence(r.status) : score(r)));
+        slot.date.textContent = r.date.slice(5).replace("-", "/");
+        slot.value.textContent = score(r);
+        slot.fill.style.width = r.correct === null ? "0%" : 100 * r.correct / r.total + "%";
+        slot.button.classList.toggle("dr-open", r.correct === null);
+      }
+      older.disabled = first === 0;
+      newer.disabled = first + pageSize >= results.length;
+      last.disabled = !results.some(r => r.move !== null);
+      latest.disabled = index === results.length - 1;
+      const r = results[index];
+      link.href = "#daily-results/" + data.symbol + "/" + r.date + (pick.value ? "/" + pick.value : "");
+      detail.replaceChildren();
+      el(detail, "b", r.date);
+      if (pick.value && !r.action) {
+        el(detail, "span", absence(r.status, pick.value) + t(" No score.", "本场不计分。"));
+      } else {
+        el(detail, "span", r.action ? (r.action === "long" ? t("Long", "持有") : t("Cash", "空仓")) :
+          r.total + t(" calls", " 份有效判断") + " · " + r.absent + t(" absent", " 个缺席"));
+        el(detail, "span", r.move === null ? t("Awaiting close on ", "等待收盘结算 ") + r.settlement :
+          t("Settled ", "结算日 ") + r.settlement + " · " + t("Market ", "标的 ") + pct(r.move));
+      }
+      gap.hidden = !r.gap;
+      gap.textContent = r.gap ? t("No signal round was recorded for ", "该交易日没有信号记录，未补录判断 ") + r.gap : "";
+    }
+    pick.onchange = () => {
+      results = math.roundResults(data, pick.value || null);
+      legend.textContent = pick.value ? t("Direction by signal day. Select a date to see the call.", "按信号日查看方向命中情况。点日期看当时的判断。") :
+        t("Direction hits / valid calls. Select a signal day to review.", "方向命中数 / 有效判断数。点信号日看当时的判断。");
+      update();
+    };
+    pick.onchange();
+    return {pick, update};
+  }
+
+  function render(snapshot, symbol = "BTC-USD", focus = "", signal = "") {
     const data = symbol === "BTC-USD" ? snapshot : snapshot.markets[symbol];
     if (data.schema !== 1 || data.symbol !== symbol || data.feeBps !== 10 || !data.rounds.length)
       throw new Error("Bad daily snapshot");
@@ -103,6 +229,7 @@
     const label = el(head, "label", t("Signal day ", "信号日 "));
     const select = el(label, "select");
     for (const row of data.rounds.slice().reverse()) select.add(new Option(row.date, row.date));
+    if (signal) select.value = signal;
     const nav = el(root, "div", null, "dl-markets");
     nav.setAttribute("role", "group");
     nav.setAttribute("aria-label", t("Markets", "切换市场"));
@@ -114,11 +241,12 @@
       btn.setAttribute("aria-pressed", String(id === symbol));
       el(btn, "span", caption);
       el(btn, "b", ticker);
+      el(btn, "span", (id === "BTC-USD" ? snapshot : snapshot.markets[id]).date, "dl-stamp");
       btn.onclick = () => {
         const wasOpen = root.querySelector(".dl-comparison").open;
-        render(snapshot, id);
+        render(snapshot, id, history?.pick.value);
         root.querySelector(".dl-comparison").open = wasOpen;
-        root.querySelector('[aria-pressed="true"]').focus({preventScroll: true});
+        root.querySelector('.dl-markets [aria-pressed="true"]').focus({preventScroll: true});
       };
     }
     el(root, "p", markets[symbol][2] + (symbol === "BTC-USD" ? "" :
@@ -141,12 +269,14 @@
       const row = matrixBody.insertRow();
       el(row, "th", name.split(" ·")[0]);
       for (const m of all) {
-        const decision = m.rounds.at(-1).entries[key]?.action;
+        const slot = m.rounds.at(-1).entries[key];
+        const decision = slot?.status === "accepted" ? slot.action : null;
         const cell = row.insertCell();
         cell.textContent = decision ? (decision === "long" ? t("L", "持") : t("C", "空")) : "—";
         if (decision) cell.className = "dl-" + decision;
       }
     }
+    const history = historyView(root, data, select, focus);
     const area = el(root, "div");
     function showConsensus(row) {
       const math = globalThis.arenaInsights;
@@ -229,7 +359,7 @@
         }
         if (r.status !== "accepted") {
           el(line, "strong", t("Absent", "缺席"));
-          el(card, "p", key === "grok" ? t("No free provider connected.", "未接入免费通道。") : t("No eligible reply recorded.", "没有符合条件的回执。"));
+          el(card, "p", absence(r.status, key));
           continue;
         }
         const up = r.action === "long";
@@ -248,7 +378,10 @@
       el(audit, "p", t("Operator records, not provider signatures. Timestamps in UTC.", "运营方记录，未经供应商签名。时间为 UTC。"));
       el(audit, "pre", JSON.stringify(row, null, 2));
     }
-    select.onchange = decisions;
+    select.onchange = () => {
+      history?.update();
+      decisions();
+    };
     decisions();
     el(root, "h3", t("Account snapshot · ", "账户快照 · ") + data.date);
     el(root, "p", t("Latest completed candle for every account. Changing the round above only changes the decision cards.",
@@ -282,13 +415,38 @@
         "Chronos-T5-Tiny 用收盘收益预测第二期回报，SmolLM2 根据收盘收益判断方向。Gemini 网页版一次接收多场独立赛题，不提供其他选手答案。Kronos 取 17 条路径的收益中位数，Qwen 与 DeepSeek-R1 蒸馏版各自交换两次选项顺序比较词元分数，各自分数为正时选择持有。其余大模型直接二选一。分数与自报信心不能当作可比较的概率。仅供研究，不真实下单。")
     ]) el(method, "p", p);
   }
+  function openRound(snapshot) {
+    const [target, symbol, signal, focus = "", ...other] = location.hash.split("/");
+    if (target !== "#daily-results" || !symbol) return false;
+    const data = symbol === "BTC-USD" ? snapshot : snapshot.markets?.[symbol];
+    if (Object.hasOwn(markets, symbol) && data?.rounds.some(r => r.date === signal) &&
+        (!focus || Object.hasOwn(labels, focus)) && !other.length) {
+      render(snapshot, symbol, focus, signal);
+    } else {
+      render(snapshot);
+      const panel = document.getElementById("daily-results");
+      if (panel) {
+        const warning = el(panel, "p", t("This link has no matching round. Showing the latest BTC signal.",
+          "未找到链接中的场次，当前显示最新 BTC 信号。"), "dr-gap");
+        panel.prepend(warning);
+      }
+    }
+    document.getElementById("daily-results")?.scrollIntoView();
+    return true;
+  }
+
   async function start() {
     const packed = document.getElementById("daily-snapshot");
-    if (packed) return render(JSON.parse(packed.textContent));
-    const result = await fetch("/data/ai_daily.json", {cache: "no-cache"});
-    if (!result.ok) throw new Error("Daily data unavailable");
-    render(await result.json());
-    if (["#daily-team", "#my-challenge", "#consensus"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
+    let snapshot;
+    if (packed) snapshot = JSON.parse(packed.textContent);
+    else {
+      const result = await fetch("/data/ai_daily.json", {cache: "no-cache"});
+      if (!result.ok) throw new Error("Daily data unavailable");
+      snapshot = await result.json();
+    }
+    if (!openRound(snapshot)) render(snapshot);
+    window.addEventListener("hashchange", () => openRound(snapshot));
+    if (["#daily-team", "#my-challenge", "#consensus", "#daily-results"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
   }
   start().catch(() => {
     root.textContent = t("Daily data unavailable. See the separate rule replay below.", "每日赛数据暂不可用。下方为独立规则回放。");
