@@ -110,3 +110,40 @@
   if ("ResizeObserver" in window) new ResizeObserver(() => plot(current)).observe(canvas);
   else window.addEventListener("resize", () => plot(current));
 })();
+
+// Only fixed summaries are public. Adjust costs without fitting a different pair.
+(() => {
+  "use strict";
+  const root = document.getElementById("ea-demo");
+  if (!root) return;
+  const zh = document.documentElement.lang.startsWith("zh");
+  const rules = Array.from(root.querySelectorAll("[data-ea-rule]"));
+  const costs = Array.from(root.querySelectorAll("[data-ea-cost]"));
+  let choice = rules[0], fee = 2;
+  function draw() {
+    const d = choice.dataset;
+    const train = Number(d.trainNet) - (fee - 2) * Number(d.trainCount);
+    const test = Number(d.testNet) - (fee - 2) * Number(d.testCount);
+    const set = (name,value) => { root.querySelector("[data-ea-"+name+"]").textContent = value; };
+    const signed = n => n < 0 ? "−"+Math.abs(n) : (n ? "+" : "")+n;
+    for (const button of rules) button.setAttribute("aria-pressed",String(choice===button));
+    for (const button of costs) button.setAttribute("aria-pressed",String(fee===Number(button.dataset.eaCost)));
+    set("pair",choice.textContent+" · "+(zh ? "回看 "+d.lookback+" 根，持有 "+d.hold+" 根" : d.lookback+" bars back, hold "+d.hold));
+    set("nt",d.trainCount+(zh?" 笔":" trades"));
+    set("nv",d.testCount+(zh?" 笔":" trades"));
+    for (const [part,amount] of [["train",train],["test",test]]) {
+      set(part,signed(amount));
+      root.querySelector("[data-ea-"+part+"]").classList.toggle("et-loss",amount<0);
+    }
+    const summary = test < 0 && train > 0 ?
+      (zh ? "训练盈利，检验亏损。" : "The training gain turned into a holdout loss.") :
+      test > 0 ? (zh ? "检验期仍盈利，样本只包含 "+d.testCount+" 笔交易。" :
+        "The holdout stayed positive across just "+d.testCount+" trades.") :
+      (zh ? "两段都没有盈利。" : "Neither window was profitable.");
+    set("verdict",(zh ? "往返成本 "+fee+" 格。" : "Round-trip cost of "+fee+" ticks. ")+summary);
+  }
+  for (const button of rules) button.onclick = () => { choice=button; draw(); };
+  for (const button of costs) button.onclick = () => { fee=Number(button.dataset.eaCost); draw(); };
+  draw();
+  root.querySelector(".et-inputs").hidden=false;
+})();
