@@ -71,12 +71,16 @@
     return result();
   }
 
+  const independent = ["openai","anthropic","kronos","qwen","deepseek","google","grok","chronos","smol"];
+  function validTrio(keys) {
+    return Array.isArray(keys) && keys.length === 3 && new Set(keys).size === 3 &&
+      Array.from(keys).every(key => independent.includes(key));
+  }
+
   // Run the two vote thresholds through the same cash, fee and timing logic as other funds.
   function trio(data, index, keys, math) {
-    const independent = ["openai","anthropic","google","kronos","qwen","chronos","deepseek","smol","grok"];
     if (!Array.isArray(data?.rounds) || !Number.isInteger(index) || index < 0 || index >= data.rounds.length ||
-        !Array.isArray(keys) || keys.length !== 3 || new Set(keys).size !== 3 ||
-        !Array.from(keys).every(key => independent.includes(key)) || !math?.fundWindow) return null;
+        !validTrio(keys) || !math?.fundWindow) return null;
     const ballots = [];
     const rounds = [];
     for (const row of data.rounds.slice(0,index+1)) {
@@ -97,6 +101,18 @@
       missed:current.filter(b => !b.full).length,
       disagreements:current.filter(b => b.full && b.count === 2).length};
   }
+  // Version 1 is the member team's settings-only import format. Never serialize a snapshot.
+  function teamSetup(symbol, keys, threshold) {
+    if (!["BTC-USD","SPY","GLD","EURUSD=X"].includes(symbol) ||
+        !["two","three"].includes(threshold) || !validTrio(keys)) throw Error("Invalid team");
+    const weights = Object.fromEntries(independent.map(key => [key, Number(keys.includes(key))]));
+    return {
+      version:1, symbol,
+      settings:{weights, capital:100000, coverage:1, threshold:threshold==="two" ? .6 : 1,
+        maxDrawdown:null, veto:null, rival:"desk"}
+    };
+  }
+  arenaPaired.teamSetup = teamSetup;
   arenaPaired.trio = trio;
 
   root.arenaPaired = arenaPaired;

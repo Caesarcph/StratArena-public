@@ -297,6 +297,29 @@
     const content = el(box, "div");
     content.setAttribute("aria-live", "polite");
     const upgrade = el(box,"div",null,"df-upgrade");
+    if (typeof globalThis.arenaPaired?.teamSetup === "function") {
+      const transfer = el(upgrade,"div",null,"df-transfer");
+      const save = el(transfer,"button",t("Download team setup","下载组队方案"));
+      save.type = "button";
+      const instructions = el(transfer,"details");
+      el(instructions,"summary",t("How to import in Pro","如何导入 Pro"));
+      el(instructions,"p",t("In Pro, open the model desk → Build your AI team → Import. Choose the JSON file. It carries your market, three equal weights and the vote rule. Full participation is required. Two votes use 60%, unanimity 100%.",
+        "在 Pro 模型研究看板打开「自定义 AI 团队」→「导入」，选择 JSON 文件。方案包含市场、三个等权模型和投票门槛。覆盖率为 100%，两票通过对应 60%，全票通过对应 100%。"));
+      el(instructions,"p",t("Starts at $100,000 with no veto or drawdown stop. Pro replays the available history, not a saved date or balance. Results can differ after gaps or new sessions.",
+        "初始模拟资金 10 万美元，默认关闭否决与回撤限制。文件不含回看日期和净值。Pro 按当前可用历史重算，缺报或新增场次可能导致差异。"));
+      const notice = el(upgrade,"small");
+      notice.setAttribute("role","status");
+      save.onclick = () => {
+        if (pick.value !== "trio" || !box.isConnected) return;
+        const file = globalThis.arenaPaired.teamSetup(data.symbol,state.keys,state.threshold);
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:"application/json"}));
+        link.download = "QA-team-"+data.symbol.replace("=","_")+"-"+state.threshold+".json";
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+        notice.textContent = t("Setup only · Import the JSON in Pro to replay.","仅含方案 · 在 Pro 导入 JSON 后重新回放。");
+      };
+    }
     el(upgrade,"p",t("Want one model to veto a trade? Pro lets you adjust weights, coverage and drawdown limits.",
       "想让某个模型拥有否决权？Pro 可以设置模型权重、最低投票覆盖率和回撤限制。"));
     el(upgrade,"a",t("Explore Pro team controls →","查看 Pro 组队功能 →")).href = zh ? "/zh/pro/#member-tools" : "/pro/#member-tools";
@@ -307,6 +330,8 @@
       launch.hidden = custom;
       editor.hidden = !custom;
       upgrade.hidden = !custom;
+      const notice = upgrade.querySelector("[role=status]");
+      if (notice) notice.textContent = "";
       let f, base;
       if (custom) {
         const run = globalThis.arenaPaired.trio(data,index,state.keys,globalThis.arenaInsights);
