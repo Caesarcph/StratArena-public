@@ -46,7 +46,7 @@ function qaAnalyticsContext(value) {
 }
 
 const QA_CASE_TARGETS = Object.freeze({team:"team", splits:"watch", diagnosis:"doctor", weights:"range", alerts:"range"});
-const QA_CASE_STEPS = Object.freeze(["pro_case_seen", "pro_case_open", "pro_case_member"]);
+const QA_CASE_STEPS = Object.freeze(["pro_case_seen", "pro_case_open", "pro_case_member", "pro_case_try", "pro_case_plans", "pro_case_account"]);
 const QA_EA_STEPS = Object.freeze(["pro_ea_seen", "pro_ea_try", "pro_ea_plans", "pro_ea_member"]);
 
 const QA_PORTFOLIO_STEPS = Object.freeze(["pro_portfolio_seen", "pro_portfolio_try", "pro_portfolio_plans", "pro_portfolio_member"]);
@@ -354,7 +354,14 @@ function qaBindStudyJourney() {
   // Public synthetic EA trial only. The stage resets on a new rendered view.
   // Never read input values, chosen rule, cost, account state or destination fragments into analytics.
   let trialStage = 0, portfolioStage = 0, reportClicked = false;
-  const caseStages = new Map();
+  const caseStages = new Map(), caseTrials = new Map();
+  let planSource = null;
+  function trialStep(box, step) {
+    const example = box.dataset.qaCase;
+    if (!current() || !box.isConnected || qaPrivateAnalyticsTarget(box) ||
+        !(caseStages.get(example) >= 2) || (caseTrials.get(example) || 0) !== step) return;
+    if (qaTrackAnalyticsEvent(QA_CASE_STEPS[3+step], {example})) caseTrials.set(example, step+1);
+  }
   const caseSummary = "#pro-cases > details[data-qa-case] > summary";
   function advanceCase(box, stage) {
     const example = box.dataset.qaCase;
@@ -421,6 +428,8 @@ function qaBindStudyJourney() {
     trialStage = portfolioStage = 0;
     reportClicked = false;
     caseStages.clear();
+    caseTrials.clear();
+    planSource = null;
     exposed.clear();
     interests.clear();
     observeEntries();
@@ -465,6 +474,13 @@ function qaBindStudyJourney() {
         if (box.open && !event.defaultPrevented && !qaPrivateAnalyticsTarget(control)) advanceCase(box, 1);
       }, 0);
     }
+    if (event.type === "click" && control.matches("#pro-cases > details[open][data-qa-case] .pro-vote:not([hidden]) button:is([data-drop],[data-move],[data-pair])[aria-pressed=false]:enabled")) {
+      const box = control.closest("details");
+      planSource = null;
+      setTimeout(() => {
+        if (control.getAttribute("aria-pressed") === "true" && !qaPrivateAnalyticsTarget(control)) trialStep(box,0);
+      });
+    }
     if (event.type === "click" && control.matches("#pro-cases > details[open][data-qa-case] > div > a[href]")) {
       const box = control.closest("details");
       const target = QA_CASE_TARGETS[box.dataset.qaCase];
@@ -482,6 +498,13 @@ function qaBindStudyJourney() {
       advancePortfolio(1);
     }
     if (event.type === "click" && control.matches("a[href]")) {
+      if (control.matches('#pro-cases > details[open][data-qa-case] > div > a[data-case-plans][href="#plans"]')) {
+        const box = control.closest("details");
+        trialStep(box,1);
+        planSource = caseTrials.get(box.dataset.qaCase) === 2 ? box : null;
+      } else if (!control.hasAttribute("data-start-subscription")) {
+        planSource = null;
+      }
       if (control.closest("#portfolio-preview")) {
         const href = control.getAttribute("href");
         if (href === "#plans") advancePortfolio(2);
@@ -493,6 +516,9 @@ function qaBindStudyJourney() {
       qaStudyInterest(control, (placement, step) => {
         recordInterest(placement, step);
         if (control.hasAttribute("data-start-subscription") && placement === "checkout" && step === "checkout") {
+          if (planSource && location.hash === "#plans" && control.href ===
+              "https://members.quantarenas.com/#account=1&lang="+qaStudyPath(location)?.lang) trialStep(planSource,2);
+          planSource = null;
           advanceTrial(3);
           advancePortfolio(3);
         }
