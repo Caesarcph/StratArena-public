@@ -741,6 +741,45 @@
       "模拟截至所选信号日。投票策略为事后设计的历史回放，不计入正式排名。"));
   }
 
+  function drawProgress(panel, report) {
+    const {streak,best,weeks,days,goal} = report;
+    const active = weeks[0].active;
+    const heading = panel.querySelector("summary");
+    heading.textContent = (active>=goal ? t("Weekly goal met","本周目标达成") :
+      t(`Weekly goal · ${active}/${goal} days`,`本周目标 · ${active}/${goal} 天`))+
+      t(` · Streak ${streak}d`,` · 连续参与 ${streak} 天`);
+    const body = panel.querySelector(".dp-progress-body");
+    body.replaceChildren();
+    const labels = t(["M","T","W","T","F","S","S"],["一","二","三","四","五","六","日"]);
+    const strip = el(body,"div",null,"dp-week");
+    days.forEach((d,i)=>{
+      const cell = el(strip,"span",labels[i]);
+      if (d.today) cell.setAttribute("aria-current","date");
+      cell.dataset.active = String(d.active);
+      el(cell,"b",d.date.slice(-2));
+      el(cell,"span",d.active?"✓":"·","dp-mark");
+      cell.setAttribute("aria-label",d.date+(d.active?t(" · Played"," · 已参加"):t(" · No pick"," · 未参加")));
+    });
+    el(body,"small",t(`Best streak · ${best}d. Lock a pick on three different days each week (UTC). Playing multiple markets on one day counts once.`,
+      `最长连续参与 ${best} 天。每周任选 3 天锁定判断，同一 UTC 日参加多个市场只算一天。`));
+    el(body,"b",t("Last four weeks · Hits / settled","近四周 · 命中 / 已结算"));
+    for (const w of weeks) {
+      const row = el(body,"div",null,"dp-trend");
+      el(row,"span",w.start+" · "+t(`${w.active}d`,`${w.active} 天`));
+      const bar = el(row,"meter");
+      bar.min=0;
+      bar.max=w.graded||1;
+      bar.value=w.hits;
+      bar.hidden=!w.graded;
+      bar.setAttribute("aria-label",w.start+t(" hit rate"," 命中率"));
+      const score=w.graded ? w.hits+"/"+w.graded+" · "+Math.round(100*w.hits/w.graded)+"%" : "—";
+      el(row,"strong",score);
+      if (w.pending) el(row,"small",t(`${w.pending} pending`,`待结算 ${w.pending} 场`));
+    }
+    el(body,"small",t("Weeks start Monday by pick time. Only settled calls count toward accuracy. Quick replay is excluded.",
+      "按锁定时间归入周一开始的当周。命中率仅计已结算判断，即时练习不计入。"));
+  }
+
   let stopPractice;
   function practiceHub(snapshot, visit) {
     if (!globalThis.arenaChallenge?.practiceStatus) return null;
@@ -752,6 +791,9 @@
     el(heading,"b",panelTitle);
     const count = el(heading,"span");
     count.setAttribute("role","status");
+    const progress = el(hub,"details",null,"dp-progress");
+    el(progress,"summary");
+    el(progress,"div",null,"dp-progress-body");
     const grid = el(hub,"div",null,"dp-grid");
     const note = el(hub,"small");
     let timer, refreshPick;
@@ -762,6 +804,7 @@
       const now = Date.now();
       const cards = [];
       grid.replaceChildren();
+      progress.hidden=true;
       try {
         for (const id of Object.keys(markets)) {
           const data = id === "BTC-USD" ? snapshot : snapshot.markets?.[id];
@@ -769,6 +812,8 @@
         }
       } catch {
         count.textContent = "";
+        progress.querySelector("summary").textContent = "";
+        progress.querySelector(".dp-progress-body").replaceChildren();
         note.textContent = t("Local history unavailable. Quick replay still works below.","无法读取本机记录，仍可使用下方即时练习。");
         return;
       }
@@ -807,7 +852,13 @@
       note.textContent = t("This browser only. Choose a market or result to review its signal. Reload for new settlements.",
         "仅本浏览器。点击市场或结果查看对应信号，刷新页面获取新结算。");
       if (focus) Array.from(grid.querySelectorAll("button")).find(b=>b.dataset.jump===focus)?.focus({preventScroll:true});
-      const next = Math.min(...cards.map(c=>c.next));
+      let next = Math.min(...cards.map(c=>c.next));
+      if (globalThis.arenaChallenge.weeklyProgress) {
+        const report = globalThis.arenaChallenge.weeklyProgress(cards,now);
+        drawProgress(progress,report);
+        progress.hidden=false;
+        next=Math.min(next,report.next);
+      }
       if (Number.isFinite(next)) timer = setTimeout(()=>update(true),Math.min(2147483647,next-now+20));
       if (refresh) refreshPick?.();
     }

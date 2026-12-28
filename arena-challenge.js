@@ -48,17 +48,20 @@
     const closes = deadline(data.symbol,last);
     const opens = date(last.date)+day;
     const today = new Date(now).toISOString().slice(0,10);
-    const summary = {id:data.symbol, signal:last.date, closes, pending:[], latest:null, hits:0, graded:0};
+    const summary = {id:data.symbol, signal:last.date, closes, activity:[], pending:[], latest:null, hits:0, graded:0};
     let saved = false;
     for (const row of data.rounds) {
       const pick = read(storage,data,row);
       if (!pick) continue;
       if (row === last) saved = true;
+      const activity = {at:pick.at,hit:null};
+      summary.activity.push(activity);
       if (row.settlement > data.date || row.settlement > today || !Number.isFinite(row.marketReturn) || row.marketReturn < -1) {
         summary.pending.push({signal:row.date, due:row.settlement, waiting:row.settlement<=today});
         continue;
       }
       const hit = (row.marketReturn>0) === (pick.action==="long");
+      activity.hit = hit;
       summary.latest = {signal:row.date, settlement:row.settlement, hit};
       summary.graded++;
       if (hit) summary.hits++;
@@ -68,6 +71,41 @@
     const boundaries = [opens,closes,...summary.pending.map(p=>date(p.due))].filter(ts=>ts>now);
     summary.next = Math.min(...boundaries);
     return summary;
+  }
+
+  function weeklyProgress(cards,now) {
+    const today = Math.floor(now/day);
+    const monday = today - (new Date(now).getUTCDay()+6)%7;
+    const iso = n => new Date(n*day).toISOString().slice(0,10);
+    const dates = new Set();
+    const weeks = Array.from({length:4},(_,i)=>({
+      start:iso(monday-i*7),active:0,graded:0,hits:0,pending:0
+    }));
+    for (const card of cards) for (const entry of card.activity) {
+      const n = Math.floor(entry.at/day);
+      if (entry.at > now) continue;
+      const w = weeks[Math.floor((monday+6-n)/7)];
+      if (w) {
+        if (!dates.has(n)) w.active++;
+        if (entry.hit===null) w.pending++;
+        else {
+          w.graded++;
+          if (entry.hit) w.hits++;
+        }
+      }
+      dates.add(n);
+    }
+    let streak=0, best=0, last;
+    for (const n of [...dates].sort((a,b)=>a-b)) {
+      streak=last===n-1 ? streak+1 : 1;
+      best=Math.max(best,streak);
+      last=n;
+    }
+    if (last<today-1) streak=0;
+    const days=Array.from({length:7},(_,i)=>({
+      date:iso(monday+i),active:dates.has(monday+i),today:monday+i===today
+    }));
+    return {streak,best,weeks,days,goal:3,next:(today+1)*day};
   }
 
   function compare(storage, data, rival) {
@@ -351,7 +389,7 @@
       "本机练习 · 不参与公开排名或真实交易"));
     return () => { notice.textContent = ""; draw(); };
   }
-  const api = {deadline, save, read, practiceStatus, compare, practiceRounds, replayReview, memberFile, mount};
+  const api = {deadline, save, read, practiceStatus, weeklyProgress, compare, practiceRounds, replayReview, memberFile, mount};
   if (typeof module === "object") module.exports = api;
   else root.arenaChallenge = api;
 })(globalThis);
