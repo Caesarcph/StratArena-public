@@ -152,7 +152,7 @@
       for (const key of Object.keys(row.entries)) {
         if (key === "passive" || !/^[a-z][a-z0-9_-]{0,31}$/.test(key)) continue;
         if (!roster.has(key)) roster.set(key,{key,listed:0,accepted:0,settled:0,pending:0,missingResult:0,
-          hits:0,shared:0,sharedHits:0,referenceHits:0,last:null,late:0,unavailable:0,unconfirmed:0,not_submitted:0,invalid:0});
+          hits:0,shared:0,sharedHits:0,referenceHits:0,matches:[],last:null,late:0,unavailable:0,unconfirmed:0,not_submitted:0,invalid:0});
         const stat=roster.get(key), status=slot(row,key);
         stat.listed++;
         stat[status]++;
@@ -163,13 +163,16 @@
           else stat.missingResult++;
           continue;
         }
-        const success=Number(hit(call(row,key),row.move));
+        const action=call(row,key),success=Number(hit(action,row.move));
         stat.settled++;
         stat.hits+=success;
         if (!rival || key===reference) continue;
         stat.shared++;
         stat.sharedHits+=success;
-        stat.referenceHits+=Number(hit(rival,row.move));
+        const rivalCorrect=hit(rival,row.move);
+        stat.referenceHits+=Number(rivalCorrect);
+        stat.matches.push({date:row.date,execution:row.execution,settlement:row.settlement,
+          move:row.move,action,rival,correct:Boolean(success),rivalCorrect});
       }
     }
     return [...roster.values()].sort((a,b)=>a.key.localeCompare(b.key));

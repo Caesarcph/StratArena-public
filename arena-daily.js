@@ -121,6 +121,64 @@
     report.setAttribute("aria-live","polite");
     const reasons={unavailable:t("Unavailable","不可用"),unconfirmed:t("Unconfirmed","未确认"),
       not_submitted:t("No submission","未提交"),late:t("Late","迟交"),invalid:t("Invalid","无效")};
+    function matchup(line,r,ref){
+      if(!r.shared){
+        el(line,"div",t("No shared settlement yet","暂无共同结算"));
+        return;
+      }
+      const box=el(line,"details",null,"da-match");
+      box.dataset.model=r.key;
+      el(box,"summary",t("Shared rounds ","同场 ")+r.shared+t(" · Hits "," 场 · 命中 ")+r.sharedHits+
+        " vs "+r.referenceHits+" ("+name(ref.key)+")");
+      const rounds=r.matches.slice().reverse();
+      const split=rounds.filter(x=>x.action!==x.rival);
+      const wins=split.filter(x=>x.correct).length;
+      const counts=t("Agreed ","判断一致 ")+(r.shared-split.length)+t(" · Disagreed "," 场 · 分歧 ")+split.length+t(""," 场");
+      el(box,"p",counts);
+      if(split.length){
+        const score=el(box,"div",null,"dl-head");
+        el(score,"span",t("Hits when split","分歧时命中"));
+        el(score,"strong",name(r.key)+" "+wins+" vs "+name(ref.key)+" "+(split.length-wins));
+      }
+      const filter=el(box,"label");
+      const different=el(filter,"input");
+      different.type="checkbox";
+      filter.append(document.createTextNode(t(" Disagreements only"," 只看分歧场次")));
+      const log=el(box,"div");
+      const more=el(box,"button",t("Earlier rounds","更早的场次"));
+      more.type="button";
+      let limit=5;
+      function renderLog(){
+        const visible=different.checked?split:rounds;
+        log.replaceChildren();
+        if(!visible.length)el(log,"p",t("Both made the same call on every shared date.","全部同场判断一致。"));
+        for(const x of visible.slice(0,limit)){
+          const entry=el(log,"div",null,"da-match-entry");
+          const head=el(entry,"div",null,"dl-head");
+          el(head,"strong",t("Signal ","信号 ")+x.date);
+          el(head,"span",t("Market ","市场 ")+pct(x.move));
+          const dates=el(entry,"small");
+          el(dates,"span",t("Executed ","执行 ")+x.execution);
+          el(dates,"span",t("Settled ","结算 ")+x.settlement);
+          for(const [key,action,hit] of [[r.key,x.action,x.correct],[ref.key,x.rival,x.rivalCorrect]]){
+            const result=el(entry,"div",null,"dl-head");
+            const text=name(key)+" · "+(action==="long"?t("Long","持有"):t("Cash","空仓"));
+            if(Object.hasOwn(labels,key)){
+              const link=el(result,"a",text+" ↗");
+              link.href="#daily-results/"+data.symbol+"/"+x.date+"/"+key;
+              link.setAttribute("aria-label",t("Review signal ","回看信号 ")+x.date+" · "+text);
+            }else el(result,"span",text);
+            el(result,"span",hit?t("Hit","命中"):t("Miss","未命中"),hit?"dl-long":"dl-cash");
+          }
+        }
+        more.hidden=visible.length<=limit;
+      }
+      more.onclick=()=>{limit+=5;renderLog();};
+      different.onchange=()=>{limit=5;renderLog();};
+      box.ontoggle=()=>{if(box.open)renderLog();};
+      el(box,"small",t("Select a model to review its signal. Flat moves count as cash hits. Scores measure direction, before trading costs.",
+        "点击模型回看原始信号。市场持平算空仓命中。这里只比较方向，不计交易成本。"));
+    }
     function draw(){
       const stats=math.attendance(data,index,select.value);
       report.replaceChildren();
@@ -141,9 +199,7 @@
         for(const key of Object.keys(reasons))if(r[key])detail.push(reasons[key]+" "+r[key]);
         if(r.last)detail.push(t("Last call ","最近出场 ")+r.last);
         el(line,"small",detail.join(" · "));
-        if(r!==ref)el(line,"div",r.shared?
-          t("Shared rounds ","同场 ")+r.shared+t(" · Hits "," 场 · 命中 ")+r.sharedHits+" vs "+r.referenceHits+" ("+name(ref.key)+")":
-          t("No shared settlement yet","暂无共同结算"));
+        if(r!==ref)matchup(line,r,ref);
       }
     }
     select.onchange=()=>{state.reference=select.value;draw();};
