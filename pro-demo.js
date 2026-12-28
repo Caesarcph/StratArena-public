@@ -147,3 +147,40 @@
   draw();
   root.querySelector(".et-inputs").hidden=false;
 })();
+
+// The three four-asset allocations come from the published synthetic report fixture.
+(() => {
+  "use strict";
+  const panel = document.getElementById("portfolio-preview");
+  if (!panel) return;
+  const asset = panel.querySelector("#pt-asset");
+  const move = panel.querySelector("#pt-move");
+  const reset = panel.querySelector("button");
+  const rows = [...panel.querySelectorAll(".pt-method")];
+  if (!asset || !move || !reset || rows.length !== 3) return;
+  const targets = [
+    [0.25, 0.25, 0.25, 0.25],
+    [0.4, 0.3280938731677518, 0.1585692299243752, 0.11333689690787312],
+    [0.4, 0.2740906351061838, 0.1797992536110101, 0.1461101112828062]
+  ];
+  function update() {
+    panel.querySelector("output").value = move.value + "%";
+    move.setAttribute("aria-valuetext", move.value + "%");
+    rows.forEach((row,i) => {
+      const weight = targets[i][asset.selectedIndex];
+      const loss = 5 + weight * (move.valueAsNumber - 5);
+      row.querySelector("strong").textContent = "−" + loss.toFixed(2) + "%";
+      row.querySelector("span").textContent = asset.value + " · " + (weight * 100).toFixed(2) + "%";
+      row.querySelector("meter").value = loss;
+    });
+  }
+  asset.disabled = move.disabled = reset.disabled = false;
+  move.addEventListener("input", update);
+  asset.addEventListener("change", update);
+  reset.addEventListener("click", () => {
+    asset.selectedIndex = 0;
+    move.value = "20";
+    update();
+  });
+  update();
+})();
