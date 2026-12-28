@@ -12,7 +12,8 @@
     return entry?.status === "accepted" && ["long", "cash"].includes(entry.action) ? entry.action : null;
   }
 
-  function account() {
+  function account(extended) {
+    let switches = 0;
     let nav = 1, peak = 1, drawdown = 0, correct = 0, invested = false;
 
     function mark() {
@@ -22,7 +23,7 @@
 
     // At execution the previous interval has just accrued. Mark this close after fees.
     function switchTo(target) {
-      if (target !== invested) nav *= 1 - FEE;
+      if (target !== invested) { nav *= 1 - FEE; switches++; }
       invested = target;
       mark();
     }
@@ -36,34 +37,44 @@
       },
       result() {
         mark(); // The final settled return earns no hypothetical liquidation.
-        return {net: nav - 1, drawdown, correct};
+        const stats = {net: nav - 1, drawdown, correct};
+        if (extended) stats.switches = switches;
+        return stats;
       }
     };
   }
 
   function arenaPaired(data, rival) {
-    const left = account(), right = account();
+    return replayPair(data, "desk", rival, data?.date, false);
+  }
+
+  function replayPair(data, first, rival, asOf, extended) {
+    const left = account(extended), right = account(extended), benchmark = extended ? account(true) : null;
     let count = 0, disagree = 0, previous = null;
-    const result = () => ({count, disagree, desk: left.result(), rival: right.result()});
-    if (!day(data?.date) || !Array.isArray(data.rounds) || !rival || rival === "desk") return result();
+    const result = () => extended
+      ? {count, disagree, first: left.result(), second: right.result(), benchmark: benchmark.result()}
+      : {count, disagree, desk: left.result(), rival: right.result()};
+    if (!day(asOf) || !Array.isArray(data?.rounds) || !rival || rival === first) return result();
 
     let last = "";
     for (const row of data.rounds) {
       if (!day(row?.date) || !day(row.execution) || !day(row.settlement)
-          || !(row.date < row.execution && row.execution < row.settlement) || row.settlement > data.date) continue;
+          || !(row.date < row.execution && row.execution < row.settlement) || row.settlement > asOf) continue;
       // The release ledger has at most one observation per date in ascending order.
       if (row.date <= last) continue;
       last = row.date;
-      const a = action(row.entries?.desk), b = action(row.entries?.[rival]);
+      const a = action(row.entries?.[first]), b = action(row.entries?.[rival]);
       const valid = a && b && Number.isFinite(row.marketReturn) && row.marketReturn >= -1;
       if (previous && (!valid || previous.execution !== row.date)) {
         left.gap();
         right.gap();
+        benchmark?.gap();
         previous = null;
       }
       if (!valid) continue;
       left.step(a, row.marketReturn);
       right.step(b, row.marketReturn);
+      benchmark?.step("long", row.marketReturn);
       previous = row;
       count++;
       if (a !== b) disagree++;
@@ -112,6 +123,28 @@
         maxDrawdown:null, veto:null, rival:"desk"}
     };
   }
+  // Keep the direction-only CSV prefix stable. Unscored markets have empty return fields.
+  arenaPaired.duelReport = function(snapshot, cutoff, first, second, math) {
+    const rows = math.marketDuels(snapshot,cutoff,first,second);
+    const csv = math.duelsCsv(snapshot,cutoff,first,second).trimEnd().split("\r\n");
+    csv[0] += ",fee_bps,first_net,first_drawdown,first_switches,second_net,second_drawdown,second_switches,benchmark_net,benchmark_drawdown,benchmark_switches";
+    for (const [i,row] of rows.entries()) {
+      const data = row.symbol === "BTC-USD" ? snapshot : snapshot.markets?.[row.symbol];
+      const score = row.shared && data?.feeBps === 10 ? replayPair(data,first,second,row.asOf,true) : null;
+      if (score && score.count===row.shared && score.disagree===row.split &&
+          score.first.correct===row.firstHits && score.second.correct===row.secondHits &&
+          [score.first,score.second,score.benchmark].every(book=>Number.isFinite(book.net) && Number.isFinite(book.drawdown))) {
+        row.score = score;
+        const values = [score.first,score.second,score.benchmark].flatMap(book=>[book.net,book.drawdown,book.switches]);
+        csv[i+1] += "," + [data.feeBps,...values].join(",");
+      } else {
+        row.score = null;
+        csv[i+1] += ",".repeat(10);
+      }
+    }
+    return {rows, csv:csv.join("\r\n")+"\r\n"};
+  };
+
   arenaPaired.teamSetup = teamSetup;
   arenaPaired.trio = trio;
 

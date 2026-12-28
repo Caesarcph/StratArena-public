@@ -133,6 +133,7 @@
       return pick;
     });
     const link=el(box,"a",t("Link to this comparison","本次对照链接"));
+    let report;
     const list=el(box,"div",null,"dx-grid");
     list.setAttribute("aria-live","polite");
     list.onclick=event=>{
@@ -145,7 +146,8 @@
       link.href="#duels/"+market+"/"+signal+"/"+left+"/"+right;
       if(location.hash.startsWith("#duels/"))replaceMatch(link.hash);
       list.replaceChildren();
-      for(const m of math.marketDuels(snapshot,signal,left,right)){
+      report=globalThis.arenaPaired?.duelReport?.(snapshot,signal,left,right,math);
+      for(const m of report?.rows || math.marketDuels(snapshot,signal,left,right)){
         const card=el(list,"div",null,"dx-card");
         const top=el(card,"div",null,"dl-head");
         el(top,"strong",markets[m.symbol][1]);
@@ -160,7 +162,15 @@
           el(line,"span",labels[key]);
           el(line,"b",t("Hits ","命中 ")+hits+"/"+m.shared);
           el(line,"small",t("When split ","分歧时命中 ")+(m.split?wins+"/"+m.split:"—"));
+          if(m.score){
+            const book=key===left?m.score.first:m.score.second;
+            el(line,"strong",t("Net ","净收益 ")+pct(book.net),"dx-net");
+            el(line,"small",t("Max drawdown ","最大回撤 ")+pct(book.drawdown)+
+              t(" · Switches "," · 换仓 ")+book.switches);
+          }
         }
+        el(card,"p",m.score?t("Matched long benchmark ","同场持有基准 ")+pct(m.score.benchmark.net):
+          t("Matched returns unavailable","暂无同场收益"),"dx-benchmark");
         const href="#match/"+m.symbol+"/"+m.asOf+"/"+left+"/"+right+"/";
         const actions=el(card,"div",null,"dl-head");
         el(actions,"a",t("All rounds","全部同场")).href=href+"all";
@@ -170,10 +180,14 @@
     draw();
     el(box,"p",t("Each market stops at its last published signal on or before the selected date. Hits use shared settled calls only. Different calendars and small samples limit comparisons.",
       "各市场取所选日期及之前最后一个已公布信号日，只比较双方有效且已结算的方向判断。交易日历不同，小样本结果可能不稳定。"));
+    const method=el(box,"details");
+    el(method,"summary",t("How matched returns work","同场模拟收益怎么算"));
+    el(method,"p",t("Each account starts in cash. Only jointly settled calls earn market returns. The benchmark holds every shared interval. Gaps return all three to cash. Each switch costs 0.10%, including gap exits. No forced final sale. CSV returns and drawdowns are decimals. This replay does not change the official standings.",
+      "三方均从现金开始，仅双方有效且已结算的区间计收益。基准在每个共同区间持有，缺场时三方回到现金。每次换仓扣 0.10%，缺场退出也扣费，末尾不强制平仓。CSV 收益和回撤使用小数。本回放不改变正式排名。"));
     const download=el(box,"button",t("Download comparison CSV","下载四市场对照 CSV"));
     download.type="button";
     download.onclick=()=>{
-      const csv=math.duelsCsv(snapshot,signal,state.left,state.right);
+      const csv=report?.csv || math.duelsCsv(snapshot,signal,state.left,state.right);
       const a=document.createElement("a");
       a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
       a.download="QA-markets-"+state.left+"-"+state.right+"-"+signal+".csv";
