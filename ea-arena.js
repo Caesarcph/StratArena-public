@@ -1130,6 +1130,102 @@ function bindEAComparison(host, rows, t, cash) {
   };
 }
 
+// Each market earns one pass only if all three explicit conditions hold.
+// Partial coverage is never scaled to a four-market score.
+function eaCrossMarket(records, fee, minTrades, maxDD) {
+  if (![1,10,30,50,100].includes(minTrades)||![10,20,30,50,100].includes(maxDD))
+    throw new RangeError("Invalid screening limits");
+  const rows=EA_MARKETS.map(symbol=>{
+    const r=records?.[symbol];
+    const adjusted=isReliableBacktest(r)&&r.max_drawdown_pct>=0&&eaCostScenario(r,fee);
+    if(!adjusted)return {symbol,status:"unavailable"};
+    const reasons=[];
+    if(adjusted.net<=0)reasons.push("net");
+    if(r.total_trades<minTrades)reasons.push("count");
+    if(r.max_drawdown_pct>maxDD)reasons.push("drawdown");
+    return {symbol,status:reasons.length?"failed":"passed",reasons,trades:r.total_trades,
+      drawdown:r.max_drawdown_pct,original:r.pnl,...adjusted};
+  });
+  const available=rows.filter(r=>r.status!=="unavailable").length;
+  const passed=rows.filter(r=>r.status==="passed").length;
+  return {rows,available,passed,score:available===EA_MARKETS.length?passed:null,fee,minTrades,maxDD};
+}
+
+function eaCrossMarketCsv(id, review) {
+  if(!/^EA-[0-9]+$/.test(id)||!review.available)throw Error("Invalid cross-market export");
+  const lines=["ea_id,symbol,extra_cost_per_trade,min_trades,max_reported_dd_pct,trades,original_pnl,adjusted_pnl,adjusted_return_pct,reported_dd_pct,status,failed_checks"];
+  for(const r of review.rows)lines.push([id,r.symbol,review.fee,review.minTrades,review.maxDD,r.trades,r.original,
+    r.net?.toFixed(2),r.pct?.toFixed(6),r.drawdown,r.status,r.reasons?.join("|")].join(","));
+  return lines.join("\r\n")+"\r\n";
+}
+
+function bindEACrossMarket(box,previous,t) {
+  const panel=box.querySelector(".ea-cross-check");
+  const thresholds=panel.querySelector(".ea-cost-inputs");
+  function field(label,key,values,initial){
+    const wrap=document.createElement("label");
+    wrap.textContent=label;
+    const select=document.createElement("select");
+    select.className=key;
+    for(const n of values)select.add(new Option(String(n),String(n)));
+    select.value=previous?.querySelector("."+key)?.value||String(initial);
+    wrap.append(select);
+    thresholds.append(wrap);
+    return select;
+  }
+  const minimum=field(t("Min trades","最少交易笔数"),"ea-min-trades",[1,10,30,50,100],30);
+  const cap=field(t("Max reported drawdown (%)","原始最大回撤上限 (%)"),"ea-dd-cap",[10,20,30,50,100],20);
+  const headline=panel.querySelector("summary");
+  const grid=panel.querySelector(".ea-cross-grid");
+  const save=panel.querySelector("button");
+  const labels={net:t("Nonpositive P&L","扣费后未盈利"),count:t("Too few trades","交易笔数不足"),drawdown:t("Drawdown above limit","回撤超限")};
+  if(previous)panel.open=!!previous.querySelector(".ea-cross-check")?.open;
+  let currentId,fee;
+  function refresh(){
+    grid.replaceChildren();
+    save.disabled=true;
+    save.onclick=null;
+    panel.hidden=!Number.isFinite(fee)||!/^EA-[0-9]+$/.test(currentId);
+    if(panel.hidden)return;
+    const review=eaCrossMarket(store.eaBacktestIndex[currentId],fee,Number(minimum.value),Number(cap.value));
+    const id=currentId;
+    panel.querySelector(".ea-cross-fee").textContent=t("Extra cost per trade ","每笔额外成本 ")+fee.toFixed(2);
+    headline.textContent=id+t(" · Cross-market check · "," · 跨市场检验 · ")+(review.score===null?
+      t(`${review.available}/4 available · Not scored`,`覆盖 ${review.available}/4 · 不评分`):
+      t(`${review.score}/4 passed`,`${review.score}/4 达标`));
+    function add(card,tag,text){
+      const node=document.createElement(tag);
+      node.textContent=text;
+      card.append(node);
+    }
+    for(const r of review.rows){
+      const card=document.createElement("div");
+      card.dataset.crossStatus=r.status;
+      grid.append(card);
+      add(card,"strong",r.symbol);
+      if(r.status==="unavailable"){
+        add(card,"small",t("No comparable cost record","暂无可比较的成本记录"));
+        continue;
+      }
+      add(card,"b",t("Adjusted ","调整后 ")+r.pct.toFixed(2)+"%");
+      add(card,"span",r.trades+t(" trades"," 笔交易"));
+      add(card,"span",t("Reported DD ","原回撤 ")+r.drawdown.toFixed(2)+"%");
+      add(card,"small",r.reasons.length?r.reasons.map(k=>labels[k]).join(" · "):t("All checks passed","全部达标"));
+    }
+    save.disabled=!review.available;
+    save.onclick=()=>{
+      if(save.disabled||!save.isConnected)return;
+      const link=document.createElement("a");
+      link.download="QA-cross-"+id+".csv";
+      link.href=URL.createObjectURL(new Blob([eaCrossMarketCsv(id,review)],{type:"text/csv;charset=utf-8"}));
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+    };
+  }
+  minimum.onchange=cap.onchange=refresh;
+  return (id,cost)=>{currentId=id;fee=cost;refresh();};
+}
+
 function renderEACost(rows, isZh, ranking=false, symbol="") {
   const valid=rows.filter(r=>isReliableBacktest(r.result)&&eaCostScenario(r.result,0));
   if (!valid.length) return "";
@@ -1145,6 +1241,15 @@ function renderEACost(rows, isZh, ranking=false, symbol="") {
     <div class="ea-cost-output" role="status"></div>
     <p class="small-note">${t("Account currency. Subtract the same extra cost from every recorded trade. No changes to sizing, fills, drawdown or published ranks.",
       "按账户货币计，每笔交易额外扣除同一金额。未重算仓位、成交或回撤，不改变原始排名。")}</p>
+    <details class="ea-cross-check" hidden>
+      <summary></summary>
+      <p class="small-note">${t("One point per market with positive adjusted P&L, enough trades and reported drawdown at or below the limit. All four markets are required for a score. Historical screen only.",
+        "扣费后仍盈利、交易笔数达标且原回撤不超过上限，每个满足全部条件的市场得 1 分。四市场齐全才给总分。仅为历史筛选。")}</p>
+      <strong class="ea-cross-fee"></strong>
+      <div class="ea-cost-inputs"></div>
+      <div class="ea-cross-grid" aria-live="polite"></div>
+      <button type="button">${t("Export four markets · CSV","导出四市场 CSV")}</button>
+    </details>
     ${ranking&&EA_MARKETS.includes(symbol)?`<section class="ea-fee-compare" data-cost-market="${symbol}"></section>`:""}
     <p class="ea-cost-links"><a href="${prefix}pro/#ea-demo" target="_blank" rel="noopener noreferrer">${t("Try costs on synthetic EA rules ↗","免费试算合成 EA 的成本影响 ↗")}</a>
     <a href="${prefix}trade-review/#report" target="_blank" rel="noopener noreferrer">${t("Check my own trades ↗","体检自己的交易记录 ↗")}</a>
@@ -1152,7 +1257,7 @@ function renderEACost(rows, isZh, ranking=false, symbol="") {
   </details>`;
 }
 
-function bindEACost(container, previous) {
+function bindEACost(container, previous, detailId) {
   const box=container.querySelector(".ea-cost-check");
   if (!box) return;
   const menu=box.querySelector("select"),input=box.querySelector("input"),output=box.querySelector(".ea-cost-output");
@@ -1165,6 +1270,7 @@ function bindEACost(container, previous) {
   const records=Array.from(menu.options,o=>({id:o.textContent,result:{
     total_trades:Number(o.dataset.n),pnl:Number(o.dataset.net),start_value:Number(o.dataset.start)
   }}));
+  const updateCross=bindEACrossMarket(box,previous,t);
   const comparison=box.querySelector(".ea-fee-compare");
   const updateComparison=comparison?bindEAComparison(comparison,records,t,cash):null;
   function draw() {
@@ -1173,6 +1279,7 @@ function bindEACost(container, previous) {
     const fee=input.validity.valid?input.valueAsNumber:NaN;
     const result=eaCostScenario(record,fee);
     updateComparison?.(fee);
+    updateCross(detailId||records[menu.selectedIndex].id,result?fee:NaN);
     output.replaceChildren();
     if (!result) {
       output.textContent=t("Enter 0 to 10,000 with up to two decimals.","请输入 0 至 10,000，最多两位小数。");
@@ -1285,10 +1392,10 @@ function bindEADetail(route) {
       tab.setAttribute("aria-pressed", String(tab === button));
     }
     market.innerHTML = renderEAMarket(records[symbol], getLang() === "zh");
-    feeCheck=bindEACost(market,feeCheck)||feeCheck;
+    feeCheck=bindEACost(market,feeCheck,id)||feeCheck;
     loadSymbol(symbol);
   }));
-  let feeCheck=bindEACost(market);
+  let feeCheck=bindEACost(market,null,id);
   if (feeCheck && location.hash==="#ea-cost") {
     feeCheck.open=true;
     requestAnimationFrame(()=>{if(feeCheck?.isConnected)feeCheck.scrollIntoView({block:"center"});});
