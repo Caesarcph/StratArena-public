@@ -295,7 +295,7 @@ for(const trial of document.querySelectorAll("[data-case-trial]")){
 // Only known example IDs can open a trial. Never pass visitor data to the demo.
 (() => {
   function reveal(){
-    if(!/^#case-(team|splits|diagnosis|weights|alerts)$/.test(location.hash))return;
+    if(!/^#case-(team|splits|diagnosis|weights|alerts|matrix)$/.test(location.hash))return;
     const panel=document.getElementById(location.hash.slice(1));
     if(!panel?.matches("#pro-cases > details[data-qa-case]"))return;
     panel.open=true;

@@ -25,7 +25,7 @@ function qaStudyPath(url) {
 }
 
 function qaStudyAnchor(hash) {
-  return ["#case-team", "#case-splits", "#case-diagnosis", "#case-weights", "#case-alerts", "#demo", "#ea-demo", "#pro-cases", "#portfolio-preview", "#plans", "#terms", "#report-example", "#interest", "#member-tools", "#studies"].includes(hash);
+  return ["#case-team", "#case-splits", "#case-diagnosis", "#case-weights", "#case-alerts", "#case-matrix", "#demo", "#ea-demo", "#pro-cases", "#portfolio-preview", "#plans", "#terms", "#report-example", "#interest", "#member-tools", "#studies"].includes(hash);
 }
 
 function qaAnalyticsContext(value) {
@@ -45,7 +45,7 @@ function qaAnalyticsContext(value) {
   }
 }
 
-const QA_CASE_TARGETS = Object.freeze({team:"team", splits:"watch", diagnosis:"doctor", weights:"range", alerts:"range"});
+const QA_CASE_TARGETS = Object.freeze({team:"team", splits:"watch", diagnosis:"doctor", weights:"range", alerts:"range", matrix:"matrix"});
 const QA_CASE_STEPS = Object.freeze(["pro_case_seen", "pro_case_open", "pro_case_member", "pro_case_try", "pro_case_plans", "pro_case_account"]);
 const QA_EA_STEPS = Object.freeze(["pro_ea_seen", "pro_ea_try", "pro_ea_plans", "pro_ea_member"]);
 
