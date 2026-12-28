@@ -246,6 +246,9 @@
         }
       }
       step();
+      try {
+        if (typeof qaBindArenaReplay === "function") qaBindArenaReplay(trial,pro);
+      } catch { /* Practice also works without analytics. */ }
     }
     select.onchange = () => { draw(); resetTrial(); };
     draw();

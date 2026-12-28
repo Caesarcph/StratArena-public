@@ -52,7 +52,74 @@ const QA_EA_STEPS = Object.freeze(["pro_ea_seen", "pro_ea_try", "pro_ea_plans", 
 const QA_PORTFOLIO_STEPS = Object.freeze(["pro_portfolio_seen", "pro_portfolio_try", "pro_portfolio_plans", "pro_portfolio_member"]);
 const QA_PORTFOLIO_CONTROLS = "#portfolio-preview #pt-asset, #portfolio-preview #pt-move";
 
+// Only the public short replay. Never inspect choices, opponents, saved picks or results.
+const QA_REPLAY_STEPS = Object.freeze(["pro_replay_seen","pro_replay_start","pro_replay_finish","pro_replay_member"]);
+function qaReplayContext() {
+  const url = new URL(location.href);
+  const lang = url.pathname === "/zh/ai-arena/seasons/" ? "zh" : "en";
+  const path = (lang === "zh" ? "/zh" : "") + "/ai-arena/seasons/";
+  const meta = document.querySelector('meta[name="qa-public-content"]');
+  const trial = document.querySelector("#daily-league #my-challenge > .play-replay");
+  if (document.hidden || url.origin !== "https://quantarenas.com" || url.pathname !== path ||
+      url.search || url.username || url.password || (url.hash && url.hash !== "#my-challenge") ||
+      document.querySelector('link[rel="canonical"]')?.href !== url.origin + path ||
+      !document.querySelector('meta[name="qa-analytics-surface"][content="static"]') ||
+      meta?.content !== "ai-arena/seasons" || meta.dataset.lang !== lang || meta.dataset.page !== "ai-arena" ||
+      !trial || qaPrivateAnalyticsTarget(trial)) return null;
+  return {page:"ai-arena",content:"ai-arena/seasons",lang};
+}
+
+const qaBindArenaReplay = (() => {
+  let stage = 0, observer, dispose;
+  return (trial, link) => {
+    dispose?.();
+    if (!trial.querySelector(".play-buttons button")) return;
+    const eligible = () => trial.isConnected && !qaPrivateAnalyticsTarget(trial) && qaReplayContext();
+    function step(index) {
+      if (stage === index && eligible() && qaTrackAnalyticsEvent(QA_REPLAY_STEPS[index])) stage++;
+    }
+    let clean = true;
+    function choose(event) {
+      if (!event.target.closest(".play-buttons button")) return;
+      if (!event.isTrusted || !eligible() || qaPrivateAnalyticsTarget(event.target)) {
+        clean = false;
+        return;
+      }
+      step(0);
+      step(1);
+      // The answer handler replaces its buttons before the click bubbles.
+      trial.addEventListener("click", completed => {
+        if (clean && completed === event && trial.querySelector(".play-score")) step(2);
+      }, {once:true});
+    }
+    function visit(event) {
+      if (stage !== 3 || !event.isTrusted || !link.isConnected || qaPrivateAnalyticsTarget(link) ||
+          link !== trial.nextElementSibling || !link.matches("a.play-pro") ||
+          link.href !== "https://members.quantarenas.com/#tool=challenge&lang="+eligible()?.lang) return;
+      step(3);
+    }
+    trial.addEventListener("click",choose,true);
+    link.addEventListener("click",visit);
+    dispose = () => {
+      observer?.disconnect();
+      trial.removeEventListener("click",choose,true);
+      link.removeEventListener("click",visit);
+    };
+    if (!stage && typeof IntersectionObserver === "function") {
+      observer = new IntersectionObserver(entries => {
+        if (entries.some(e => e.target === trial && e.isIntersecting && e.intersectionRatio >= .5)) step(0);
+        if (stage) observer.disconnect();
+      }, {threshold:.5});
+      observer.observe(trial);
+    }
+  };
+})();
+
 function qaAnalyticsEvent(name, props) {
+  if (QA_REPLAY_STEPS.includes(name)) {
+    const context = qaReplayContext();
+    return context ? {name, props:context} : null;
+  }
   const publicNames = ["public_content_view", "code_download_intent", "partner_click", "support_click", "newsletter_submit_intent"];
   const portfolio = QA_PORTFOLIO_STEPS.includes(name) || name === "pro_portfolio_report";
   const pro = QA_CASE_STEPS.includes(name) || portfolio || QA_EA_STEPS.includes(name) || ["pro_interest", "pro_demo", "pro_engaged", "pro_exposure", "pro_after_demo"].includes(name);
@@ -140,6 +207,11 @@ function qaSanitizeAnalyticsPayload(type, payload) {
     if (payload.name !== undefined) {
       const event = qaAnalyticsEvent(payload.name, payload.data);
       if (!event) return false;
+      if (QA_REPLAY_STEPS.includes(event.name)) {
+        clean.language = event.props.lang;
+        clean.url = "/?page=ai-arena&lang=" + clean.language;
+        clean.title = "Quant Arena | ai-arena";
+      }
       clean.name = event.name;
       clean.data = event.props;
     }
