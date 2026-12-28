@@ -234,7 +234,7 @@
 // One invented vote, matching the member lab's threshold and opening fee.
 (() => {
   "use strict";
-  const trial=document.querySelector("#pro-cases .pro-vote");
+  const trial=document.querySelector("#pro-cases [data-qa-case=team] .pro-vote");
   if(!trial)return;
   const zh=document.documentElement.lang.startsWith("zh");
   const voters=[["A",2,true],["B",1,false],["C",1,true]];
@@ -276,3 +276,18 @@
   draw();
   trial.hidden=false;
 })();
+
+// Public examples expose only the three labelled outcomes of each fixed fixture.
+for(const trial of document.querySelectorAll("[data-case-trial]")){
+  const buttons=trial.querySelectorAll("button[data-pair]");
+  const cells=trial.querySelectorAll(".vote-results strong");
+  function choose(button){
+    const values=button.dataset.pair.split(",");
+    trial.closest("details").querySelector("p strong").textContent=button.dataset.explanation;
+    buttons.forEach(b=>b.setAttribute("aria-pressed",String(b===button)));
+    cells.forEach((cell,i)=>{cell.textContent=values[i];});
+  }
+  buttons.forEach(button=>button.onclick=()=>choose(button));
+  choose(buttons[0]);
+  trial.hidden=false;
+}
