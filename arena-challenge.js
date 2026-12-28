@@ -62,6 +62,33 @@
       }));
   }
 
+  function replayReview(data, rounds, answers, ids) {
+    if (!rounds.length || rounds.length !== answers.length || !answers.every(valid)) throw Error("Incomplete replay");
+    const byDay = new Map(data.rounds.map(r => [r.date, r]));
+    const calls = rounds.map(({signal}) => {
+      const r = byDay.get(signal);
+      if (!r || !(date(r.settlement) <= date(data.date)) || !Number.isFinite(r.marketReturn) || r.marketReturn < -1)
+        throw Error("Unsettled replay");
+      return r;
+    });
+    return ids.map(id => {
+      let mine = 0, theirs = 0, shared = 0, won = 0, lost = 0;
+      const outcomes = calls.map((r,i) => {
+        const call = r.entries?.[id];
+        if (call?.status !== "accepted" || !valid(call.action)) return null;
+        shared++;
+        const correct = r.marketReturn > 0 ? "long" : "cash";
+        if (answers[i] === correct) mine++;
+        if (call.action === correct) theirs++;
+        if (answers[i] === call.action) return answers[i] === correct ? "both" : "neither";
+        if (answers[i] === correct) { won++; return "you"; }
+        lost++;
+        return "rival";
+      });
+      return {id, mine, theirs, shared, won, lost, outcomes};
+    });
+  }
+
   // The member importer requires an earlier signal to anchor a dated pick.
   function memberFile(data, log, rival) {
     const picks = [];
@@ -193,7 +220,13 @@
       "Pro · 指定未来挑战日期，跟踪每月积分 →"),"play-pro");
     pro.href = "https://members.quantarenas.com/#tool=challenge&lang=" + t("en","zh");
     pro.rel = "noreferrer nofollow";
+    const defaultLabel = pro.textContent;
+    const plans = el(box,"a",t("Compare Pro plans","查看会员价格"),"play-plans");
+    plans.href = t("/pro/#plans","/zh/pro/#plans");
     function resetTrial() {
+      plans.hidden = true;
+      pro.textContent = defaultLabel;
+      pro.classList.remove("play-ready");
       const id = select.value;
       const rounds = practiceRounds(data, id);
       const answers = [];
@@ -209,22 +242,47 @@
         stage.replaceChildren();
         const r = rounds[answers.length];
         if (!r) {
-          const hit = (round,action) => (round.move > 0) === (action === "long");
-          const mine = rounds.filter((v,i) => hit(v,answers[i])).length;
-          const theirs = rounds.filter(v => hit(v,v.action)).length;
-          el(stage,"strong",t(`Hits · You ${mine} vs AI ${theirs}`,`命中 · 你 ${mine} 对 AI ${theirs}`),"play-score");
+          const comparisons = replayReview(data,rounds,answers,Object.keys(labels));
+          const {mine,theirs,won,lost,outcomes} = comparisons.find(item=>item.id===id);
+          const score = el(stage,"strong",t(`Hits · You ${mine} vs AI ${theirs}`,`命中 · 你 ${mine} 对 AI ${theirs}`),"play-score");
+          score.tabIndex = -1;
+          const verdict = {you:t("You won","仅你命中"),rival:t("AI won","仅 AI 命中"),
+            both:t("Both hit","双方命中"),neither:t("Both missed","双方未命中")};
+          el(stage,"p",won+lost
+            ? t(`You won ${won} of ${won+lost} split decisions. AI won ${lost}.`,
+                `双方有 ${won+lost} 场判断不同，其中你命中 ${won} 场，AI 命中 ${lost} 场。`)
+            : t("Your calls matched the opponent in every round.","每一场你和对手的判断都相同。"),"play-split");
           rounds.forEach((v,i) => {
             const card = el(stage,"div",null,"play-pick");
             el(card,"b",v.signal);
             el(card,"strong",pct(v.move));
+            el(card,"b",verdict[outcomes[i]],"play-verdict");
             el(card,"span",t("You ","你 ")+position(answers[i])+" · "+labels[id]+" "+position(v.action));
           });
           el(stage,"small",t("Underlying moves before costs. Direction only. Practice earns no season points.",
             "涨跌为标的扣费前变化。仅计方向，练习不计赛季积分。"));
+          const more = el(stage,"details",null,"play-others");
+          el(more,"summary",t("Compare the same picks with other models","用相同判断对比其他模型"));
+          el(more,"small",t("Hits on shared rounds only. Missed submissions reduce the sample.",
+            "仅统计双方共同作答的场次，缺席不算答错。"));
+          for (const item of comparisons) {
+            if (item.id === id) continue;
+            const line = el(more,"div");
+            el(line,"b",labels[item.id]);
+            el(line,"span",item.shared ? t(`You ${item.mine} vs AI ${item.theirs} · ${item.shared}/${rounds.length} shared`,
+              `你 ${item.mine} 对 AI ${item.theirs} · 同场 ${item.shared}/${rounds.length}`) : t("No shared calls","未共同作答"));
+          }
           const again = el(stage,"button",t("Play again","再练一次"));
           again.type = "button";
           again.onclick = () => { resetTrial(); trial.querySelector("button")?.focus(); };
-          again.focus({preventScroll:true});
+          const next = el(stage,"div",null,"play-next");
+          el(next,"b",t("Pro · Try the next signal","Pro · 挑战下一场"));
+          el(next,"p",t("Pick a signal date before the result is known. Save the file, then import it after settlement to see monthly points and head-to-head scores.",
+            "选择信号日，提前记录判断并保存文件。结算后导入，即可查看个人月度积分和各对手的同场比分。"));
+          plans.hidden = false;
+          pro.textContent = t("Open dated challenges in Pro →","进入 Pro 指定日期挑战 →");
+          pro.classList.add("play-ready");
+          score.focus({preventScroll:true});
           return;
         }
         title.textContent = t("Quick replay · ","即时练习 · ")+labels[id]+" · "+(answers.length+1)+"/"+rounds.length;
@@ -256,7 +314,7 @@
     el(box, "small", t("Practice only · This browser only · No public ranking or real orders",
       "本机练习 · 不参与公开排名或真实交易"));
   }
-  const api = {deadline, save, read, compare, practiceRounds, memberFile, mount};
+  const api = {deadline, save, read, compare, practiceRounds, replayReview, memberFile, mount};
   if (typeof module === "object") module.exports = api;
   else root.arenaChallenge = api;
 })(globalThis);
