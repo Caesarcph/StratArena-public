@@ -129,6 +129,7 @@
         if(pick.value===state[other])state[other]=state[side];
         state[side]=pick.value;
         draw();
+        if(globalThis.arenaPaired?.watchlist)updateWatch();
       };
       return pick;
     });
@@ -186,6 +187,7 @@
       "三方均从现金开始，仅双方有效且已结算的区间计收益。基准在每个共同区间持有，缺场时三方回到现金。每次换仓扣 0.10%，缺场退出也扣费，末尾不强制平仓。CSV 收益和回撤使用小数。本回放不改变正式排名。"));
     const download=el(box,"button",t("Download comparison CSV","下载四市场对照 CSV"));
     download.type="button";
+    download.className="dx-export";
     download.onclick=()=>{
       const csv=report?.csv || math.duelsCsv(snapshot,signal,state.left,state.right);
       const a=document.createElement("a");
@@ -194,6 +196,53 @@
       a.click();
       setTimeout(()=>URL.revokeObjectURL(a.href),5000);
     };
+    if(!globalThis.arenaPaired?.watchlist)return;
+    const watch=el(box,"section",null,"dx-watch");
+    el(watch,"h4",t("Follow this pair in Pro","用 Pro 跟踪这组模型"));
+    el(watch,"p",t("Save a free watchlist file. Import it in Pro to see new signals, reversals and newly settled calls since each market’s starting date.",
+      "免费保存观察列表。在 Pro 导入后，按各市场的起始日期查看新增信号、方向变化和新结算的判断。"));
+    const field=el(watch,"label",t("Start tracking","跟踪起点"));
+    const depth=el(field,"select");
+    depth.add(new Option(t("Selected cutoff","从所选截止日开始"),"0"));
+    depth.add(new Option(t("Last 3 signals","包含最近最多 3 场信号"),"3"));
+    const info=el(watch,"div",null,"dx-since");
+    info.setAttribute("aria-live","polite");
+    const actions=el(watch,"div",null,"dl-head");
+    const save=el(actions,"button",t("Save watchlist JSON","保存观察列表 JSON"));
+    save.type="button";
+    const go=el(actions,"a",t("Pro sign-in · Watchlist →","Pro 登录 · 观察列表 →"));
+    go.href="https://members.quantarenas.com/#tool=watch&lang="+(zh?"zh":"en");
+    go.rel="noreferrer nofollow";
+    const status=el(watch,"small");
+    status.setAttribute("role","status");
+    el(watch,"p",t("Short histories use the earliest available date. Only model IDs, market IDs and start dates are saved. Import replaces matching pairs in your current list. Export the updated list in Pro before closing.",
+      "历史不足时取最早可用日期。文件仅含模型、市场编号和起始日期。导入会更新列表中相同的对照。关闭前请在 Pro 导出最新列表。"));
+    el(watch,"a",t("See Pro plans →","查看 Pro 方案 →")).href=(zh?"/zh":"")+"/pro/#plans";
+    let setup;
+    function updateWatch(){
+      status.textContent="";
+      setup=globalThis.arenaPaired.watchlist(snapshot,signal,state.left,state.right,Number(depth.value),math);
+      save.disabled=!setup.items.length;
+      info.replaceChildren();
+      el(info,"p",labels[state.left]+" × "+labels[state.right]);
+      if(!setup.items.length)el(info,"p",t("No available dates","没有可用日期"));
+      for(const item of setup.items){
+        const row=el(info,"div",null,"dl-head");
+        el(row,"span",markets[item.market][1]);
+        el(row,"time",item.since);
+      }
+    }
+    depth.onchange=updateWatch;
+    save.onclick=()=>{
+      if(!setup?.items.length)return;
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(new Blob([JSON.stringify(setup)],{type:"application/json"}));
+      a.download="QA-model-watchlist-"+signal+".json";
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+      status.textContent=t("In Pro, open Model watchlist and choose Restore list.","在 Pro 打开「模型观察列表」，选择「导入列表」。");
+    };
+    updateWatch();
   }
 
   function attendanceView(parent,data,index,state){

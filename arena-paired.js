@@ -145,6 +145,21 @@
     return {rows, csv:csv.join("\r\n")+"\r\n"};
   };
 
+  // Match the reader's local import contract. Never serialize the ledger or provider fields.
+  arenaPaired.watchlist = function(snapshot, cutoff, key, rival, depth, math) {
+    const known = id => id === "desk" || independent.includes(id);
+    if (!known(key) || !known(rival) || key===rival || ![0,3].includes(depth)) throw Error("Invalid watchlist");
+    const items=[];
+    for (const row of math.marketDuels(snapshot,cutoff,key,rival)) {
+      if (!row.asOf) continue;
+      const m=row.symbol==="BTC-USD"?snapshot:snapshot.markets[row.symbol];
+      const end=m.rounds.findIndex(r=>r.date===row.asOf);
+      if (end<0) continue;
+      const since=m.rounds[Math.max(0,end-depth)].date;
+      items.push({market:row.symbol,key,rival,since});
+    }
+    return {kind:"qa-models-v1",items};
+  };
   arenaPaired.teamSetup = teamSetup;
   arenaPaired.trio = trio;
 
