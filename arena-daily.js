@@ -100,6 +100,56 @@
     return t("No eligible reply recorded.", "没有符合条件的回执。");
   }
 
+  function attendanceView(parent,data,index,state){
+    const math=globalThis.arenaInsights;
+    if(!math?.attendance)return;
+    const date=data.rounds[index].date;
+    const list=math.attendance(data,index,null);
+    if(!list.length)return;
+    const panel=el(parent,"details",null,"dl-attendance");
+    panel.id="attendance";
+    panel.open=state.open;
+    panel.ontoggle=()=>{if(panel.isConnected)state.open=panel.open;};
+    el(panel,"summary",t("Model attendance & head-to-head","模型出勤与同场对照")+" · "+date);
+    const label=el(panel,"label",t("Compare against ","参照模型 "));
+    const select=el(label,"select");
+    const name=key=>Object.hasOwn(labels,key)?labels[key]:key;
+    for(const r of list)select.add(new Option(name(r.key),r.key));
+    if(list.some(r=>r.key===state.reference))select.value=state.reference;
+    else if(list.some(r=>r.key==="kronos"))select.value="kronos";
+    const report=el(panel,"div");
+    report.setAttribute("aria-live","polite");
+    const reasons={unavailable:t("Unavailable","不可用"),unconfirmed:t("Unconfirmed","未确认"),
+      not_submitted:t("No submission","未提交"),late:t("Late","迟交"),invalid:t("Invalid","无效")};
+    function draw(){
+      const stats=math.attendance(data,index,select.value);
+      report.replaceChildren();
+      const ref=stats.find(r=>r.key===select.value);
+      if(!ref)return;
+      el(report,"p",t("Attendance counts valid calls in published rounds where the model was listed. Absences do not count as losses. Each pair compares direction hits only on shared settled dates.",
+        "出勤只统计已公布且列入名单的场次，缺席不计为亏损。同场只比较双方均有效且已结算的方向命中数，各组日期可能不同。"));
+      for(const r of [ref,...stats.filter(x=>x!==ref)]){
+        const line=el(report,"div",null,"da-row");
+        const heading=el(line,"div",null,"dl-head");
+        el(heading,"b",name(r.key)+(r===ref?t(" · Reference"," · 参照"):""));
+        el(heading,"span",t("Attendance ","出勤 ")+r.accepted+"/"+r.listed+" · "+(100*r.accepted/r.listed).toFixed(0)+"%");
+        const bar=el(line,"meter");
+        bar.max=r.listed;bar.value=r.accepted;bar.setAttribute("aria-hidden","true");
+        const detail=[r.settled?t("Hits ","命中 ")+r.hits+"/"+r.settled:r.accepted?t("No settled calls","无已结算判断"):t("No valid submissions","无有效提交")];
+        if(r.pending)detail.push(t("Pending ","待结 ")+r.pending);
+        if(r.missingResult)detail.push(t("Result missing ","缺少结算 ")+r.missingResult);
+        for(const key of Object.keys(reasons))if(r[key])detail.push(reasons[key]+" "+r[key]);
+        if(r.last)detail.push(t("Last call ","最近出场 ")+r.last);
+        el(line,"small",detail.join(" · "));
+        if(r!==ref)el(line,"div",r.shared?
+          t("Shared rounds ","同场 ")+r.shared+t(" · Hits "," 场 · 命中 ")+r.sharedHits+" vs "+r.referenceHits+" ("+name(ref.key)+")":
+          t("No shared settlement yet","暂无共同结算"));
+      }
+    }
+    select.onchange=()=>{state.reference=select.value;draw();};
+    draw();
+  }
+
   function historyView(parent, data, select, focus) {
     const math = globalThis.arenaInsights;
     if (!math?.roundResults) return null;
@@ -468,7 +518,14 @@
       keys:["openai","anthropic","kronos"], threshold:"two"};
     const intro = el(root, "div", null, "dl-head");
     intro.id = "decision-center";
+    const attendanceState=fundState.attendance ||= {reference:"kronos",open:location.hash==="#attendance"};
     el(intro, "small", t("Decision center · Latest independent votes by market", "每日决策中心 · 各市场最新独立投票"));
+    const compareCalls=el(intro,"a",t("Attendance ↓","出勤对照 ↓"));
+    compareCalls.href="#attendance";
+    compareCalls.onclick=()=>{
+      const panel=root.querySelector("#attendance");
+      if(panel)panel.open=true;
+    };
     el(intro, "a", t("Virtual funds ↓", "虚拟基金 ↓")).href = "#paper-funds";
     const nav = el(root, "div", null, "dl-markets");
     nav.setAttribute("role", "group");
@@ -569,6 +626,7 @@
       exportLink.href = "/data/ai_daily.json";
       exportLink.download = "ai_daily.json";
       exportLink.hidden = location.protocol === "file:";
+      attendanceView(card,data,index,attendanceState);
     }
     function decisions() {
       const row = data.rounds.find(x => x.date === select.value);
@@ -693,9 +751,12 @@
       if (location.hash === "#team-trial") {
         const button = root.querySelector(".df-launch");
         if (button && !button.hidden) button.click();
+      } else if(location.hash==="#attendance"){
+        const table=root.querySelector("#attendance");
+        if(table){table.open=true;table.scrollIntoView();}
       } else openRound(snapshot);
     });
-    if (["#team-trial", "#paper-funds", "#decision-center", "#daily-team", "#my-challenge", "#consensus", "#daily-results"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
+    if (["#team-trial", "#paper-funds", "#decision-center", "#daily-team", "#my-challenge", "#consensus", "#attendance", "#daily-results"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
   }
   start().catch(() => {
     root.textContent = t("Daily data unavailable. See the separate rule replay below.", "每日赛数据暂不可用。下方为独立规则回放。");

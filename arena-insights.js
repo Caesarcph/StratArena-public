@@ -143,6 +143,38 @@
     });
   }
 
+  function attendance(data, index, reference) {
+    const rows = through(data,index);
+    if (!rows.length || rows.length !== index+1) return [];
+    const roster = new Map();
+    for (const row of rows) {
+      const rival = call(row,reference);
+      for (const key of Object.keys(row.entries)) {
+        if (key === "passive" || !/^[a-z][a-z0-9_-]{0,31}$/.test(key)) continue;
+        if (!roster.has(key)) roster.set(key,{key,listed:0,accepted:0,settled:0,pending:0,missingResult:0,
+          hits:0,shared:0,sharedHits:0,referenceHits:0,last:null,late:0,unavailable:0,unconfirmed:0,not_submitted:0,invalid:0});
+        const stat=roster.get(key), status=slot(row,key);
+        stat.listed++;
+        stat[status]++;
+        if (status !== "accepted") continue;
+        stat.last=row.date;
+        if (row.move===null) {
+          if (row.settlement>rows.at(-1).date) stat.pending++;
+          else stat.missingResult++;
+          continue;
+        }
+        const success=Number(hit(call(row,key),row.move));
+        stat.settled++;
+        stat.hits+=success;
+        if (!rival || key===reference) continue;
+        stat.shared++;
+        stat.sharedHits+=success;
+        stat.referenceHits+=Number(hit(rival,row.move));
+      }
+    }
+    return [...roster.values()].sort((a,b)=>a.key.localeCompare(b.key));
+  }
+
   function resultsCsv(data) {
     if (!["BTC-USD", "SPY", "GLD", "EURUSD=X"].includes(data?.symbol)) throw Error("Unknown market");
     const lines = ["market,signal,execution,settlement,participant,status,action,hit"];
@@ -262,7 +294,7 @@
       withoutBest:date ? (Math.abs(adjusted) < 1e-12 ? 0 : adjusted) : null};
   }
 
-  const api = Object.freeze({persistence, fundWindow, consensus, profile, pair, roundResults, resultsCsv, funds});
+  const api = Object.freeze({attendance, persistence, fundWindow, consensus, profile, pair, roundResults, resultsCsv, funds});
   root.arenaInsights = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(globalThis);
