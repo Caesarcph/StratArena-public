@@ -109,6 +109,79 @@
     if(location.hash.startsWith("#match/"))replaceMatch("#attendance");
   }
 
+  function marketDuelsView(parent,snapshot,market,signal,state){
+    const math=globalThis.arenaInsights;
+    if(!math?.marketDuels)return;
+    const box=el(parent,"details",null,"dx-market");
+    box.id="market-duels";
+    box.open=state.open;
+    box.ontoggle=()=>{if(box.isConnected)state.open=box.open;};
+    const summary=el(box,"summary",t("Two models across four markets","两款模型 · 四市场对照")+" · ");
+    el(summary,"span",signal);
+    const controls=el(box,"div",null,"dx-picks");
+    const picks=["left","right"].map((side,i)=>{
+      const field=el(controls,"label",i?t("Second model","模型乙"):t("First model","模型甲"));
+      const pick=el(field,"select");
+      for(const [key,label] of Object.entries(labels))pick.add(new Option(label,key));
+      pick.value=state[side];
+      pick.onchange=()=>{
+        const other=i?"left":"right";
+        if(pick.value===state[other])state[other]=state[side];
+        state[side]=pick.value;
+        draw();
+      };
+      return pick;
+    });
+    const link=el(box,"a",t("Link to this comparison","本次对照链接"));
+    const list=el(box,"div",null,"dx-grid");
+    list.setAttribute("aria-live","polite");
+    list.onclick=event=>{
+      if(event.target.closest("a")&&!event.defaultPrevented&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey)
+        replaceMatch(link.hash);
+    };
+    function draw(){
+      const {left,right}=state;
+      picks[0].value=left;picks[1].value=right;
+      link.href="#duels/"+market+"/"+signal+"/"+left+"/"+right;
+      if(location.hash.startsWith("#duels/"))replaceMatch(link.hash);
+      list.replaceChildren();
+      for(const m of math.marketDuels(snapshot,signal,left,right)){
+        const card=el(list,"div",null,"dx-card");
+        const top=el(card,"div",null,"dl-head");
+        el(top,"strong",markets[m.symbol][1]);
+        el(top,"small",m.asOf||"—");
+        if(!m.shared){
+          el(card,"p",m.asOf?t("No shared settlement","暂无共同结算"):t("No snapshot by this date","截至当日没有快照"));
+          continue;
+        }
+        el(card,"p",t("Shared ","共同结算 ")+m.shared+t(" · Disagreed "," 场 · 分歧 ")+m.split+t(""," 场"));
+        for(const [key,hits,wins] of [[left,m.firstHits,m.firstWins],[right,m.secondHits,m.secondWins]]){
+          const line=el(card,"div",null,"dx-line");
+          el(line,"span",labels[key]);
+          el(line,"b",t("Hits ","命中 ")+hits+"/"+m.shared);
+          el(line,"small",t("When split ","分歧时命中 ")+(m.split?wins+"/"+m.split:"—"));
+        }
+        const href="#match/"+m.symbol+"/"+m.asOf+"/"+left+"/"+right+"/";
+        const actions=el(card,"div",null,"dl-head");
+        el(actions,"a",t("All rounds","全部同场")).href=href+"all";
+        if(m.split)el(actions,"a",t("Disagreements","查看分歧")).href=href+"split";
+      }
+    }
+    draw();
+    el(box,"p",t("Each market stops at its last published signal on or before the selected date. Hits use shared settled calls only. Different calendars and small samples limit comparisons.",
+      "各市场取所选日期及之前最后一个已公布信号日，只比较双方有效且已结算的方向判断。交易日历不同，小样本结果可能不稳定。"));
+    const download=el(box,"button",t("Download comparison CSV","下载四市场对照 CSV"));
+    download.type="button";
+    download.onclick=()=>{
+      const csv=math.duelsCsv(snapshot,signal,state.left,state.right);
+      const a=document.createElement("a");
+      a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+      a.download="QA-markets-"+state.left+"-"+state.right+"-"+signal+".csv";
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+    };
+  }
+
   function attendanceView(parent,data,index,state){
     const math=globalThis.arenaInsights;
     if(!math?.attendance)return;
@@ -603,7 +676,7 @@
       "模拟截至所选信号日。投票策略为事后设计的历史回放，不计入正式排名。"));
   }
 
-  function render(snapshot, symbol = "BTC-USD", focus = "", signal = "", previousFund = null, match = null) {
+  function render(snapshot, symbol = "BTC-USD", focus = "", signal = "", previousFund = null, match = null, duels = null) {
     const data = symbol === "BTC-USD" ? snapshot : snapshot.markets[symbol];
     if (data.schema !== 1 || data.symbol !== symbol || data.feeBps !== 10 || !data.rounds.length)
       throw new Error("Bad daily snapshot");
@@ -620,6 +693,7 @@
       keys:["openai","anthropic","kronos"], threshold:"two"};
     const intro = el(root, "div", null, "dl-head");
     intro.id = "decision-center";
+    if(duels)fundState.duels=duels;
     const attendanceState=fundState.attendance ||= match || {reference:"kronos",open:location.hash==="#attendance"};
     el(intro, "small", t("Decision center · Latest independent votes by market", "每日决策中心 · 各市场最新独立投票"));
     const compareCalls=el(intro,"a",t("Attendance ↓","出勤对照 ↓"));
@@ -735,6 +809,8 @@
       const row = data.rounds.find(x => x.date === select.value);
       const settled = Number.isFinite(row.marketReturn);
       area.replaceChildren();
+      const duelState=fundState.duels ||= {left:"kronos",right:"openai",open:location.hash==="#market-duels"};
+      marketDuelsView(area,snapshot,symbol,row.date,duelState);
       showConsensus(row);
       fundView(area, data, data.rounds.indexOf(row), fundState);
       if (symbol !== "BTC-USD" && row.date === "2026-12-18")
@@ -849,6 +925,21 @@
   }
 
   function openRound(snapshot) {
+    if(location.hash.startsWith("#duels/")){
+      const [,market,date,left,right,...other]=location.hash.split("/");
+      const data=market==="BTC-USD"?snapshot:snapshot.markets?.[market];
+      if(!other.length && Object.hasOwn(markets,market) && data?.rounds?.some(r=>r.date===date) &&
+          Object.hasOwn(labels,left) && Object.hasOwn(labels,right) && left!==right){
+        render(snapshot,market,"",date,null,null,{left,right,open:true});
+      }else{
+        replaceMatch("#market-duels");
+        render(snapshot);
+        const panel=root.querySelector("#market-duels");
+        if(panel)el(panel,"p",t("Invalid link. Showing the default comparison.","链接无效，已显示默认对照。"),"dr-gap");
+      }
+      root.querySelector("#market-duels")?.scrollIntoView();
+      return true;
+    }
     if(openMatch(snapshot))return true;
     const [target, symbol, signal, focus = "", ...other] = location.hash.split("/");
     if (target !== "#daily-results" || !symbol) return false;
@@ -883,12 +974,12 @@
       if (location.hash === "#team-trial") {
         const button = root.querySelector(".df-launch");
         if (button && !button.hidden) button.click();
-      } else if(location.hash==="#attendance"){
-        const table=root.querySelector("#attendance");
+      } else if(["#attendance","#market-duels"].includes(location.hash)){
+        const table=root.querySelector(location.hash);
         if(table){table.open=true;table.scrollIntoView();}
       } else openRound(snapshot);
     });
-    if (["#team-trial", "#paper-funds", "#decision-center", "#daily-team", "#my-challenge", "#consensus", "#attendance", "#daily-results"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
+    if (["#team-trial", "#paper-funds", "#decision-center", "#daily-team", "#my-challenge", "#consensus", "#attendance", "#market-duels", "#daily-results"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
   }
   start().catch(() => {
     root.textContent = t("Daily data unavailable. See the separate rule replay below.", "每日赛数据暂不可用。下方为独立规则回放。");

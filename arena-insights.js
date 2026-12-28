@@ -178,6 +178,37 @@
     return [...roster.values()].sort((a,b)=>a.key.localeCompare(b.key));
   }
 
+  const markets = ["BTC-USD","SPY","GLD","EURUSD=X"];
+  function marketDuels(snapshot, cutoff, left, right) {
+    if (!day(cutoff) || left===right || ![left,right].every(k=>typeof k==="string" &&
+        k!=="passive" && /^[a-z][a-z0-9_-]{0,31}$/.test(k))) throw Error("Invalid comparison");
+    return markets.map(symbol=>{
+      const data=symbol==="BTC-USD"?snapshot:snapshot?.markets?.[symbol];
+      const none={symbol,asOf:null,shared:0,firstHits:null,secondHits:null,split:null,firstWins:null,secondWins:null};
+      if(data?.symbol!==symbol || !Array.isArray(data.rounds) || !day(data.date))return none;
+      const index=data.rounds.findLastIndex(r=>day(r?.date)&&r.date<=cutoff&&r.date<=data.date);
+      if(index<0)return none;
+      const roster=attendance(data,index,right);
+      if(!roster.length)return none;
+      const asOf=data.rounds[index].date;
+      const stats=roster.find(r=>r.key===left);
+      if(!stats?.shared)return {...none,asOf};
+      const split=stats.matches.filter(m=>m.action!==m.rival);
+      const firstWins=split.filter(m=>m.correct).length;
+      return {symbol,asOf,shared:stats.shared,firstHits:stats.sharedHits,secondHits:stats.referenceHits,
+        split:split.length,firstWins,secondWins:split.length-firstWins};
+    });
+  }
+
+  function duelsCsv(snapshot,cutoff,left,right){
+    const lines=["market,cutoff,signal_through,first,second,shared,first_hits,second_hits,disagreements,first_split_hits,second_split_hits"];
+    for(const row of marketDuels(snapshot,cutoff,left,right)){
+      lines.push([row.symbol,cutoff,row.asOf,left,right,row.shared,row.firstHits,row.secondHits,
+        row.split,row.firstWins,row.secondWins].join(","));
+    }
+    return lines.join("\r\n")+"\r\n";
+  }
+
   function resultsCsv(data) {
     if (!["BTC-USD", "SPY", "GLD", "EURUSD=X"].includes(data?.symbol)) throw Error("Unknown market");
     const lines = ["market,signal,execution,settlement,participant,status,action,hit"];
@@ -297,7 +328,7 @@
       withoutBest:date ? (Math.abs(adjusted) < 1e-12 ? 0 : adjusted) : null};
   }
 
-  const api = Object.freeze({attendance, persistence, fundWindow, consensus, profile, pair, roundResults, resultsCsv, funds});
+  const api = Object.freeze({marketDuels, duelsCsv, attendance, persistence, fundWindow, consensus, profile, pair, roundResults, resultsCsv, funds});
   root.arenaInsights = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(globalThis);
