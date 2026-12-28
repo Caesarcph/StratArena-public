@@ -996,6 +996,77 @@ function renderEAEvidenceStatus(evidence, isZh, hasHistoricalMT5) {
   return `<p class="data-notice ea-evidence-status" data-evidence="${evidence.state}"><strong>${title}</strong> ${description}</p>`;
 }
 
+// Fixed, additional account-currency cost per recorded trade. Keep simulation
+// records and ranking order untouched. No re-sizing or fill reconstruction.
+function eaCostScenario(result, fee) {
+  if (!Number.isFinite(result?.pnl) ||
+      !Number.isFinite(result.start_value) || result.start_value <= 0 ||
+      !Number.isSafeInteger(result.total_trades) || result.total_trades<=0 || !Number.isFinite(fee) ||
+      fee < 0 || fee > 10000 || Math.abs(Math.round(fee*100)-fee*100)>1e-7) return null;
+  const original = Math.round(result.pnl*100);
+  const charge = Math.round(fee*100)*result.total_trades;
+  const net = original-charge;
+  if (![original,charge,net].every(Number.isSafeInteger)) return null;
+  return {cost:charge/100, net:net/100, pct:net/result.start_value,
+    limit:original>0 ? original/100/result.total_trades : null};
+}
+
+function renderEACost(rows, isZh, ranking=false) {
+  const valid=rows.filter(r=>isReliableBacktest(r.result)&&eaCostScenario(r.result,0));
+  if (!valid.length) return "";
+  const t=(en,zh)=>isZh?zh:en;
+  const prefix=isZh?"/zh/":"/";
+  const options=valid.map(({id,result:r})=>`<option data-net="${r.pnl}" data-n="${r.total_trades}" data-start="${r.start_value}">${escapeHtml(id)}</option>`).join("");
+  return `<details class="ea-cost-check" id="ea-cost" data-private-local>
+    <summary>${t("How much extra cost would erase the profit?","每笔多花多少，利润会归零？")}</summary>
+    <div class="ea-cost-inputs">
+      <label ${ranking?"":"hidden"}>${t("Ranked EA","榜单 EA")}<select>${options}</select></label>
+      <label>${t("Extra cost per trade","每笔额外成本")}<input type="number" min="0" max="10000" step="0.01" value="1" required autocomplete="off"></label>
+    </div>
+    <div class="ea-cost-output" role="status"></div>
+    <p class="small-note">${t("Account currency. Subtract the same extra cost from every recorded trade. No changes to sizing, fills, drawdown or published ranks.",
+      "按账户货币计，每笔交易额外扣除同一金额。未重算仓位、成交或回撤，不改变原始排名。")}</p>
+    <p class="ea-cost-links"><a href="${prefix}pro/#ea-demo" target="_blank" rel="noopener noreferrer">${t("Try costs on synthetic EA rules ↗","免费试算合成 EA 的成本影响 ↗")}</a>
+    <a href="${prefix}trade-review/#report" target="_blank" rel="noopener noreferrer">${t("Check my own trades ↗","体检自己的交易记录 ↗")}</a>
+    <a href="${prefix}pro/#case-alerts" target="_blank" rel="noopener noreferrer">${t("Pro · See a retest alert ↗","Pro · 查看复查预警示例 ↗")}</a></p>
+  </details>`;
+}
+
+function bindEACost(container, previous) {
+  const box=container.querySelector(".ea-cost-check");
+  if (!box) return;
+  const menu=box.querySelector("select"),input=box.querySelector("input"),output=box.querySelector(".ea-cost-output");
+  const t=(en,zh)=>getLang()==="zh"?zh:en;
+  if (previous) {
+    box.open=previous.open;
+    input.value=previous.querySelector("input").value;
+  }
+  const cash=n=>n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+  function draw() {
+    const row=menu.selectedOptions[0].dataset;
+    const trades=Number(row.n), net=Number(row.net);
+    const result=input.validity.valid && eaCostScenario({total_trades:trades,pnl:net,start_value:Number(row.start)},input.valueAsNumber);
+    output.replaceChildren();
+    if (!result) {
+      output.textContent=t("Enter 0 to 10,000 with up to two decimals.","请输入 0 至 10,000，最多两位小数。");
+      return;
+    }
+    const line=(text,tag="span")=>{
+      const el=document.createElement(tag);
+      el.textContent=text;
+      output.append(el);
+    };
+    line(t("Reported P&L ","原始盈亏 ")+cash(net)+t(" · Trades "," · 交易数 ")+trades);
+    line(t("Extra cost ","额外成本合计 ")+cash(result.cost));
+    line(t("Adjusted P&L ","调整后盈亏 ")+cash(result.net)+" ("+result.pct.toFixed(2)+"%)","strong");
+    line(result.limit===null?t("No positive profit to absorb extra costs.","原始结果没有正利润可抵扣额外成本。"):
+      t("Break-even extra cost per trade ≈ ","每笔额外成本盈亏平衡点约 ")+result.limit.toFixed(4));
+  }
+  input.oninput=menu.onchange=draw;
+  draw();
+  return box;
+}
+
 function renderEAMarket(result, isZh) {
   const note = renderBacktestQualityNote(result, isZh) + renderEAMarketCurveNote(result, isZh);
   if (!isReliableBacktest(result)) {
@@ -1032,6 +1103,7 @@ function renderEAMarket(result, isZh) {
       ${tile(isZh ? "档案数据" : "Archived input", escapeHtml(result.data_file || "—"))}
       ${timestamp}
     </div>
+    ${renderEACost([{id:"",result}],isZh)}
     ${result.timestamp ? '<div class="ea-bt-chart-wrap"><canvas id="equity-curve-chart" class="ea-bt-chart"></canvas></div>' : ""}
   `;
 }
@@ -1086,8 +1158,14 @@ function bindEADetail(route) {
       tab.setAttribute("aria-pressed", String(tab === button));
     }
     market.innerHTML = renderEAMarket(records[symbol], getLang() === "zh");
+    feeCheck=bindEACost(market,feeCheck)||feeCheck;
     loadSymbol(symbol);
   }));
+  let feeCheck=bindEACost(market);
+  if (feeCheck && location.hash==="#ea-cost") {
+    feeCheck.open=true;
+    requestAnimationFrame(()=>{if(feeCheck?.isConnected)feeCheck.scrollIntoView({block:"center"});});
+  }
   loadSymbol(section.dataset.btDefault);
 }
 
@@ -1374,6 +1452,7 @@ function renderEARanking(route) {
       </div>
     </div>
 
+    ${renderEACost(rows.map(r=>({id:r.id,result:btIndex[r.id][activeSymbol]})),isZh,true)}
     <div class="ea-rank-table-wrap">
       <table class="ea-rank-table">
         <thead><tr>
@@ -1400,6 +1479,7 @@ function renderEARanking(route) {
 }
 
 function bindEARanking(route) {
+  bindEACost(document);
   const isZh = getLang() === "zh";
   const navigate = (updates) => {
     const params = new URLSearchParams(window.location.search);
