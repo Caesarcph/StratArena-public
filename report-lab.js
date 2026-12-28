@@ -504,6 +504,40 @@
     drawMonth();
   }
 
+  // Scope links to the active tool, never to imported records or rule inputs.
+  const examples = {
+    report: ["case-diagnosis",t("How much profit came from your best trades?","利润有多少来自最赚钱的几笔？"),
+      t("Pro lets you test costs and save an EA Doctor report. Try removing the biggest wins from a sample first.",
+        "Pro 可测试成本压力并导出 EA 体检报告。先用示例看看把最大盈利归零后还剩多少。"),
+      t("Try the profit check","试算盈利集中度")],
+    simulation: ["demo",t("Need more than 500 paths?","想测试超过 500 条路径？"),
+      t("Pro lets you choose up to 10,000 paths, capped at 5 million simulated trades. See how a loss limit changes the result.",
+        "Pro 最多可选 10,000 条路径，每次最多模拟 500 万笔交易。试试改变资金线对结果的影响。"),
+      t("Try the path example","试算路径示例")],
+    challenge: ["case-floors",t("Would a trailing floor change the outcome?","换成跟踪底线，考核结果会变吗？"),
+      t("Pro compares two sets of challenge rules on the same closes. Try fixed and trailing floors on a two-trade sample.",
+        "Pro 可用同一组平仓记录对照两套考核规则。先用两笔示例交易比较固定底线和跟踪底线。"),
+      t("Compare loss limits","对比两种底线")]
+  };
+  function showExample() {
+    const box=$("pro"), demo=$("pro-demo");
+    box.hidden=!report || !Object.hasOwn(examples,active);
+    if(box.hidden)return;
+    const [target,title,details,label]=examples[active];
+    const base=zh?"/zh/pro/":"/pro/";
+    box.querySelector("strong").textContent=title;
+    box.querySelector("p").textContent=details+t(" Opens a new tab with synthetic data only."," 新标签页只展示合成数据。");
+    demo.href=base+"#"+target;
+    demo.textContent=label+" ↗";
+    if(!$("pro-plans")){
+      const plans=append(box,"a",t("See Pro plans ↗","查看会员价格 ↗"));
+      plans.id="tr-pro-plans";
+      plans.href=base+"#plans";
+      plans.target="_blank";
+      plans.rel="noopener noreferrer";
+    }
+  }
+
   function draw() {
     const tabs = Array.from(document.querySelectorAll("[data-view]"));
     const selected = tabs.find(a=>a.hash === location.hash) || tabs[0];
@@ -517,7 +551,7 @@
     $("inputs").replaceChildren();
     parent.replaceChildren();
     $("analysis").hidden = !report;
-    $("pro").hidden = !report || active === "journal";
+    showExample();
     if (!report) return;
     if (active !== "report") append($("inputs"),"h2",views[active]);
     if (active === "report") breakdown();
