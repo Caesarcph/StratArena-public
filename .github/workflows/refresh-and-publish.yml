@@ -136,6 +136,7 @@ jobs:
           BASE: ${{ steps.state.outputs.base }}
           OUTSIDE: ${{ steps.state.outputs.outside }}
           REHEARSAL: ${{ inputs.rehearsal }}
+          REVISION: ${{ inputs.revision }}
         run: |
           {
             revision="$(git rev-parse HEAD)"
@@ -153,8 +154,13 @@ jobs:
               fi
               rm "$package"
             fi
-            [ "$REHEARSAL" = true ] || git push -q origin "$revision:refs/heads/main"
-            echo "revision=$revision" >> "$GITHUB_OUTPUT"
+            # Others may push to main during this hour: their work and this commit both stay.
+            if [ "$REHEARSAL" != true ]; then
+              [ "$OUTSIDE" = true ] || BASE="$(git merge-base HEAD origin/main)"
+              python scripts/push_revision.py . "$BASE" "$revision" --prefer mine
+            elif [ "$REVISION" = main ]; then
+              python scripts/push_revision.py . "$BASE" "$revision" --prefer mine --dry-run
+            fi
           } > "$RUNNER_TEMP/push-source.txt" 2>&1
 
       - name: Build the public package
@@ -201,12 +207,13 @@ jobs:
         if: steps.pages.outputs.source != 'workflow' && !inputs.rehearsal
         working-directory: public-site
         run: |
-          test "$BASE" = "$(git ls-remote origin refs/heads/main | cut -f1)"
           if [ "$BASE" = "$(git rev-parse HEAD)" ]; then
             echo "Nothing new to publish"
             exit 0
           fi
-          git push -q origin HEAD:refs/heads/main > "$RUNNER_TEMP/push-site.txt" 2>&1
+          python ../source/scripts/push_revision.py . "$BASE" HEAD --prefer main > "$RUNNER_TEMP/push-site.txt" 2>&1
+          # What main holds now is what the next steps pack and wait for.
+          git reset -q --hard "$(tail -1 "$RUNNER_TEMP/push-site.txt")"
           # Pushes made with this workflow's token do not start other
           # workflows, so ask Pages to build and IndexNow to submit directly.
           gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" --silent || true
