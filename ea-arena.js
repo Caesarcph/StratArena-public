@@ -1159,6 +1159,163 @@ function eaCrossMarketCsv(id, review) {
   return lines.join("\r\n")+"\r\n";
 }
 
+function eaAllMarkets(index,catalog,{fee,minTrades,maxDD,minimum,required,includePartial}){
+  if(!Number.isFinite(fee)||fee<0||fee>10000||Math.abs(Math.round(fee*100)-fee*100)>1e-7||
+     !Number.isInteger(minimum)||minimum<0||minimum>4||typeof includePartial!=="boolean"||
+     (required!=="any"&&!EA_MARKETS.includes(required)))throw new RangeError("Invalid market screen");
+  const descriptions=new Map(catalog.map(e=>[e.id,e]));
+  const matches=[];
+  let full=0,partial=0;
+  for(const [id,data] of Object.entries(index)){
+    if(!/^EA-[0-9]+$/.test(id))continue;
+    const ea=descriptions.get(id)||{};
+    if(eaEvidence(ea,null,data).state!=="tested")continue;
+    const review=eaCrossMarket(data,fee,minTrades,maxDD);
+    if(!review.available)continue;
+    if(review.score===null)partial++;
+    else full++;
+    if(!includePartial&&review.score===null)continue;
+    const passing=review.rows.filter(r=>r.status==="passed").map(r=>r.symbol);
+    if(passing.length<minimum||required!=="any"&&!passing.includes(required))continue;
+    matches.push({id,name:ea.name||"",review,passing});
+  }
+  matches.sort((a,b)=>Number(a.review.score===null)-Number(b.review.score===null)||
+    b.review.passed-a.review.passed||Number(a.id.slice(3))-Number(b.id.slice(3)));
+  return {full,partial,minimum,required,includePartial,matches};
+}
+
+function eaScreenCsv(screen){
+  if(!screen.matches.length)throw Error("No matching EAs");
+  const lines=[];
+  for(const {id,review} of screen.matches){
+    const [header,...rows]=eaCrossMarketCsv(id,review).trimEnd().split("\r\n");
+    if(!lines.length)lines.push("min_passes,required_market,include_partial,coverage,passed,score,"+header);
+    for(const row of rows)lines.push([screen.minimum,screen.required,Number(screen.includePartial),
+      review.available,review.passed,review.score,row].join(","));
+  }
+  return lines.join("\r\n")+"\r\n";
+}
+
+function renderAllMarketScreen(zh){
+  const t=(en,cn)=>zh?cn:en;
+  function limits(key,label,values,initial){
+    return `<label>${label}<select data-screen-field="${key}">${values.map(n=>`<option value="${n}"${n===initial?" selected":""}>${n}</option>`).join("")}</select></label>`;
+  }
+  return `<details class="ea-all-screen" id="ea-screener" data-private-local>
+    <summary>${t("Find EAs across all four markets","全市场 EA 自动筛选器")}</summary>
+    <p class="small-note">${t("Screens the whole eligible H1 catalog, independent of the ranking below. Each market must remain profitable after extra costs and meet both limits. Drawdown is the original reported figure.",
+      "筛选全部合格的 H1 记录，不受下方品种和排名影响。每个市场须在扣除额外成本后仍盈利，并同时满足交易数及原始回撤要求。")}</p>
+    <div class="ea-cost-inputs">
+      <label>${t("Extra cost per trade","每笔额外成本")}<input type="number" data-screen-field="fee" min="0" max="10000" step="0.01" required value="1" autocomplete="off"></label>
+      ${limits("trades",t("Min trades","最少交易笔数"),[1,10,30,50,100],30)}
+      ${limits("drawdown",t("Max reported DD (%)","原回撤上限 (%)"),[10,20,30,50,100],20)}
+      ${limits("passes",t("Min markets passing","至少达标市场数"),[0,1,2,3,4],2)}
+      <label>${t("Must pass","指定达标市场")}<select data-screen-field="required"><option value="any">${t("Any market","不指定")}</option>${EA_MARKETS.map(s=>`<option>${s}</option>`).join("")}</select></label>
+    </div>
+    <label class="ea-screen-partial"><input type="checkbox" data-screen-field="partial"> ${t("Include incomplete coverage (unscored)","包含覆盖不全的 EA（不评分）")}</label>
+    <div role="status" class="ea-fee-totals"></div>
+    <div class="ea-screen-list"></div>
+    <button type="button" class="ea-screen-export">${t("Export matches · CSV","导出匹配结果 CSV")}</button>
+    <small>${t("Historical screening only. Extra cost uses account currency and fixed trade counts. No position sizing or fill changes. No published rankings are changed.",
+      "仅作历史筛选。每笔额外成本按账户货币计，交易笔数不变，不重算仓位或成交，不改动原榜。")}</small>
+  </details>`;
+}
+
+function bindAllMarketScreen(){
+  const box=document.getElementById("ea-screener");
+  if(!box)return;
+  const zh=getLang()==="zh";
+  const t=(en,cn)=>zh?cn:en;
+  const field=key=>box.querySelector('[data-screen-field="'+key+'"]');
+  const list=box.querySelector(".ea-screen-list"),status=box.querySelector("[role=status]"),save=box.querySelector("button");
+  function draw(){
+    if(!box.open)return;
+    list.replaceChildren();
+    list.scrollTop=0;
+    save.disabled=true;
+    save.onclick=null;
+    if(!field("fee").validity.valid){
+      status.textContent=t("Enter a cost from 0 to 10,000 with up to two decimals.","成本请输入 0 至 10,000，最多两位小数。");
+      return;
+    }
+    const result=eaAllMarkets(store.eaBacktestIndex||{},store.eaCatalog||[],{
+      fee:field("fee").valueAsNumber,minTrades:Number(field("trades").value),maxDD:Number(field("drawdown").value),
+      minimum:Number(field("passes").value),required:field("required").value,includePartial:field("partial").checked
+    });
+    const {matches,full,partial}=result;
+    const pool=full+(result.includePartial?partial:0);
+    status.textContent=t(`${matches.length} of ${pool} match · ${partial} partial records ${result.includePartial?"included":"excluded"}`,
+      `匹配 ${matches.length}/${pool} 个 · ${result.includePartial?"包含":"排除"} ${partial} 个覆盖不全的 EA`);
+    if(!matches.length){
+      list.textContent=t("No matches under these limits. No filters were relaxed.","当前条件下没有匹配记录，筛选条件未自动放宽。");
+      return;
+    }
+    for(const {id,name,review,passing} of matches){
+      const row=document.createElement("details");
+      row.dataset.screenId=id;
+      const title=document.createElement("summary");
+      title.textContent=id+(name&&name!==id?" · "+name:"");
+      const sub=document.createElement("span");
+      sub.textContent=(review.score===null?
+        t(`Unscored · ${review.available}/4 available · ${review.passed} passed`,`不评分 · 覆盖 ${review.available}/4 · 达标 ${review.passed}`):
+        t(`${review.passed}/4 passed`,`${review.passed}/4 达标`))+(passing.length?" · "+passing.join(" / "):"");
+      title.append(sub);
+      row.append(title);
+      row.ontoggle=()=>{
+        if(!row.open||row.childElementCount>1)return;
+        const grid=document.createElement("div");
+        grid.className="ea-cross-grid";
+        drawEACrossGrid(grid,review,t);
+        const link=document.createElement("a");
+        link.href="/?page=ea-detail&id="+id+"&lang="+(zh?"zh":"en");
+        link.target="_blank";
+        link.rel="noopener noreferrer";
+        link.textContent=t("Open original EA review ↗","打开原始 EA 详情 ↗");
+        row.append(grid,link);
+      };
+      list.append(row);
+    }
+    save.disabled=false;
+    save.onclick=()=>{
+      if(!save.isConnected||save.disabled)return;
+      const a=document.createElement("a");
+      a.download="QA-four-market-screen.csv";
+      a.href=URL.createObjectURL(new Blob([eaScreenCsv(result)],{type:"text/csv;charset=utf-8"}));
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+    };
+  }
+  box.ontoggle=draw;
+  for(const input of box.querySelectorAll("[data-screen-field]"))input.oninput=draw;
+  if(location.hash==="#ea-screener"){
+    box.open=true;
+    requestAnimationFrame(()=>{if(box.isConnected)box.scrollIntoView({block:"start"});});
+  }
+}
+
+function drawEACrossGrid(grid,review,t){
+  const labels={net:t("Nonpositive P&L","扣费后未盈利"),count:t("Too few trades","交易笔数不足"),drawdown:t("Drawdown above limit","回撤超限")};
+  function add(card,tag,text){
+    const node=document.createElement(tag);
+    node.textContent=text;
+    card.append(node);
+  }
+  for(const r of review.rows){
+    const card=document.createElement("div");
+    card.dataset.crossStatus=r.status;
+    grid.append(card);
+    add(card,"strong",r.symbol);
+    if(r.status==="unavailable"){
+      add(card,"small",t("No comparable cost record","暂无可比较的成本记录"));
+      continue;
+    }
+    add(card,"b",t("Adjusted ","调整后 ")+r.pct.toFixed(2)+"%");
+    add(card,"span",r.trades+t(" trades"," 笔交易"));
+    add(card,"span",t("Reported DD ","原回撤 ")+r.drawdown.toFixed(2)+"%");
+    add(card,"small",r.reasons.length?r.reasons.map(k=>labels[k]).join(" · "):t("All checks passed","全部达标"));
+  }
+}
+
 function bindEACrossMarket(box,previous,t) {
   const panel=box.querySelector(".ea-cross-check");
   const thresholds=panel.querySelector(".ea-cost-inputs");
@@ -1178,7 +1335,6 @@ function bindEACrossMarket(box,previous,t) {
   const headline=panel.querySelector("summary");
   const grid=panel.querySelector(".ea-cross-grid");
   const save=panel.querySelector("button");
-  const labels={net:t("Nonpositive P&L","扣费后未盈利"),count:t("Too few trades","交易笔数不足"),drawdown:t("Drawdown above limit","回撤超限")};
   if(previous)panel.open=!!previous.querySelector(".ea-cross-check")?.open;
   let currentId,fee;
   function refresh(){
@@ -1193,25 +1349,7 @@ function bindEACrossMarket(box,previous,t) {
     headline.textContent=id+t(" · Cross-market check · "," · 跨市场检验 · ")+(review.score===null?
       t(`${review.available}/4 available · Not scored`,`覆盖 ${review.available}/4 · 不评分`):
       t(`${review.score}/4 passed`,`${review.score}/4 达标`));
-    function add(card,tag,text){
-      const node=document.createElement(tag);
-      node.textContent=text;
-      card.append(node);
-    }
-    for(const r of review.rows){
-      const card=document.createElement("div");
-      card.dataset.crossStatus=r.status;
-      grid.append(card);
-      add(card,"strong",r.symbol);
-      if(r.status==="unavailable"){
-        add(card,"small",t("No comparable cost record","暂无可比较的成本记录"));
-        continue;
-      }
-      add(card,"b",t("Adjusted ","调整后 ")+r.pct.toFixed(2)+"%");
-      add(card,"span",r.trades+t(" trades"," 笔交易"));
-      add(card,"span",t("Reported DD ","原回撤 ")+r.drawdown.toFixed(2)+"%");
-      add(card,"small",r.reasons.length?r.reasons.map(k=>labels[k]).join(" · "):t("All checks passed","全部达标"));
-    }
+    drawEACrossGrid(grid,review,t);
     save.disabled=!review.available;
     save.onclick=()=>{
       if(save.disabled||!save.isConnected)return;
@@ -1675,6 +1813,7 @@ function renderEARanking(route) {
     </div>
     ${renderEAHourlyClockNote(rows[0], isZh)}
 
+    ${renderAllMarketScreen(isZh)}
     <div class="ea-rank-controls">
       <div class="ea-bt-symbols">${symbolTabs}</div>
       <div class="ea-rank-metric-select">
@@ -1713,6 +1852,7 @@ function renderEARanking(route) {
 }
 
 function bindEARanking(route) {
+  bindAllMarketScreen();
   const costs=bindEACost(document);
   if(costs && location.hash==="#ea-cost"){
     costs.open=true;
