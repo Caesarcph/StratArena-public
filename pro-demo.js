@@ -184,3 +184,49 @@
   });
   update();
 })();
+
+// Synthetic 600-bar checkpoint. Each tuple is closed trades, net ticks, realized drawdown.
+(() => {
+  "use strict";
+  const root = document.querySelector("#ea-demo .et-retest");
+  if (!root) return;
+  const records = {
+    "range-release":[20,6,[23,332,104],[10,215,75],[8,166,97],[7,21,99],[15,187,99]],
+    "range-reclaim":[10,8,[10,164,35],[4,121,17],[3,19,23],[5,14,61],[8,33,82]],
+    "mid-cross":[10,6,[13,421,29],[5,289,0],[5,172,47],[4,77,99],[9,249,99]],
+    "impulse":[10,6,[22,103,195],[10,45,96],[8,53,110],[8,-55,107],[16,-2,147]],
+    "inside-break":[25,8,[18,400,90],[4,46,5],[6,-7,53],[6,148,66],[12,141,66]],
+    "mid-retest":[10,6,[10,163,91],[7,186,66],[4,-58,110],[3,113,9],[7,55,110]],
+    "edge-turn":[10,3,[3,17,10],[4,21,27],[5,37,11],[3,-63,66],[8,-26,77]]
+  };
+  const zh = document.documentElement.lang.startsWith("zh");
+  const select = root.querySelector("select"), button = root.querySelector("#et-reveal");
+  const results = root.querySelector(".et-results");
+  const labels = zh ? ["训练","留出检验","第 601–750 根","第 751–900 根","新增 300 根合计"] :
+    ["Training","Holdout","Bars 601–750","Bars 751–900","All 300 new bars"];
+  let step = 0;
+  function draw() {
+    const [look,hold,...windows] = records[select.value];
+    root.querySelector(".et-settings").textContent = zh ? "回看 "+look+" 根 · 持有 "+hold+" 根" :
+      "Lookback "+look+" · Hold "+hold+" bars";
+    button.textContent = (zh ? ["查看前 150 根","查看后 150 根","从头查看"] :
+      ["Reveal first 150 bars","Reveal final 150 bars","Start again"])[step];
+    results.replaceChildren();
+    const count = [2,3,5][step];
+    for (const [i,[trades,net,dd]] of windows.slice(0,count).entries()) {
+      const row = document.createElement("div");
+      row.className = i===4 ? "et-row et-total" : "et-row";
+      const name = document.createElement("span"), value = document.createElement("strong"), note = document.createElement("small");
+      name.textContent = labels[i];
+      value.textContent = (net>0?"+":"")+net+(zh?" 格":" ticks");
+      if (net<0) value.className = "et-loss";
+      note.textContent = trades+(zh?" 笔 · 最大回撤 ":" trades · Max drawdown ")+dd+(zh?" 格":" ticks");
+      row.append(name,value,note);
+      results.append(row);
+    }
+  }
+  button.onclick = () => { step=(step+1)%3; draw(); };
+  select.onchange = () => { step=0; draw(); };
+  draw();
+  root.hidden=false;
+})();
