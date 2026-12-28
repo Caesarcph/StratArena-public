@@ -778,6 +778,8 @@
     }
     el(body,"small",t("Weeks start Monday by pick time. Only settled calls count toward accuracy. Quick replay is excluded.",
       "按锁定时间归入周一开始的当周。命中率仅计已结算判断，即时练习不计入。"));
+    const game = globalThis.arenaChallenge;
+    if (game?.weeklyCards && game.scoreCard) game.scoreCard(body,game.weeklyCards(report,t),t,el);
   }
 
   let stopPractice;

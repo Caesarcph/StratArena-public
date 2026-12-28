@@ -170,6 +170,132 @@
     return {kind:"qa-challenge-v1", picks};
   }
 
+  // Draw only the aggregate fields shown in the preview. No remote fonts,
+  // external images, local identifiers, individual answers or shared state.
+  function drawScore(canvas, card, t) {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw Error("Canvas unavailable");
+    const mint="#74ebcb", white="#f3f8ff", blue="#a8caff", muted="#b5c7df";
+    const bg=ctx.createLinearGradient(0,0,1080,720);
+    bg.addColorStop(0,"#122846");
+    bg.addColorStop(1,"#071325");
+    ctx.fillStyle=bg;
+    ctx.fillRect(0,0,1080,720);
+    ctx.strokeStyle="#25425c";
+    ctx.lineWidth=2;
+    for(let r=70;r<520;r+=36){
+      ctx.beginPath();
+      ctx.arc(1060,0,r,0,Math.PI);
+      ctx.stroke();
+    }
+    const rect=(x,y,w,h,color)=>{
+      ctx.fillStyle=color;
+      ctx.fillRect(x,y,w,h);
+    };
+    function text(value,x,y,size,color,width,weight=600){
+      ctx.fillStyle=color;
+      ctx.font=weight+" "+size+"px system-ui, 'Microsoft YaHei', sans-serif";
+      ctx.fillText(String(value),x,y,width);
+    }
+    [22,39,29,50].forEach((h,i)=>rect(60+i*13,100-h,8,h,mint));
+    text("QUANT ARENA",130,94,34,white,390,800);
+    text(t("PERSONAL PRACTICE","个人模拟练习"),700,92,26,blue,320,700);
+    text(card.title,60,204,68,white,955,800);
+    text(card.period,62,263,31,muted,950);
+    rect(60,304,960,238,"#0b192e");
+    card.metrics.forEach(({name,value,amount,total},i)=>{
+      const x=94+i*482, color=i?blue:mint;
+      text(name,x,362,31,color,410,700);
+      text(value,x,463,86,white,407,800);
+      rect(x,493,406,10,"#233955");
+      if(total)rect(x,493,Math.round(406*amount/total),10,color);
+    });
+    text(card.note,60,597,30,muted,960,500);
+    rect(60,628,960,2,"#314563");
+    text(t("Play against AI","挑战 AI"),60,683,30,mint,360,750);
+    text("quantarenas.com",705,683,32,white,320,700);
+  }
+
+  function scoreCard(parent, cards, t, el) {
+    if (!cards.length) return;
+    const box=el(parent,"details",null,"dp-share");
+    box.setAttribute("data-private-local","");
+    el(box,"summary",t("Preview & save scorecard","预览并保存战绩卡"));
+    const invite="https://quantarenas.com/"+t("","zh/")+"ai-arena/seasons/#my-challenge";
+    const content=el(box,"div");
+    function render(){
+      content.replaceChildren();
+      if(!box.open)return;
+      let card=cards[0];
+      if(cards.length>1){
+        const label=el(content,"label",t("Week starting (UTC) ","周起始日（UTC） "));
+        const menu=el(label,"select");
+        for(const c of cards)menu.add(new Option(c.week,c.week));
+        menu.onchange=()=>{ card=cards[menu.selectedIndex]; preview(); };
+      }
+      const canvas=el(content,"canvas");
+      canvas.width=1080;
+      canvas.height=720;
+      canvas.setAttribute("role","img");
+      const actions=el(content,"div",null,"dp-share-actions");
+      const save=el(actions,"button",t("Save PNG","保存 PNG"));
+      const copy=el(actions,"button",t("Copy invite link","复制邀请链接"));
+      save.type=copy.type="button";
+      const message=el(content,"small");
+      message.setAttribute("role","status");
+      function preview(){
+        message.textContent=t("Only the image shows your score. The link opens the free challenge.",
+          "只有图片展示成绩。邀请链接仅打开免费挑战页。");
+        canvas.setAttribute("aria-label",[card.title,card.period,...card.metrics.map(m=>m.name+" "+m.value),card.note].join(" · "));
+        try {
+          drawScore(canvas,card,t);
+          canvas.hidden=save.disabled=false;
+        } catch {
+          canvas.hidden=save.disabled=true;
+          message.textContent=t("Image unavailable. You can still copy the invite.","无法生成图片，仍可复制邀请链接。");
+        }
+      }
+      save.onclick=()=>{
+        const selected=card;
+        const fail=()=>{message.textContent=t("Unable to save this image.","图片保存失败。");};
+        try{
+          canvas.toBlob(blob=>{
+            if(!canvas.isConnected||!box.open||card!==selected)return;
+            if(!blob){fail();return;}
+            const link=document.createElement("a");
+            link.download="Quant-Arena-"+(card.week||"replay")+".png";
+            link.href=URL.createObjectURL(blob);
+            link.click();
+            setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+          },"image/png");
+        }catch{fail();}
+      };
+      copy.onclick=async()=>{
+        try{
+          await navigator.clipboard.writeText(invite);
+          message.textContent=t("Invite link copied.","邀请链接已复制。");
+        }catch{
+          message.textContent=invite;
+        }
+      };
+      preview();
+    }
+    box.ontoggle=render;
+  }
+
+  function weeklyCards(report,t) {
+    return report.weeks.filter(w=>w.active).map(w=>({
+      week:w.start,
+      title:t("My challenge week","我的挑战周报"),
+      period:t("Week starting ","周起始日 ")+w.start+" · UTC",
+      metrics:[
+        {name:t("Days played","参与天数"),value:w.active+" / 7",amount:w.active,total:7},
+        {name:t("Hits / settled","命中 / 已结算"),value:w.graded?w.hits+" / "+w.graded:"—",amount:w.hits,total:w.graded}
+      ],
+      note:t(`${w.pending} pending · Direction only · Local record`,`待结算 ${w.pending} 场 · 仅计方向 · 本机记录`)
+    }));
+  }
+
   function mount(parent, data, row, labels, t, el, pct, onSaved) {
     const box = el(parent, "section", null, "dl-play");
     box.id = "my-challenge";
@@ -348,6 +474,16 @@
           }
           const again = el(stage,"button",t("Play again","再练一次"));
           again.type = "button";
+          again.className = "play-again";
+          scoreCard(stage,[{
+            title:t("Me vs ","我对战 ")+labels[id],
+            period:ticker+" · "+rounds[0].signal+" → "+rounds.at(-1).signal,
+            metrics:[
+              {name:t("My hits","我的命中"),value:mine+" / "+rounds.length,amount:mine,total:rounds.length},
+              {name:t("Opponent hits","对手命中"),value:theirs+" / "+rounds.length,amount:theirs,total:rounds.length}
+            ],
+            note:t("Historical replay · Direction only · No official ranking","历史回放 · 仅计方向 · 不计入正式排名")
+          }],t,el);
           again.onclick = () => { resetTrial(); trial.querySelector("button")?.focus(); };
           const next = el(stage,"div",null,"play-next");
           el(next,"b",t("Pro · Try the next signal","Pro · 挑战下一场"));
@@ -389,7 +525,7 @@
       "本机练习 · 不参与公开排名或真实交易"));
     return () => { notice.textContent = ""; draw(); };
   }
-  const api = {deadline, save, read, practiceStatus, weeklyProgress, compare, practiceRounds, replayReview, memberFile, mount};
+  const api = {deadline, save, read, practiceStatus, weeklyProgress, compare, practiceRounds, replayReview, memberFile, scoreCard, weeklyCards, mount};
   if (typeof module === "object") module.exports = api;
   else root.arenaChallenge = api;
 })(globalThis);
