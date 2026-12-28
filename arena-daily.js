@@ -761,6 +761,7 @@
     if(duels)fundState.duels=duels;
     const attendanceState=fundState.attendance ||= match || {reference:"kronos",open:location.hash==="#attendance"};
     el(intro, "small", t("Decision center · Latest independent votes by market", "每日决策中心 · 各市场最新独立投票"));
+    el(intro,"a",t("Play against AI ↓","挑战 AI ↓")).href="#my-challenge";
     const compareCalls=el(intro,"a",t("Attendance ↓","出勤对照 ↓"));
     compareCalls.href="#attendance";
     compareCalls.onclick=()=>{

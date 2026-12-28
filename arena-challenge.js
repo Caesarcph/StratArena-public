@@ -50,6 +50,32 @@
     return paired({date: data.date, rounds}, "opponent");
   }
 
+  function practiceRounds(data, rival) {
+    const settled = data.rounds.filter(r => date(r.date) < date(r.execution) &&
+      date(r.execution) < date(r.settlement) && date(r.settlement) <= date(data.date) &&
+      Number.isFinite(r.marketReturn) && r.marketReturn >= -1);
+    return settled.filter(r => r.entries?.[rival]?.status === "accepted" && valid(r.entries[rival].action))
+      .slice(-3).map(r => ({
+        signal:r.date, execution:r.execution, settlement:r.settlement, move:r.marketReturn,
+        action:r.entries[rival].action,
+        prior:settled.filter(p => p.settlement <= r.date).slice(-3).map(p => p.marketReturn)
+      }));
+  }
+
+  // The member importer requires an earlier signal to anchor a dated pick.
+  function memberFile(data, log, rival) {
+    const picks = [];
+    const previous = new Map(data.rounds.slice(1).map((r,i) => [r.date, data.rounds[i]]));
+    for (const [row, pick] of log) {
+      const base = previous.get(row.date);
+      if (base && base.date < row.date && base.execution <= row.date) {
+        picks.push({symbol:data.symbol, rival, anchor:base.date, signal:row.date, pick:pick.action});
+        if (picks.length === 100) break;
+      }
+    }
+    return {kind:"qa-challenge-v1", picks};
+  }
+
   function mount(parent, data, row, labels, t, el, pct) {
     const box = el(parent, "section", null, "dl-play");
     box.id = "my-challenge";
@@ -77,6 +103,7 @@
         score = compare(storage, data, select.value);
         log = data.rounds.map(r => [r, read(storage, data, r)]).filter(([, p]) => p).reverse();
       } catch { notice.textContent = unavailable; return; }
+      if (notice.textContent === unavailable) notice.textContent = "";
       const their = row.entries[select.value];
       const enabled = open(data, row, Date.now());
       el(body, "p", t("Will the close rise from ", "收盘价 ") + row.execution + t(" to ", " 至 ") + row.settlement + t("?", " 会涨吗？"));
@@ -120,6 +147,20 @@
           el(item, "b", position(p.action));
           el(item, "strong", settled(r) ? pct(r.marketReturn) + (answer(r) === p.action ? " ✓" : " ×") : t("Pending", "待结算"));
         }
+        const file = memberFile(data,log,select.value);
+        if (file.picks.length) {
+          const carry = el(details,"button",t("Save for Pro · JSON","保存到 Pro 复查 · JSON"),"play-transfer");
+          carry.type = "button";
+          el(details,"small",t(`${file.picks.length}/${log.length} picks vs ${labels[select.value]}. Import in Pro under Pick a signal date. Up to 100 recent picks with an earlier signal. Editable, local only.`,
+            `${file.picks.length}/${log.length} 场对战 ${labels[select.value]}。请在 Pro「指定日期挑战」中导入。仅含有前序信号的最近 100 场，本地文件可编辑。`));
+          carry.onclick = () => {
+            const link = document.createElement("a");
+            link.download = "QA-challenge.json";
+            link.href = URL.createObjectURL(new Blob([JSON.stringify(file)],{type:"application/json"}));
+            link.click();
+            setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+          };
+        }
         const csv = el(details, "button", t("Export picks (CSV)", "导出记录 CSV"));
         csv.type = "button";
         csv.onclick = () => {
@@ -147,12 +188,72 @@
         el(body, "p", t("Scores appear after your first shared settlement.", "首次共同结算后显示双方成绩。"));
       }
     }
-    select.onchange = draw;
+    const trial = el(box, "div", null, "play-replay");
+    const pro = el(box,"a",t("Pro · Schedule future picks and track monthly points →",
+      "Pro · 指定未来挑战日期，跟踪每月积分 →"),"play-pro");
+    pro.href = "https://members.quantarenas.com/#tool=challenge&lang=" + t("en","zh");
+    pro.rel = "noreferrer nofollow";
+    function resetTrial() {
+      const id = select.value;
+      const rounds = practiceRounds(data, id);
+      const answers = [];
+      trial.replaceChildren();
+      const title = el(trial,"b",t("Quick replay · ","即时练习 · ")+labels[id]);
+      if (!rounds.length) {
+        el(trial,"small",t("No settled calls for this opponent yet. Try another model.","该对手暂无已结算判断，请更换模型。"));
+        return;
+      }
+      const stage = el(trial,"div");
+      stage.setAttribute("aria-live","polite");
+      function step() {
+        stage.replaceChildren();
+        const r = rounds[answers.length];
+        if (!r) {
+          const hit = (round,action) => (round.move > 0) === (action === "long");
+          const mine = rounds.filter((v,i) => hit(v,answers[i])).length;
+          const theirs = rounds.filter(v => hit(v,v.action)).length;
+          el(stage,"strong",t(`Hits · You ${mine} vs AI ${theirs}`,`命中 · 你 ${mine} 对 AI ${theirs}`),"play-score");
+          rounds.forEach((v,i) => {
+            const card = el(stage,"div",null,"play-pick");
+            el(card,"b",v.signal);
+            el(card,"strong",pct(v.move));
+            el(card,"span",t("You ","你 ")+position(answers[i])+" · "+labels[id]+" "+position(v.action));
+          });
+          el(stage,"small",t("Underlying moves before costs. Direction only. Practice earns no season points.",
+            "涨跌为标的扣费前变化。仅计方向，练习不计赛季积分。"));
+          const again = el(stage,"button",t("Play again","再练一次"));
+          again.type = "button";
+          again.onclick = () => { resetTrial(); trial.querySelector("button")?.focus(); };
+          again.focus({preventScroll:true});
+          return;
+        }
+        title.textContent = t("Quick replay · ","即时练习 · ")+labels[id]+" · "+(answers.length+1)+"/"+rounds.length;
+        el(stage,"p",ticker+t(" · Close to close"," · 收盘至收盘"));
+        el(stage,"small",r.execution+" → "+r.settlement);
+        el(stage,"small",t("Moves known by ","截至 ")+r.signal+t(" · "," 已结算涨跌 · ")+(r.prior.map(pct).join(" / ")||"—"));
+        el(stage,"small",t("Pick the direction. Results after the last round. No picks saved.",
+          "选择历史涨跌方向，全部答完揭晓，不保存练习记录。"));
+        const buttons = el(stage,"div",null,"play-buttons");
+        for (const action of ["long","cash"]) {
+          const btn = el(buttons,"button",action==="long"?t("Rise","上涨"):t("Flat or down","持平或下跌"));
+          btn.type = "button";
+          btn.onclick = () => {
+            if (!btn.isConnected || select.value !== id) return;
+            answers.push(action);
+            step();
+            stage.querySelector(".play-buttons button")?.focus({preventScroll:true});
+          };
+        }
+      }
+      step();
+    }
+    select.onchange = () => { draw(); resetTrial(); };
     draw();
+    resetTrial();
     el(box, "small", t("Practice only · This browser only · No public ranking or real orders",
       "本机练习 · 不参与公开排名或真实交易"));
   }
-  const api = {deadline, save, read, compare, mount};
+  const api = {deadline, save, read, compare, practiceRounds, memberFile, mount};
   if (typeof module === "object") module.exports = api;
   else root.arenaChallenge = api;
 })(globalThis);
