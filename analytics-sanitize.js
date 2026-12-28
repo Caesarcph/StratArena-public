@@ -25,7 +25,7 @@ function qaStudyPath(url) {
 }
 
 function qaStudyAnchor(hash) {
-  return ["#demo", "#ea-demo", "#portfolio-preview", "#plans", "#terms", "#report-example", "#interest", "#member-tools", "#studies"].includes(hash);
+  return ["#demo", "#ea-demo", "#pro-cases", "#portfolio-preview", "#plans", "#terms", "#report-example", "#interest", "#member-tools", "#studies"].includes(hash);
 }
 
 function qaAnalyticsContext(value) {
@@ -45,6 +45,8 @@ function qaAnalyticsContext(value) {
   }
 }
 
+const QA_CASE_TARGETS = Object.freeze({splits:"watch", diagnosis:"doctor", weights:"range", alerts:"range"});
+const QA_CASE_STEPS = Object.freeze(["pro_case_seen", "pro_case_open", "pro_case_member"]);
 const QA_EA_STEPS = Object.freeze(["pro_ea_seen", "pro_ea_try", "pro_ea_plans", "pro_ea_member"]);
 
 const QA_PORTFOLIO_STEPS = Object.freeze(["pro_portfolio_seen", "pro_portfolio_try", "pro_portfolio_plans", "pro_portfolio_member"]);
@@ -53,13 +55,20 @@ const QA_PORTFOLIO_CONTROLS = "#portfolio-preview #pt-asset, #portfolio-preview 
 function qaAnalyticsEvent(name, props) {
   const publicNames = ["public_content_view", "code_download_intent", "partner_click", "support_click", "newsletter_submit_intent"];
   const portfolio = QA_PORTFOLIO_STEPS.includes(name) || name === "pro_portfolio_report";
-  const pro = portfolio || QA_EA_STEPS.includes(name) || ["pro_interest", "pro_demo", "pro_engaged", "pro_exposure", "pro_after_demo"].includes(name);
+  const pro = QA_CASE_STEPS.includes(name) || portfolio || QA_EA_STEPS.includes(name) || ["pro_interest", "pro_demo", "pro_engaged", "pro_exposure", "pro_after_demo"].includes(name);
   if (pro || publicNames.includes(name)) {
     const context = pro || name === "public_content_view" ? qaStudyViewContext() : qaPublicMetricContext();
     if (!context) return null;
     const source = props && typeof props === "object" ? props : {};
     const clean = { page: context.page, content: context.content, lang: context.lang };
     if (pro && (location.hostname !== "quantarenas.com" || document.hidden)) return null;
+    if (QA_CASE_STEPS.includes(name)) {
+      const example = source.example;
+      if (context.content !== "pro" || typeof example !== "string" || !Object.hasOwn(QA_CASE_TARGETS, example)) return null;
+      const box = document.querySelector('#pro-cases > details[data-qa-case="'+example+'"]');
+      if (!box || qaPrivateAnalyticsTarget(box)) return null;
+      return {name, props:{...clean, example}};
+    }
     if (portfolio) {
       if (context.content !== "pro" || !document.querySelector("#portfolio-preview #pt-move:enabled")) return null;
       return {name, props:clean};
@@ -345,6 +354,14 @@ function qaBindStudyJourney() {
   // Public synthetic EA trial only. The stage resets on a new rendered view.
   // Never read input values, chosen rule, cost, account state or destination fragments into analytics.
   let trialStage = 0, portfolioStage = 0, reportClicked = false;
+  const caseStages = new Map();
+  const caseSummary = "#pro-cases > details[data-qa-case] > summary";
+  function advanceCase(box, stage) {
+    const example = box.dataset.qaCase;
+    if (!current() || !box.isConnected || qaPrivateAnalyticsTarget(box) ||
+        (caseStages.get(example) || 0) !== stage) return;
+    if (qaTrackAnalyticsEvent(QA_CASE_STEPS[stage], {example})) caseStages.set(example, stage+1);
+  }
   function advancePortfolio(stage) {
     if (portfolioStage === stage && current() && qaTrackAnalyticsEvent(QA_PORTFOLIO_STEPS[stage])) portfolioStage++;
   }
@@ -364,6 +381,10 @@ function qaBindStudyJourney() {
       if (key !== observed || !current()) return;
       for (const {target, isIntersecting, intersectionRatio} of entries) {
         if (!isIntersecting || intersectionRatio < 0.5 || !target.isConnected || qaPrivateAnalyticsTarget(target)) continue;
+        if (target.matches(caseSummary)) {
+          advanceCase(target.parentElement, 0);
+          continue;
+        }
         if (target.matches(QA_PORTFOLIO_CONTROLS)) {
           if (!target.disabled) advancePortfolio(0);
           continue;
@@ -376,7 +397,7 @@ function qaBindStudyJourney() {
         exposure(target.dataset.qaPro);
       }
     }, {threshold: [0.5]});
-    for (const element of document.querySelectorAll('a[data-qa-pro], button[data-qa-pro="demo"][data-floor], '+trialControls+', '+QA_PORTFOLIO_CONTROLS)) {
+    for (const element of document.querySelectorAll('a[data-qa-pro], button[data-qa-pro="demo"][data-floor], '+trialControls+', '+QA_PORTFOLIO_CONTROLS+', '+caseSummary)) {
       if (element.matches("a") && qaStudyLinkStep(element) !== "tool") continue;
       observer.observe(element);
     }
@@ -399,6 +420,7 @@ function qaBindStudyJourney() {
     interacted = engaged = demo = false;
     trialStage = portfolioStage = 0;
     reportClicked = false;
+    caseStages.clear();
     exposed.clear();
     interests.clear();
     observeEntries();
@@ -435,6 +457,20 @@ function qaBindStudyJourney() {
     const control = event.target.closest?.('a[href], button, summary, select, input[type="range"], input[type="radio"], input[type="checkbox"]');
     if (!control) return;
     active(event);
+    if (event.type === "click" && control.matches(caseSummary) && !control.parentElement.open) {
+      const box = control.parentElement;
+      advanceCase(box, 0);
+      // Let native summary activation finish. Cancelled clicks and script-only toggles do not qualify.
+      setTimeout(() => {
+        if (box.open && !event.defaultPrevented && !qaPrivateAnalyticsTarget(control)) advanceCase(box, 1);
+      }, 0);
+    }
+    if (event.type === "click" && control.matches("#pro-cases > details[open][data-qa-case] > div > a[href]")) {
+      const box = control.closest("details");
+      const target = QA_CASE_TARGETS[box.dataset.qaCase];
+      if (target && control.href === "https://members.quantarenas.com/#tool="+target+"&lang="+qaStudyPath(location)?.lang)
+        advanceCase(box, 2);
+    }
     if (event.type === "click" && control.matches(trialControls) && !control.disabled &&
         control.getAttribute("aria-pressed") === "false") {
       // A real click can precede the first intersection callback.
