@@ -25,7 +25,7 @@ function qaStudyPath(url) {
 }
 
 function qaStudyAnchor(hash) {
-  return ["#demo", "#ea-demo", "#pro-cases", "#portfolio-preview", "#plans", "#terms", "#report-example", "#interest", "#member-tools", "#studies"].includes(hash);
+  return ["#case-team", "#case-splits", "#case-diagnosis", "#case-weights", "#case-alerts", "#demo", "#ea-demo", "#pro-cases", "#portfolio-preview", "#plans", "#terms", "#report-example", "#interest", "#member-tools", "#studies"].includes(hash);
 }
 
 function qaAnalyticsContext(value) {
@@ -478,7 +478,13 @@ function qaBindStudyJourney() {
       const box = control.closest("details");
       planSource = null;
       setTimeout(() => {
-        if (control.getAttribute("aria-pressed") === "true" && !qaPrivateAnalyticsTarget(control)) trialStep(box,0);
+        if (control.getAttribute("aria-pressed") !== "true" || qaPrivateAnalyticsTarget(control)) return;
+        // A deep link may expand a case automatically. Only a real interaction qualifies.
+        if (box.open && location.hash === "#case-"+box.dataset.qaCase) {
+          advanceCase(box,0);
+          advanceCase(box,1);
+        }
+        trialStep(box,0);
       });
     }
     if (event.type === "click" && control.matches("#pro-cases > details[open][data-qa-case] > div > a[href]")) {

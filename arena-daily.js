@@ -217,6 +217,8 @@
     status.setAttribute("role","status");
     el(watch,"p",t("Short histories use the earliest available date. Only model IDs, market IDs and start dates are saved. Import replaces matching pairs in your current list. Export the updated list in Pro before closing.",
       "历史不足时取最早可用日期。文件仅含模型、市场编号和起始日期。导入会更新列表中相同的对照。关闭前请在 Pro 导出最新列表。"));
+    const preview=el(watch,"p");
+    el(preview,"a",t("Try a split decision with synthetic votes →","试算两位模型意见相反时如何计分 →")).href=(zh?"/zh":"")+"/pro/#case-splits";
     el(watch,"a",t("See Pro plans →","查看 Pro 方案 →")).href=(zh?"/zh":"")+"/pro/#plans";
     let setup;
     function updateWatch(){
@@ -641,7 +643,7 @@
     }
     el(upgrade,"p",t("Want one model to veto a trade? Pro lets you adjust weights, coverage and drawdown limits.",
       "想让某个模型拥有否决权？Pro 可以设置模型权重、最低投票覆盖率和回撤限制。"));
-    el(upgrade,"a",t("Explore Pro team controls →","查看 Pro 组队功能 →")).href = zh ? "/zh/pro/#member-tools" : "/pro/#member-tools";
+    el(upgrade,"a",t("Try removing a voter · Free example →","免费试算 · 移除一位成员后会怎样？→")).href = zh ? "/zh/pro/#case-team" : "/pro/#case-team";
     const usd = x => "$" + x.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
     function draw() {
       content.replaceChildren();

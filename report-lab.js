@@ -361,6 +361,10 @@
     message.setAttribute("role","status");
     append(side,"p",t("Export before clearing, changing reports or leaving. The JSON contains daily totals and your notes in plain text. Keep it private. Use the same account. All archived daily totals must match. Newer days can follow. Existing notes are not overwritten.",
       "清空、更换报告或离开前请先导出。JSON 含每日汇总和明文笔记，请妥善保存。请核对账户。仅在历史每日汇总一致时恢复，可追加新日期，不覆盖已有笔记。"),"tr-note");
+    const example=append(side,"a",t("Free example · Remove the biggest wins ↗","免费试算 · 去掉最大盈利后还赚吗？↗"),"tj-example");
+    example.href=(zh?"/zh":"")+"/pro/#case-diagnosis";
+    example.target="_blank";
+    example.rel="noopener noreferrer";
     const extra = append(side,"a",t("Pro · Review four-hour close patterns by month ↗","Pro · 按四小时时段复查各月盈亏 ↗"),"tj-more");
     extra.href = (zh ? "/zh" : "") + "/pro/#member-tools";
     extra.target = "_blank";

@@ -291,3 +291,21 @@ for(const trial of document.querySelectorAll("[data-case-trial]")){
   choose(buttons[0]);
   trial.hidden=false;
 }
+
+// Only known example IDs can open a trial. Never pass visitor data to the demo.
+(() => {
+  function reveal(){
+    if(!/^#case-(team|splits|diagnosis|weights|alerts)$/.test(location.hash))return;
+    const panel=document.getElementById(location.hash.slice(1));
+    if(!panel?.matches("#pro-cases > details[data-qa-case]"))return;
+    panel.open=true;
+    requestAnimationFrame(()=>{
+      if(!panel.open || location.hash!=="#"+panel.id)return;
+      panel.querySelector("summary").focus({preventScroll:true});
+      panel.scrollIntoView({block:"start",behavior:"instant"});
+    });
+  }
+  window.addEventListener("hashchange",reveal);
+  window.addEventListener("pageshow",reveal);
+  reveal();
+})();
