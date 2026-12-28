@@ -1011,14 +1011,133 @@ function eaCostScenario(result, fee) {
     limit:original>0 ? original/100/result.total_trades : null};
 }
 
-function renderEACost(rows, isZh, ranking=false) {
+function eaCostComparison(rows, fee) {
+  const items=[];
+  for(const {id,result} of rows){
+    const scenario=eaCostScenario(result,fee);
+    if(!scenario||!/^EA-[0-9]+$/.test(id))continue;
+    const state=scenario.limit===null?"nonpositive":scenario.net>0?"profitable":scenario.net===0?"flat":"loss";
+    items.push({id,fee,trades:result.total_trades,start:result.start_value,original:result.pnl,
+      ...scenario,state});
+  }
+  return items;
+}
+
+function eaCostComparisonCsv(symbol, items) {
+  if(!EA_MARKETS.includes(symbol)||!items.length)throw Error("Invalid cost comparison");
+  const lines=["symbol,ea_id,trades,starting_value,original_pnl,extra_cost_per_trade,total_extra_cost,adjusted_pnl,adjusted_return_pct,break_even_cost_per_trade,status"];
+  for(const item of items){
+    if(!/^EA-[0-9]+$/.test(item.id))throw Error("Invalid EA");
+    lines.push([symbol,item.id,item.trades,item.start,item.original,item.fee,item.cost.toFixed(2),
+      item.net.toFixed(2),item.pct.toFixed(6),item.limit?.toFixed(6),item.state].join(","));
+  }
+  return lines.join("\r\n")+"\r\n";
+}
+
+function bindEAComparison(host, rows, t, cash) {
+  const pins=new Set();
+  let selection="all", items=[];
+  function add(parent,tag,text,cls){
+    const node=document.createElement(tag);
+    if(cls)node.className=cls;
+    node.textContent=text;
+    parent.append(node);
+    return node;
+  }
+  const title=add(host,"strong","","ea-fee-title");
+  const totals=add(host,"div","","ea-fee-totals");
+  totals.setAttribute("role","status");
+  const tools=add(host,"div","","ea-fee-tools");
+  const labels={
+    all:t("All","全部"),profitable:t("Still profitable","仍盈利"),loss:t("Turned negative","由盈转亏"),
+    flat:t("Profit erased exactly","恰好归零"),nonpositive:t("No initial profit","原本未盈利"),pins:t("Shortlist","已选")
+  };
+  const filters=Object.entries(labels).map(([key,label])=>{
+    const b=add(tools,"button",label);
+    b.type="button";
+    b.dataset.feeFilter=key;
+    b.onclick=()=>{selection=key;list.scrollTop=0;render();};
+    return b;
+  });
+  add(host,"small",t("Click up to four EA IDs, then choose Shortlist. Changing markets, sorting or reloading clears your selection.",
+    "点击最多 4 个 EA 编号，再选「已选」对比。切换市场、排序或刷新后清空。"));
+  const list=add(host,"div","","ea-fee-list");
+  list.tabIndex=0;
+  list.setAttribute("role","region");
+  list.setAttribute("aria-label",t("Cost scenarios by EA","各 EA 成本试算"));
+  const download=add(host,"button","","ea-fee-export");
+  download.type="button";
+  function render(){
+    const symbol=host.dataset.costMarket;
+    const visible=items.filter(i=>selection==="all"||(selection==="pins"?pins.has(i.id):i.state===selection));
+    const original=items.filter(i=>i.limit!==null).length;
+    const positive=items.filter(i=>i.state==="profitable").length;
+    list.classList.toggle("ea-fee-pinned",selection==="pins");
+    title.textContent=symbol+t(" · Extra cost per trade "," · 每笔额外成本 ")+(items.length?cash(items[0].fee):"—");
+    totals.textContent=t(`${items.length} tested · Profitable before ${original} → after ${positive}`,
+      `试算 ${items.length} 个 · 盈利数量 ${original} → ${positive}`);
+    for(const b of filters){
+      const key=b.dataset.feeFilter;
+      const count=key==="all"?items.length:key==="pins"?pins.size:items.filter(i=>i.state===key).length;
+      b.textContent=labels[key]+" "+count;
+      b.setAttribute("aria-pressed",String(key===selection));
+    }
+    list.replaceChildren();
+    if(!visible.length)add(list,"p",selection==="pins"?t("Select EAs in another view first.","请先在其他筛选下选择 EA。"):t("No matching records.","无匹配记录。"));
+    for(const item of visible){
+      const card=add(list,"div","","ea-fee-row");
+      const pin=add(card,"button",item.id);
+      pin.type="button";
+      pin.dataset.feeId=item.id;
+      pin.setAttribute("aria-pressed",String(pins.has(item.id)));
+      pin.disabled=pins.size>=4&&!pins.has(item.id);
+      pin.onclick=()=>{
+        const offset=list.scrollTop;
+        if(pins.has(item.id))pins.delete(item.id);
+        else if(pins.size<4)pins.add(item.id);
+        render();
+        list.scrollTop=offset;
+        (list.querySelector('[data-fee-id="'+item.id+'"]')||list).focus({preventScroll:true});
+      };
+      const info=add(card,"div","");
+      add(info,"b",labels[item.state]);
+      add(info,"small",item.trades+t(" trades"," 笔交易"));
+      const pnl=add(card,"div","");
+      add(pnl,"small",t("P&L before → after","原始盈亏 → 调整后"));
+      add(pnl,"strong",cash(item.original)+" → "+cash(item.net));
+      const result=add(card,"div","");
+      add(result,"small",t("Adjusted return","调整后收益率"));
+      add(result,"b",item.pct.toFixed(2)+"%");
+      const threshold=add(card,"div","");
+      add(threshold,"small",t("Break-even per trade","每笔盈亏平衡点"));
+      add(threshold,"b",item.limit===null?"—":item.limit.toFixed(4));
+    }
+    download.disabled=!visible.length;
+    download.textContent=t("Export filtered CSV","导出筛选结果 CSV")+" · "+visible.length;
+    download.onclick=()=>{
+      if(download.disabled||!download.isConnected)return;
+      const a=document.createElement("a");
+      a.download="QA-EA-costs-"+symbol+".csv";
+      a.href=URL.createObjectURL(new Blob([eaCostComparisonCsv(symbol,visible)],{type:"text/csv;charset=utf-8"}));
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+    };
+  }
+  return fee=>{
+    items=eaCostComparison(rows,fee);
+    host.hidden=!items.length;
+    render();
+  };
+}
+
+function renderEACost(rows, isZh, ranking=false, symbol="") {
   const valid=rows.filter(r=>isReliableBacktest(r.result)&&eaCostScenario(r.result,0));
   if (!valid.length) return "";
   const t=(en,zh)=>isZh?zh:en;
   const prefix=isZh?"/zh/":"/";
   const options=valid.map(({id,result:r})=>`<option data-net="${r.pnl}" data-n="${r.total_trades}" data-start="${r.start_value}">${escapeHtml(id)}</option>`).join("");
   return `<details class="ea-cost-check" id="ea-cost" data-private-local>
-    <summary>${t("How much extra cost would erase the profit?","每笔多花多少，利润会归零？")}</summary>
+    <summary>${ranking?t("Compare EA costs across this market","同一市场 · 多策略成本对比"):t("How much extra cost would erase the profit?","每笔多花多少，利润会归零？")}</summary>
     <div class="ea-cost-inputs">
       <label ${ranking?"":"hidden"}>${t("Ranked EA","榜单 EA")}<select>${options}</select></label>
       <label>${t("Extra cost per trade","每笔额外成本")}<input type="number" min="0" max="10000" step="0.01" value="1" required autocomplete="off"></label>
@@ -1026,6 +1145,7 @@ function renderEACost(rows, isZh, ranking=false) {
     <div class="ea-cost-output" role="status"></div>
     <p class="small-note">${t("Account currency. Subtract the same extra cost from every recorded trade. No changes to sizing, fills, drawdown or published ranks.",
       "按账户货币计，每笔交易额外扣除同一金额。未重算仓位、成交或回撤，不改变原始排名。")}</p>
+    ${ranking&&EA_MARKETS.includes(symbol)?`<section class="ea-fee-compare" data-cost-market="${symbol}"></section>`:""}
     <p class="ea-cost-links"><a href="${prefix}pro/#ea-demo" target="_blank" rel="noopener noreferrer">${t("Try costs on synthetic EA rules ↗","免费试算合成 EA 的成本影响 ↗")}</a>
     <a href="${prefix}trade-review/#report" target="_blank" rel="noopener noreferrer">${t("Check my own trades ↗","体检自己的交易记录 ↗")}</a>
     <a href="${prefix}pro/#case-alerts" target="_blank" rel="noopener noreferrer">${t("Pro · See a retest alert ↗","Pro · 查看复查预警示例 ↗")}</a></p>
@@ -1042,10 +1162,17 @@ function bindEACost(container, previous) {
     input.value=previous.querySelector("input").value;
   }
   const cash=n=>n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+  const records=Array.from(menu.options,o=>({id:o.textContent,result:{
+    total_trades:Number(o.dataset.n),pnl:Number(o.dataset.net),start_value:Number(o.dataset.start)
+  }}));
+  const comparison=box.querySelector(".ea-fee-compare");
+  const updateComparison=comparison?bindEAComparison(comparison,records,t,cash):null;
   function draw() {
-    const row=menu.selectedOptions[0].dataset;
-    const trades=Number(row.n), net=Number(row.net);
-    const result=input.validity.valid && eaCostScenario({total_trades:trades,pnl:net,start_value:Number(row.start)},input.valueAsNumber);
+    const {result:record}=records[menu.selectedIndex];
+    const trades=record.total_trades,net=record.pnl;
+    const fee=input.validity.valid?input.valueAsNumber:NaN;
+    const result=eaCostScenario(record,fee);
+    updateComparison?.(fee);
     output.replaceChildren();
     if (!result) {
       output.textContent=t("Enter 0 to 10,000 with up to two decimals.","请输入 0 至 10,000，最多两位小数。");
@@ -1452,7 +1579,7 @@ function renderEARanking(route) {
       </div>
     </div>
 
-    ${renderEACost(rows.map(r=>({id:r.id,result:btIndex[r.id][activeSymbol]})),isZh,true)}
+    ${renderEACost(rows.map(r=>({id:r.id,result:btIndex[r.id][activeSymbol]})),isZh,true,activeSymbol)}
     <div class="ea-rank-table-wrap">
       <table class="ea-rank-table">
         <thead><tr>
@@ -1479,7 +1606,11 @@ function renderEARanking(route) {
 }
 
 function bindEARanking(route) {
-  bindEACost(document);
+  const costs=bindEACost(document);
+  if(costs && location.hash==="#ea-cost"){
+    costs.open=true;
+    requestAnimationFrame(()=>{if(costs.isConnected)costs.scrollIntoView({block:"start"});});
+  }
   const isZh = getLang() === "zh";
   const navigate = (updates) => {
     const params = new URLSearchParams(window.location.search);
