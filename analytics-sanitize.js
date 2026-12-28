@@ -25,7 +25,7 @@ function qaStudyPath(url) {
 }
 
 function qaStudyAnchor(hash) {
-  return ["#demo", "#plans", "#terms", "#report-example", "#interest", "#member-tools", "#studies"].includes(hash);
+  return ["#demo", "#ea-demo", "#plans", "#terms", "#report-example", "#interest", "#member-tools", "#studies"].includes(hash);
 }
 
 function qaAnalyticsContext(value) {
@@ -45,15 +45,21 @@ function qaAnalyticsContext(value) {
   }
 }
 
+const QA_EA_STEPS = Object.freeze(["pro_ea_seen", "pro_ea_try", "pro_ea_plans", "pro_ea_member"]);
+
 function qaAnalyticsEvent(name, props) {
   const publicNames = ["public_content_view", "code_download_intent", "partner_click", "support_click", "newsletter_submit_intent"];
-  const pro = ["pro_interest", "pro_demo", "pro_engaged", "pro_exposure", "pro_after_demo"].includes(name);
+  const pro = QA_EA_STEPS.includes(name) || ["pro_interest", "pro_demo", "pro_engaged", "pro_exposure", "pro_after_demo"].includes(name);
   if (pro || publicNames.includes(name)) {
     const context = pro || name === "public_content_view" ? qaStudyViewContext() : qaPublicMetricContext();
     if (!context) return null;
     const source = props && typeof props === "object" ? props : {};
     const clean = { page: context.page, content: context.content, lang: context.lang };
     if (pro && (location.hostname !== "quantarenas.com" || document.hidden)) return null;
+    if (QA_EA_STEPS.includes(name)) {
+      if (context.content !== "pro" || !document.querySelector("#ea-demo .et-inputs:not([hidden])")) return null;
+      return {name, props:clean};
+    }
     if (["pro_demo", "pro_after_demo"].includes(name) && context.content !== "pro") return null;
     if (name === "pro_exposure") {
       if (!["home", "ea", "evidence", "research", "demo"].includes(source.placement)) return null;
@@ -306,7 +312,7 @@ function qaStudyLinkStep(link) {
   if (study.content !== "pro") return target.hash ? null : "preview";
   if (!target.hash) return "pricing";
   if (!qaStudyAnchor(target.hash)) return null;
-  return target.hash === "#plans" ? "plans" : target.hash === "#demo" ? "demo" : "pricing";
+  return target.hash === "#plans" ? "plans" : ["#demo", "#ea-demo"].includes(target.hash) ? "demo" : "pricing";
 }
 
 function qaStudyInterest(link, record) {
@@ -328,6 +334,13 @@ function qaBindStudyJourney() {
   let key, start, elapsed, timer, interacted, engaged, demo, observer;
   const exposed = new Set(), interests = new Set();
   const current = () => key && !document.hidden && key === qaPublicViewKey(qaStudyViewContext());
+  // Public synthetic EA trial only. The stage resets on a new rendered view.
+  // Never read input values, chosen rule, cost, account state or destination fragments into analytics.
+  let trialStage = 0;
+  const trialControls = "#ea-demo .et-inputs:not([hidden]) button:is([data-ea-rule],[data-ea-cost])";
+  function advanceTrial(stage) {
+    if (trialStage === stage && current() && qaTrackAnalyticsEvent(QA_EA_STEPS[stage])) trialStage++;
+  }
   function exposure(placement) {
     if (!current() || exposed.has(placement)) return;
     if (qaTrackAnalyticsEvent("pro_exposure", { placement })) exposed.add(placement);
@@ -340,16 +353,21 @@ function qaBindStudyJourney() {
       if (key !== observed || !current()) return;
       for (const {target, isIntersecting, intersectionRatio} of entries) {
         if (!isIntersecting || intersectionRatio < 0.5 || !target.isConnected || qaPrivateAnalyticsTarget(target)) continue;
+        if (target.matches(trialControls)) {
+          if (!target.disabled) advanceTrial(0);
+          continue;
+        }
         if (target.matches("button[data-floor]") && target.disabled) continue;
         exposure(target.dataset.qaPro);
       }
     }, {threshold: [0.5]});
-    for (const element of document.querySelectorAll('a[data-qa-pro], button[data-qa-pro="demo"][data-floor]')) {
+    for (const element of document.querySelectorAll('a[data-qa-pro], button[data-qa-pro="demo"][data-floor], '+trialControls)) {
       if (element.matches("a") && qaStudyLinkStep(element) !== "tool") continue;
       observer.observe(element);
     }
   }
   function recordInterest(placement, step) {
+    if (step === "plans") advanceTrial(2);
     const identity = placement + "|" + step;
     if (step === "tool") exposure(placement);
     if (!interests.has(identity) && qaTrackAnalyticsEvent("pro_interest", { placement, step })) interests.add(identity);
@@ -364,6 +382,7 @@ function qaBindStudyJourney() {
     start = document.hidden ? null : performance.now();
     elapsed = 0;
     interacted = engaged = demo = false;
+    trialStage = 0;
     exposed.clear();
     interests.clear();
     observeEntries();
@@ -400,7 +419,19 @@ function qaBindStudyJourney() {
     const control = event.target.closest?.('a[href], button, summary, select, input[type="range"], input[type="radio"], input[type="checkbox"]');
     if (!control) return;
     active(event);
-    if (event.type === "click" && control.matches("a[href]")) qaStudyInterest(control, recordInterest);
+    if (event.type === "click" && control.matches(trialControls) && !control.disabled &&
+        control.getAttribute("aria-pressed") === "false") {
+      // A real click can precede the first intersection callback.
+      advanceTrial(0);
+      advanceTrial(1);
+    }
+    if (event.type === "click" && control.matches("a[href]")) {
+      qaStudyInterest(control, (placement, step) => {
+        recordInterest(placement, step);
+        if (control.hasAttribute("data-start-subscription") && placement === "checkout" && step === "checkout")
+          advanceTrial(3);
+      });
+    }
     if (demo || control.dataset.qaPro !== "demo") return;
     const changed = event.type === "change" && control.matches('select, input[type="range"], input[type="radio"], input[type="checkbox"]');
     if (changed || (event.type === "click" && control.matches("button, summary"))) {
