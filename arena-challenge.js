@@ -117,11 +117,30 @@
     return paired({date: data.date, rounds}, "opponent");
   }
 
-  function practiceRounds(data, rival) {
+  function replayHash(symbol, rival, rounds) {
+    return "#play/"+symbol+"/"+rival+"/"+rounds.map(r=>r.signal).join(",");
+  }
+
+  function resolveReplay(snapshot, labels, hash) {
+    if (typeof hash!=="string" || hash.length>96) return null;
+    const [route,symbol,rival,dates,...extra]=hash.split("/");
+    if (route!=="#play" || extra.length || !symbols.includes(symbol) ||
+        !Object.hasOwn(labels,rival) || !dates) return null;
+    const data=symbol===snapshot.symbol?snapshot:snapshot.markets?.[symbol];
+    if (data?.symbol!==symbol || !Array.isArray(data.rounds)) return null;
+    const signals=dates.split(",");
+    if (signals.length>3 || signals.some((d,i)=>!Number.isFinite(date(d)) || (i && d<=signals[i-1]))) return null;
+    const rounds=practiceRounds(data,rival,signals);
+    if (replayHash(symbol,rival,rounds)!==hash) return null;
+    return {data,rival,rounds};
+  }
+
+  function practiceRounds(data, rival, signals = null) {
     const settled = data.rounds.filter(r => date(r.date) < date(r.execution) &&
       date(r.execution) < date(r.settlement) && date(r.settlement) <= date(data.date) &&
       Number.isFinite(r.marketReturn) && r.marketReturn >= -1);
-    return settled.filter(r => r.entries?.[rival]?.status === "accepted" && valid(r.entries[rival].action))
+    return settled.filter(r => (!signals || signals.includes(r.date)) &&
+      r.entries?.[rival]?.status === "accepted" && valid(r.entries[rival].action))
       .slice(-3).map(r => ({
         signal:r.date, execution:r.execution, settlement:r.settlement, move:r.marketReturn,
         action:r.entries[rival].action,
@@ -216,12 +235,12 @@
     text("quantarenas.com",705,683,32,white,320,700);
   }
 
-  function scoreCard(parent, cards, t, el) {
+  function scoreCard(parent, cards, t, el, fragment = "#my-challenge") {
     if (!cards.length) return;
     const box=el(parent,"details",null,"dp-share");
     box.setAttribute("data-private-local","");
     el(box,"summary",t("Preview & save scorecard","预览并保存战绩卡"));
-    const invite="https://quantarenas.com/"+t("","zh/")+"ai-arena/seasons/#my-challenge";
+    const invite="https://quantarenas.com/"+t("","zh/")+"ai-arena/seasons/"+fragment;
     const content=el(box,"div");
     function render(){
       content.replaceChildren();
@@ -244,7 +263,10 @@
       const message=el(content,"small");
       message.setAttribute("role","status");
       function preview(){
-        message.textContent=t("Only the image shows your score. The link opens the free challenge.",
+        message.textContent=fragment.startsWith("#play/") ?
+          t("The invite repeats these rounds. Your picks and score stay out of the link.",
+            "邀请好友挑战相同场次。链接不含你的判断或成绩。") :
+          t("Only the image shows your score. The link opens the free challenge.",
           "只有图片展示成绩。邀请链接仅打开免费挑战页。");
         canvas.setAttribute("aria-label",[card.title,card.period,...card.metrics.map(m=>m.name+" "+m.value),card.note].join(" · "));
         try {
@@ -296,17 +318,24 @@
     }));
   }
 
-  function mount(parent, data, row, labels, t, el, pct, onSaved) {
+  function mount(parent, data, row, labels, t, el, pct, onSaved, invitation = null) {
     const box = el(parent, "section", null, "dl-play");
     box.id = "my-challenge";
     const header = el(box, "div", null, "dl-head");
-    el(header, "h3", t("You vs AI", "你对战 AI"));
+    el(header, "h3", invitation ? t("A friend challenged you","好友同场挑战") : t("You vs AI", "你对战 AI"));
     const label = el(header, "label", t("Compare with ", "对手 "));
     const select = el(label, "select");
     for (const [id, name] of Object.entries(labels)) select.add(new Option(name, id));
-    select.value = Object.keys(labels).find(id => row.entries[id]?.status === "accepted") || "openai";
+    select.value = invitation?.rival || Object.keys(labels).find(id => row.entries[id]?.status === "accepted") || "openai";
+    if (invitation) label.remove();
     const ticker = data.symbol === "EURUSD=X" ? "EUR/USD" : data.symbol;
-    el(box, "small", ticker + t(" · Signal ", " · 信号日 ") + row.date);
+    if (invitation) {
+      el(box,"b",ticker+" · "+labels[invitation.rival]);
+      const dates=invitation.rounds.map(r=>r.signal);
+      el(box,"small",t("Signal ","信号日 ")+(dates.length===1?dates[0]:dates[0]+" → "+dates.at(-1)));
+      el(box,"p",t("Play the same historical rounds. Finish to reveal the AI calls and compare your score.",
+        "挑战同一组历史场次，答完后揭晓 AI 的判断和双方成绩。"));
+    } else el(box, "small", ticker + t(" · Signal ", " · 信号日 ") + row.date);
     const body = el(box, "div");
     const notice = el(box, "p", "", "play-notice");
     notice.setAttribute("role", "status");
@@ -428,7 +457,7 @@
       pro.textContent = defaultLabel;
       pro.classList.remove("play-ready");
       const id = select.value;
-      const rounds = practiceRounds(data, id);
+      const rounds = invitation?.rounds || practiceRounds(data, id);
       const answers = [];
       trial.replaceChildren();
       const title = el(trial,"b",t("Quick replay · ","即时练习 · ")+labels[id]);
@@ -483,7 +512,7 @@
               {name:t("Opponent hits","对手命中"),value:theirs+" / "+rounds.length,amount:theirs,total:rounds.length}
             ],
             note:t("Historical replay · Direction only · No official ranking","历史回放 · 仅计方向 · 不计入正式排名")
-          }],t,el);
+          }],t,el,replayHash(data.symbol,id,rounds));
           again.onclick = () => { resetTrial(); trial.querySelector("button")?.focus(); };
           const next = el(stage,"div",null,"play-next");
           el(next,"b",t("Pro · Try the next signal","Pro · 挑战下一场"));
@@ -495,8 +524,9 @@
           score.focus({preventScroll:true});
           return;
         }
-        title.textContent = t("Quick replay · ","即时练习 · ")+labels[id]+" · "+(answers.length+1)+"/"+rounds.length;
-        el(stage,"p",ticker+t(" · Close to close"," · 收盘至收盘"));
+        title.textContent = (invitation?t("Round ","第 "):t("Quick replay · ","即时练习 · ")+labels[id]+" · ")+(answers.length+1)+"/"+rounds.length+(invitation?t(""," 场"):"");
+        if (!invitation) el(stage,"p",ticker+t(" · Close to close"," · 收盘至收盘"));
+        if (invitation) el(stage,"small",t("Close to close","收盘至收盘"));
         el(stage,"small",r.execution+" → "+r.settlement);
         el(stage,"small",t("Moves known by ","截至 ")+r.signal+t(" · "," 已结算涨跌 · ")+(r.prior.map(pct).join(" / ")||"—"));
         el(stage,"small",t("Pick the direction. Results after the last round. No picks saved.",
@@ -519,13 +549,13 @@
       } catch { /* Practice also works without analytics. */ }
     }
     select.onchange = () => { draw(); resetTrial(); };
-    draw();
+    if (!invitation) draw();
     resetTrial();
     el(box, "small", t("Practice only · This browser only · No public ranking or real orders",
       "本机练习 · 不参与公开排名或真实交易"));
     return () => { notice.textContent = ""; draw(); };
   }
-  const api = {deadline, save, read, practiceStatus, weeklyProgress, compare, practiceRounds, replayReview, memberFile, scoreCard, weeklyCards, mount};
+  const api = {deadline, save, read, practiceStatus, weeklyProgress, compare, replayHash, resolveReplay, practiceRounds, replayReview, memberFile, scoreCard, weeklyCards, mount};
   if (typeof module === "object") module.exports = api;
   else root.arenaChallenge = api;
 })(globalThis);

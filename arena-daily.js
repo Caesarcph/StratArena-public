@@ -1142,6 +1142,23 @@
   }
 
   function openRound(snapshot) {
+    if(location.hash.startsWith("#play/")){
+      stopPractice?.();
+      root.replaceChildren();
+      const landing=el(root,"div",null,"dl-invitation");
+      const game=globalThis.arenaChallenge;
+      const invite=game?.resolveReplay?.(snapshot,labels,location.hash);
+      if(invite){
+        game.mount(landing,invite.data,null,labels,t,el,pct,null,invite);
+      }else{
+        el(landing,"h3",t("Challenge unavailable","无法打开同场挑战"));
+        el(landing,"p",t("Check the invitation. Every round needs a matching settled call.",
+          "请核对邀请链接。所有场次都需要有对应的已结算判断。"),"dr-gap");
+      }
+      el(landing,"a",t("Explore all markets and challenges →","查看全部市场和挑战 →")).href="#my-challenge";
+      landing.scrollIntoView({block:"start"});
+      return true;
+    }
     if(location.hash.startsWith("#duels/")){
       const [,market,date,left,right,...other]=location.hash.split("/");
       const data=market==="BTC-USD"?snapshot:snapshot.markets?.[market];
@@ -1188,6 +1205,10 @@
     }
     if (!openRound(snapshot)) render(snapshot);
     window.addEventListener("hashchange", () => {
+      if(root.querySelector(".dl-invitation")&&!location.hash.startsWith("#play/")){
+        render(snapshot);
+        if(location.hash==="#my-challenge")root.querySelector("#my-challenge")?.scrollIntoView();
+      }
       if (location.hash === "#team-trial") {
         const button = root.querySelector(".df-launch");
         if (button && !button.hidden) button.click();
