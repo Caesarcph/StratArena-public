@@ -217,6 +217,104 @@
     return {pick, update};
   }
 
+  function marketPulse(button, m, asOf) {
+    if (!globalThis.arenaInsights) return;
+    const c = globalThis.arenaInsights.consensus(m);
+    el(button, "strong", !c.total ? t("No calls", "暂无判断") : c.direction === "tie" ? t("Tie", "平票") :
+      (c.direction === "long" ? t("Long ", "持有 ") : t("Cash ", "空仓 ")) + (100 * c.share).toFixed(1) + "%",
+      c.direction === "tie" || !c.total ? "" : "dl-" + c.direction);
+    el(button, "span", c.long + t(" long · ", " 持有 · ") + c.cash + t(" cash", " 空仓"));
+    el(button, "small", c.flips.length ? c.flips.map(f => (labels[f.key] || f.key).split(" ·")[0] +
+      (f.to === "long" ? t(" → long", " → 持有") : t(" → cash", " → 空仓"))).join(" · ") :
+      t("No confirmed switches", "无可确认的转向"));
+    const next = m.rounds.at(-1).execution;
+    if (next <= asOf) el(button, "small", next.slice(5) + t(" missing", " 缺报"), "dl-cash");
+  }
+
+  function fundView(parent, data, index, state) {
+    if (!globalThis.arenaInsights?.fundWindow) return;
+    const {start, accounts: funds} = globalThis.arenaInsights.fundWindow(data, index);
+    const end = index - start;
+    const box = el(parent, "section", null, "dl-funds");
+    box.id = "paper-funds";
+    const head = el(box, "div", null, "dl-head");
+    el(head, "h3", t("Virtual funds", "虚拟基金") + " · " + markets[data.symbol][1]);
+    if (!funds.length) {
+      el(box, "p", t("Incomplete session history. Replay paused.", "交易日记录不连续，暂停回放。"));
+      return;
+    }
+    if (start) el(box, "p", t("Missing session. This separate $100,000 simulation starts on ",
+      "此前有缺报，本段从 10 万美元重新模拟，起始日为 ") + data.rounds[start].date + t(". Earlier results are excluded.", "，不衔接此前净值。"));
+    const names = {...labels, majority: t("Majority", "跟随多数票"), inverse: t("Contrarian", "反向多数票"), passive: t("Buy & hold", "买入持有")};
+    const pick = el(el(head, "label", t("Fund ", "账户 ")), "select");
+    for (const f of funds) {
+      if ((Object.hasOwn(names, f.key) && f.history.some(r => r.action)) || ["majority", "inverse"].includes(f.key))
+        pick.add(new Option(names[f.key], f.key));
+    }
+    if (Array.from(pick.options).some(o => o.value === state.key)) pick.value = state.key;
+    const content = el(box, "div");
+    content.setAttribute("aria-live", "polite");
+    const usd = x => "$" + x.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    function draw() {
+      content.replaceChildren();
+      const f = funds.find(a => a.key === pick.value);
+      const base = funds.find(a => a.key === (f.key === "passive" ? "majority" : "passive"));
+      const last = f.history.at(-1);
+      const position = a => a === "long" ? t("Long", "持有") : t("Cash", "空仓");
+      const stats = el(content, "div", null, "df-stats");
+      for (const [name, value] of [
+        [t("Balance · USD", "模拟余额 · 美元"), usd(f.nav.at(-1))], [t("Net return", "净收益"), pct(f.net)],
+        [t("Max drawdown", "最大回撤"), pct(f.drawdown)], [t("Position changes", "换仓次数"), f.changes]
+      ]) {
+        const cell = el(stats, "div");
+        el(cell, "small", name);
+        el(cell, "b", value);
+      }
+      const legend = el(content, "div", null, "df-legend");
+      el(legend, "span", "━ " + names[f.key] + " " + pct(f.net), "dl-long");
+      el(legend, "span", "┄ " + names[base.key] + " " + pct(base.net), "dl-cash");
+      if (end) {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("viewBox", "0 0 600 116");
+        svg.setAttribute("preserveAspectRatio", "none");
+        svg.setAttribute("aria-hidden", "true");
+        const low = Math.min(...f.nav, ...base.nav), high = Math.max(...f.nav, ...base.nav);
+        const y = n => high === low ? 58 : 108 - (n - low) * 100 / (high - low);
+        for (const [line, color, dash] of [[[100000, 100000], "#637794", "2 5"], [f.nav, "#61e6b6", ""], [base.nav, "#ffc478", "6 5"]]) {
+          const path = document.createElementNS(svg.namespaceURI, "polyline");
+          path.setAttribute("points", line.map((n, j) => (600 * j / (line.length - 1)) + "," + y(n)).join(" "));
+          path.setAttribute("stroke", color);
+          path.setAttribute("stroke-width", dash === "2 5" ? 1 : 2);
+          path.setAttribute("vector-effect", "non-scaling-stroke");
+          if (dash) path.setAttribute("stroke-dasharray", dash);
+          path.setAttribute("fill", "none");
+          svg.append(path);
+        }
+        content.append(svg);
+      }
+      const dates = el(content, "div", null, "dl-head");
+      el(dates, "small", f.history[0].date + " · $100,000");
+      el(dates, "small", last.date + " · " + position(f.history.at(-2)?.action));
+      el(content, "p", t("Execution ", "换仓日 ") + last.execution + " · " + position(last.action) +
+        (!last.action ? t(" (no signal)", "（无有效信号）") : "") +
+        (f.key === "passive" ? "" : t(" · Hits ", " · 命中 ") + f.hits + "/" + f.settled));
+      const log = el(content, "details");
+      el(log, "summary", t("Closing balances and rules", "逐日余额与计算规则"));
+      el(log, "p", t("Signal at close, switch at the next close, then earn the following interval. Each change costs 0.10%. Absences, ties and empty votes default to cash without scoring. Contrarian reverses a majority, never shorts.",
+        "信号发出后在下一次收盘换仓，从随后一个区间开始计收益。每次换仓扣 0.10%。缺席、平票或无人投票时按空仓处理，不计命中。反向只在持有和空仓之间切换，不做空。"));
+      for (let j = end; j >= 0; j--) {
+        const line = el(log, "div", null, "dl-head");
+        el(line, "small", f.history[j].date);
+        el(line, "span", position(f.history[j - 1]?.action));
+        el(line, "b", usd(f.nav[j]));
+      }
+    }
+    pick.onchange = () => { state.key = pick.value; draw(); };
+    draw();
+    el(box, "small", t("Historical simulation through the selected signal day. Voting rules are retrospective and excluded from rankings.",
+      "模拟截至所选信号日。投票策略为事后设计的历史回放，不计入正式排名。"));
+  }
+
   function render(snapshot, symbol = "BTC-USD", focus = "", signal = "") {
     const data = symbol === "BTC-USD" ? snapshot : snapshot.markets[symbol];
     if (data.schema !== 1 || data.symbol !== symbol || data.feeBps !== 10 || !data.rounds.length)
@@ -230,6 +328,11 @@
     const select = el(label, "select");
     for (const row of data.rounds.slice().reverse()) select.add(new Option(row.date, row.date));
     if (signal) select.value = signal;
+    const fundState = {key: "majority"};
+    const intro = el(root, "div", null, "dl-head");
+    intro.id = "decision-center";
+    el(intro, "small", t("Decision center · Latest independent votes by market", "每日决策中心 · 各市场最新独立投票"));
+    el(intro, "a", t("Virtual funds ↓", "虚拟基金 ↓")).href = "#paper-funds";
     const nav = el(root, "div", null, "dl-markets");
     nav.setAttribute("role", "group");
     nav.setAttribute("aria-label", t("Markets", "切换市场"));
@@ -242,6 +345,7 @@
       el(btn, "span", caption);
       el(btn, "b", ticker);
       el(btn, "span", (id === "BTC-USD" ? snapshot : snapshot.markets[id]).date, "dl-stamp");
+      marketPulse(btn, id === "BTC-USD" ? snapshot : snapshot.markets[id], snapshot.date);
       btn.onclick = () => {
         const wasOpen = root.querySelector(".dl-comparison").open;
         render(snapshot, id, history?.pick.value);
@@ -251,6 +355,8 @@
     }
     el(root, "p", markets[symbol][2] + (symbol === "BTC-USD" ? "" :
       t(" Yahoo Finance · closed days skipped.", " Yahoo Finance · 休市日跳过。")));
+    el(root, "a", t("Market radar · Breakouts and volatility across 10 markets →", "市场雷达 · 查看 10 个市场的突破和异常波动 →")).href =
+      (zh ? "/zh" : "") + "/market/#market-radar";
     const compare = el(root, "details", null, "dl-comparison");
     el(compare, "summary", t("Compare latest decisions across markets", "对照各市场最新决策"));
     el(compare, "p", t("L = long · C = cash · — = no call. Columns may have different signal dates.",
@@ -332,6 +438,7 @@
       const settled = Number.isFinite(row.marketReturn);
       area.replaceChildren();
       showConsensus(row);
+      fundView(area, data, data.rounds.indexOf(row), fundState);
       if (symbol !== "BTC-USD" && row.date === "2026-12-18")
       el(area, "p", t("Opening round · Submitted over the weekend before Monday’s session.", "首轮 · 使用周五收盘行情，周末提交，周一执行。"));
       const timeline = el(area, "div", null, "dl-time");
@@ -446,7 +553,7 @@
     }
     if (!openRound(snapshot)) render(snapshot);
     window.addEventListener("hashchange", () => openRound(snapshot));
-    if (["#daily-team", "#my-challenge", "#consensus", "#daily-results"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
+    if (["#paper-funds", "#decision-center", "#daily-team", "#my-challenge", "#consensus", "#daily-results"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
   }
   start().catch(() => {
     root.textContent = t("Daily data unavailable. See the separate rule replay below.", "每日赛数据暂不可用。下方为独立规则回放。");

@@ -159,7 +159,74 @@
     return lines.join("\r\n") + "\r\n";
   }
 
-  const api = Object.freeze({consensus, profile, pair, roundResults, resultsCsv});
+  // Replay from the same initial cash, without reading a later account snapshot.
+  function funds(data, index = data?.rounds?.length - 1) {
+    const rows = through(data, index);
+    if (!rows.length || rows.length !== index + 1 || data.feeBps !== 10) return [];
+    const keys = new Set(["majority", "inverse", "passive"]);
+    const signals = [];
+    for (const [i, row] of rows.entries()) {
+      const previous = rows[i - 1];
+      // A missing session or missing due return cannot be treated as a flat day.
+      if (previous && (previous.execution !== row.date || previous.settlement !== row.execution)) return [];
+      if (row.settlement <= rows.at(-1).date && row.move === null) return [];
+      for (const key of Object.keys(row.entries)) {
+        if (key === "majority" || key === "inverse") return [];
+        if (key && key !== "passive") keys.add(key);
+      }
+      const {long, keys: voters} = votes(row);
+      const margin = 2 * long - voters.length;
+      signals.push({
+        majority: !margin ? null : margin > 0 ? "long" : "cash",
+        inverse: !margin ? null : margin > 0 ? "cash" : "long",
+        passive: "long"
+      });
+    }
+
+    const accounts = [];
+    for (const key of keys) {
+      const history = [], nav = [];
+      let balance = 100000, peak = balance, held = false;
+      let drawdown = 0, changes = 0, settled = 0, hits = 0;
+      for (const [i, row] of rows.entries()) {
+        const {date, execution, settlement, move} = row;
+        const action = Object.hasOwn(signals[i], key) ? signals[i][key] : call(row, key);
+        // At this close the older holding settles before yesterday's order executes.
+        if (held) balance *= 1 + history[i - 2].move;
+        const target = history[i - 1]?.action === "long";
+        if (held !== target) {
+          balance *= 1 - data.feeBps / 10000;
+          changes++;
+        }
+        held = target;
+        if (!Number.isFinite(balance)) return [];
+        peak = Math.max(peak, balance);
+        drawdown = Math.min(drawdown, balance / peak - 1);
+        nav.push(balance);
+        history.push({date, action, execution, settlement, move});
+        if (key !== "passive" && action && move !== null) {
+          settled++;
+          if (hit(action, move)) hits++;
+        }
+      }
+      accounts.push({key, nav, net: balance / nav[0] - 1, drawdown, changes, settled, hits, history});
+    }
+    return accounts;
+  }
+
+  // Only restart after a skipped signal day, never over an invalid realized return.
+  function fundWindow(data, index) {
+    const rows = through(data, index);
+    if (!rows.length || rows.length !== index + 1) return {start: 0, accounts: []};
+    let start = 0;
+    for (let i = 1; i < rows.length; i++) {
+      if (rows[i - 1].execution < rows[i].date) start = i;
+    }
+    const slice = {...data, date: rows[index].date, rounds: data.rounds.slice(start, index + 1)};
+    return {start, accounts: funds(slice)};
+  }
+
+  const api = Object.freeze({fundWindow, consensus, profile, pair, roundResults, resultsCsv, funds});
   root.arenaInsights = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(globalThis);
