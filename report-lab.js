@@ -44,7 +44,8 @@
   const views = {
     report: t("Trade checkup", "一页交易体检"),
     simulation: t("500 simulated paths", "模拟 500 条路径"),
-    challenge: t("Your challenge rules", "自定义考核规则")
+    challenge: t("Your challenge rules", "自定义考核规则"),
+    journal: t("Trading journal", "交易日记")
   };
   let report, active, synthetic = false, serial = 0;
   const parent = $("results");
@@ -314,6 +315,150 @@
     };
     calculate();
   }
+  // Notes live only in this report session, including switches between review tabs.
+  let journal = null;
+  function journalView() {
+    const side = $("inputs");
+    if (!window.QAJournal) {
+      append(side,"p",t("Reload the lab to load the journal.","请重新加载页面以载入交易日记。"));
+      return;
+    }
+    if (!journal) {
+      try {
+        const summary = QAJournal.summarize(report.trades);
+        journal = {summary, date:summary.days.at(-1).date, notes:new Map(), request:0};
+      } catch (e) {
+        append(side,"p",e.message==="undated" ?
+          t("Some closes have no date. Add a date to every close to use the calendar.","部分平仓记录没有日期，请补齐后再查看日历。") :
+          t("Check the dates and net values in the report.","请核对报告日期和净盈亏。"));
+        append(parent,"p",t("No journal created. The checkup still works.","未创建日记，仍可查看一页体检。"));
+        return;
+      }
+    }
+    const current = journal;
+    const {summary} = current;
+    const {days, months, weekdays} = summary;
+    const names = zh ? ["一","二","三","四","五","六","日"] : ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+    const signed = n => (n>0 ? "+" : "")+fmt(n);
+    const select = append(append(side,"label",t("Month","月份"),"tj-month"),"select");
+    select.id = "tj-month";
+    for (const m of months) select.add(new Option(m.month,m.month));
+    select.value = current.date.slice(0,7);
+    const total = append(side,"p","","tj-total");
+    const calendar = append(side,"div","","tj-grid");
+    calendar.setAttribute("role","group");
+    calendar.setAttribute("aria-label",t("Trading days","交易日"));
+    append(side,"p",t("+ gain · − loss · = flat · ● note. Dates follow the report. Closed trades only, excluding transfers and separate entry charges.",
+      "+ 盈利 · − 亏损 · = 持平 · ● 有笔记。按报告所列日期归组，只统计平仓净额，不含出入金和单列开仓费。"),"tr-note");
+    const controls = append(side,"div","","tj-actions");
+    const download = append(controls,"button",t("Export journal","导出日记"));
+    const upload = append(controls,"label",t("Restore notes","恢复笔记"),"tr-import");
+    const input = append(upload,"input");
+    input.type = "file";
+    input.accept = ".json";
+    input.id = "tj-file";
+    const message = append(side,"p","","tr-note");
+    message.setAttribute("role","status");
+    append(side,"p",t("Export before clearing, changing reports or leaving. The JSON contains daily totals and your notes in plain text. Keep it private. Use the same account. All archived daily totals must match. Newer days can follow. Existing notes are not overwritten.",
+      "清空、更换报告或离开前请先导出。JSON 含每日汇总和明文笔记，请妥善保存。请核对账户。仅在历史每日汇总一致时恢复，可追加新日期，不覆盖已有笔记。"),"tr-note");
+    const extra = append(side,"a",t("Compare groups of trades with EA Doctor in Pro ↗","用 Pro 的 EA 体检对比前后两组交易 ↗"),"tj-more");
+    extra.href = (zh ? "/zh" : "") + "/pro/#member-tools";
+    extra.target = "_blank";
+    extra.rel = "noopener noreferrer";
+    const detail = append(parent,"div","","tj-day");
+    detail.setAttribute("aria-live","polite");
+    const label = append(parent,"label",t("What would you repeat or change?","哪些做法值得保留，哪些需要调整？"),"tj-label");
+    const note = append(label,"textarea");
+    Object.assign(note,{id:"tj-note",maxLength:QAJournal.MAX_NOTE,rows:4,autocomplete:"off",spellcheck:false});
+    note.setAttribute("translate","no");
+    const count = append(parent,"small","","tj-count");
+    const review = append(parent,"details","","tj-week");
+    append(review,"summary",t("Weekday totals · full report","按星期汇总 · 整份报告"));
+    table([t("Day","星期"),t("Days","天数"),t("Trades","笔数"),t("Net","净盈亏")],
+      weekdays.map((d,i)=>[names[i],d.activeDays,d.count,signed(d.net)]),review);
+    function drawDay(day) {
+      current.date = day.date;
+      calendar.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.date===day.date)));
+      detail.replaceChildren();
+      const key = append(detail,"div","","rl-key");
+      append(key,"p",day.date+" · "+t("Closed net","平仓净额"));
+      append(key,"strong",signed(day.net),day.net<0?"tj-loss":"");
+      append(key,"span",day.count+t(" closes"," 笔平仓"));
+      ledger([
+        [t("Won / lost / flat","盈利 / 亏损 / 持平"),[day.wins,day.losses,day.count-day.wins-day.losses].join(" / ")],
+        [t("Mean per close","平均每笔"),signed(day.net/day.count)]
+      ],detail);
+      note.value = current.notes.get(day.date)||"";
+      count.textContent = note.value.length+" / "+QAJournal.MAX_NOTE;
+    }
+    function drawMonth() {
+      const m = months[select.selectedIndex];
+      const selected = days.filter(d=>d.date.startsWith(m.month+"-"));
+      total.textContent = t("Net ","净额 ")+signed(m.net)+" · "+m.activeDays+t(" days · "," 天 · ")+m.count+t(" closes"," 笔");
+      calendar.replaceChildren();
+      for (const name of names) append(calendar,"b",name);
+      const start = new Date(m.month+"-01T00:00:00Z");
+      const offset = (start.getUTCDay()+6)%7;
+      for (let i=0;i<offset;i++) append(calendar,"span");
+      const lookup = new Map(selected.map(d=>[Number(d.date.slice(-2)),d]));
+      start.setUTCMonth(start.getUTCMonth()+1,0);
+      for (let i=1;i<=start.getUTCDate();i++) {
+        const day = lookup.get(i);
+        if (!day) { append(calendar,"span",String(i)); continue; }
+        const b = append(calendar,"button",String(i),day.net>0?"tj-gain":day.net<0?"tj-negative":"tj-flat");
+        b.type = "button";
+        b.dataset.date = day.date;
+        append(b,"small",day.net>0?"+":day.net<0?"−":"=");
+        b.setAttribute("aria-label",day.date+" · "+signed(day.net));
+        b.classList.toggle("tj-mark",current.notes.has(day.date));
+        b.onclick = () => drawDay(day);
+      }
+      drawDay(selected.find(d=>d.date===current.date)||selected.at(-1));
+    }
+    select.onchange = drawMonth;
+    note.oninput = () => {
+      if (note.value.trim()) current.notes.set(current.date,note.value);
+      else current.notes.delete(current.date);
+      calendar.querySelector('[aria-pressed="true"]').classList.toggle("tj-mark",current.notes.has(current.date));
+      count.textContent = note.value.length+" / "+QAJournal.MAX_NOTE;
+      message.textContent = "";
+    };
+    download.onclick = () => {
+      try {
+        const text = QAJournal.encode(summary,current.notes,synthetic);
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(new Blob([text],{type:"application/json"}));
+        link.download = "Quant-Arena-journal.json";
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+      } catch {
+        message.textContent = t("Could not export. Check notes and the 4 MiB limit.","导出失败，请检查笔记和 4 MiB 大小限制。");
+      }
+    };
+    input.onchange = async () => {
+      const file = input.files[0];
+      input.value = "";
+      if (!file) return;
+      const request = ++current.request;
+      try {
+        if (file.size>QAJournal.MAX_BYTES) throw Error("too_large");
+        const text = new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
+        if (journal!==current || !input.isConnected || request!==current.request) return;
+        const notes = QAJournal.decode(text,summary,synthetic,true);
+        let added = 0;
+        for (const [date,value] of notes) {
+          if (!current.notes.has(date)) { current.notes.set(date,value); added++; }
+        }
+        drawMonth();
+        message.textContent = t("Notes restored: ","已恢复笔记数 ")+added;
+      } catch {
+        message.textContent = t("Check the journal file, daily totals and 4 MiB limit. No notes changed.",
+          "请核对日记文件、每日汇总和 4 MiB 限制。原笔记未变。");
+      }
+    };
+    drawMonth();
+  }
+
   function draw() {
     const tabs = Array.from(document.querySelectorAll("[data-view]"));
     const selected = tabs.find(a=>a.hash === location.hash) || tabs[0];
@@ -326,14 +471,17 @@
     if (switcher) switcher.hash = active;
     $("inputs").replaceChildren();
     parent.replaceChildren();
-    $("analysis").hidden = $("pro").hidden = !report;
+    $("analysis").hidden = !report;
+    $("pro").hidden = !report || active === "journal";
     if (!report) return;
     if (active !== "report") append($("inputs"),"h2",views[active]);
     if (active === "report") breakdown();
+    else if (active === "journal") journalView();
     else controls();
   }
   function clear() {
     serial++;
+    journal = null;
     report = null;
     synthetic = false;
     $("file").value = "";
