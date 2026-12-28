@@ -554,6 +554,9 @@
           el(next,"b",t("Pro · Try the next signal","Pro · 挑战下一场"));
           el(next,"p",t("Pick a signal date before the result is known. Save the file, then import it after settlement to see monthly points and head-to-head scores.",
             "选择信号日，提前记录判断并保存文件。结算后导入，即可查看个人月度积分和各对手的同场比分。"));
+          const sample = el(next,"a",t("See a sample decision report →","查看个人诊断报告示例 →"),"play-sample");
+          sample.href = t("/pro/decision-sample.html","/zh/pro/decision-sample.html");
+          sample.rel = "noreferrer";
           plans.hidden = false;
           pro.textContent = t("Open dated challenges in Pro →","进入 Pro 指定日期挑战 →");
           pro.classList.add("play-ready");
