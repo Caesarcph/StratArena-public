@@ -41,6 +41,35 @@
     if (read(storage, data, row)?.action !== action) throw new Error("unavailable");
     return pick;
   }
+  // Rebuild from the same input-bound picks as the original practice panel.
+  // A settlement date on the calendar is never a substitute for a market move.
+  function practiceStatus(storage, data, now) {
+    const last = data.rounds.at(-1);
+    const closes = deadline(data.symbol,last);
+    const opens = date(last.date)+day;
+    const today = new Date(now).toISOString().slice(0,10);
+    const summary = {id:data.symbol, signal:last.date, closes, pending:[], latest:null, hits:0, graded:0};
+    let saved = false;
+    for (const row of data.rounds) {
+      const pick = read(storage,data,row);
+      if (!pick) continue;
+      if (row === last) saved = true;
+      if (row.settlement > data.date || row.settlement > today || !Number.isFinite(row.marketReturn) || row.marketReturn < -1) {
+        summary.pending.push({signal:row.date, due:row.settlement, waiting:row.settlement<=today});
+        continue;
+      }
+      const hit = (row.marketReturn>0) === (pick.action==="long");
+      summary.latest = {signal:row.date, settlement:row.settlement, hit};
+      summary.graded++;
+      if (hit) summary.hits++;
+    }
+    summary.state = saved ? "saved" : storage.getItem(key(data,last)) !== null ? "mismatch" :
+      open(data,last,now) ? "open" : "closed";
+    const boundaries = [opens,closes,...summary.pending.map(p=>date(p.due))].filter(ts=>ts>now);
+    summary.next = Math.min(...boundaries);
+    return summary;
+  }
+
   function compare(storage, data, rival) {
     const rounds = data.rounds.map(row => {
       const pick = read(storage, data, row);
@@ -103,7 +132,7 @@
     return {kind:"qa-challenge-v1", picks};
   }
 
-  function mount(parent, data, row, labels, t, el, pct) {
+  function mount(parent, data, row, labels, t, el, pct, onSaved) {
     const box = el(parent, "section", null, "dl-play");
     box.id = "my-challenge";
     const header = el(box, "div", null, "dl-head");
@@ -122,11 +151,13 @@
     const settled = r => r.settlement <= data.date && Number.isFinite(r.marketReturn);
     const unavailable = t("Browser storage unavailable. Enable site storage to play.", "浏览器无法保存，请允许本站使用本地存储。");
     function draw() {
+      const expanded = body.querySelector("details")?.open;
       body.replaceChildren();
-      let storage, pick, score, log;
+      let storage, pick, score, log, mismatch;
       try {
         storage = root.localStorage;
         pick = read(storage, data, row);
+        mismatch = !pick && storage.getItem(key(data,row)) !== null;
         score = compare(storage, data, select.value);
         log = data.rounds.map(r => [r, read(storage, data, r)]).filter(([, p]) => p).reverse();
       } catch { notice.textContent = unavailable; return; }
@@ -142,6 +173,9 @@
         el(verdict, "strong", settled(row)
           ? t("Market ", "标的涨跌 ") + pct(row.marketReturn) + (answer(row) === pick.action ? t(" · Hit", " · 命中") : t(" · Miss", " · 未命中"))
           : t("Pending", "待结算"));
+      } else if (mismatch) {
+        el(body,"p",t("This browser has a different or invalid record for that signal. It cannot be scored or replaced.",
+          "本机记录与该信号不匹配或记录无效，无法计分或覆盖。"));
       } else if (enabled) {
         const choices = el(body, "div", null, "play-buttons");
         for (const [action, text] of [["long", t("↑  Rise · Long", "↑  上涨 · 持有")], ["cash", t("→  Flat or down · Cash", "→  持平或下跌 · 空仓")]]) {
@@ -156,6 +190,7 @@
                 e.message === "already saved" ? t("Pick already locked.", "已锁定，无法重复提交。") : unavailable;
             }
             draw();
+            onSaved?.();
           };
         }
         const due = new Date(deadline(data.symbol, row));
@@ -167,6 +202,7 @@
       }
       if (log.length) {
         const details = el(body, "details");
+        details.open = !!expanded;
         el(details, "summary", t("Your history · ", "个人记录 · ") + log.length + t(" picks", " 次"));
         for (const [r, p] of log) {
           const item = el(details, "div", null, "play-pick");
@@ -313,8 +349,9 @@
     resetTrial();
     el(box, "small", t("Practice only · This browser only · No public ranking or real orders",
       "本机练习 · 不参与公开排名或真实交易"));
+    return () => { notice.textContent = ""; draw(); };
   }
-  const api = {deadline, save, read, compare, practiceRounds, replayReview, memberFile, mount};
+  const api = {deadline, save, read, practiceStatus, compare, practiceRounds, replayReview, memberFile, mount};
   if (typeof module === "object") module.exports = api;
   else root.arenaChallenge = api;
 })(globalThis);

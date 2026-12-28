@@ -741,10 +741,94 @@
       "模拟截至所选信号日。投票策略为事后设计的历史回放，不计入正式排名。"));
   }
 
+  let stopPractice;
+  function practiceHub(snapshot, visit) {
+    if (!globalThis.arenaChallenge?.practiceStatus) return null;
+    const hub = el(root,"section",null,"dl-practice");
+    hub.setAttribute("data-private-local","");
+    const panelTitle = t("My daily challenges","我的每日挑战");
+    hub.setAttribute("aria-label",panelTitle);
+    const heading = el(hub,"div",null,"dl-head");
+    el(heading,"b",panelTitle);
+    const count = el(heading,"span");
+    count.setAttribute("role","status");
+    const grid = el(hub,"div",null,"dp-grid");
+    const note = el(hub,"small");
+    let timer, refreshPick;
+    function update(refresh = false) {
+      clearTimeout(timer);
+      if (!hub.isConnected) return;
+      const focus = grid.contains(document.activeElement) ? document.activeElement.dataset.jump : null;
+      const now = Date.now();
+      const cards = [];
+      grid.replaceChildren();
+      try {
+        for (const id of Object.keys(markets)) {
+          const data = id === "BTC-USD" ? snapshot : snapshot.markets?.[id];
+          if (data?.rounds.length) cards.push(globalThis.arenaChallenge.practiceStatus(localStorage,data,now));
+        }
+      } catch {
+        count.textContent = "";
+        note.textContent = t("Local history unavailable. Quick replay still works below.","无法读取本机记录，仍可使用下方即时练习。");
+        return;
+      }
+      const available = cards.filter(c=>c.state==="open").length;
+      const pending = cards.reduce((n,c)=>n+c.pending.length,0);
+      const graded = cards.reduce((n,c)=>n+c.graded,0);
+      const hits = cards.reduce((n,c)=>n+c.hits,0);
+      count.textContent = t(`${available} open · ${pending} pending`,`可参加 ${available} · 待结算 ${pending}`)+
+        (graded ? t(` · ${hits}/${graded} hits`,` · 命中 ${hits}/${graded}`) : "");
+      const states = {open:t("Pick now","去判断"),closed:t("Closed","已截止"),
+        saved:t("Locked","已锁定"),mismatch:t("Check saved pick","记录不匹配")};
+      for (const card of cards) {
+        const tile = el(grid,"div");
+        const ticker = markets[card.id][1];
+        function jump(label, signal, kind) {
+          const b = el(tile,"button",label.replace(/(\d{4})-(\d{2})-(\d{2})/g,"$1‑$2‑$3"));
+          b.type = "button";
+          b.dataset.jump = card.id+"/"+kind;
+          b.setAttribute("aria-label",(kind==="current"?"":ticker+" · ")+label+" · "+signal);
+          b.onclick = () => visit(card.id,signal);
+          return b;
+        }
+        const current = jump(ticker+" · "+states[card.state],card.signal,"current");
+        current.dataset.state = card.state;
+        if (card.state==="open") {
+          const close = new Date(card.closes).toLocaleString(zh?"zh-CN":"en-US",
+            {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit",timeZoneName:"short"});
+          el(tile,"small",t("Closes ","截止 ")+close.replace("GMT-","GMT‑"));
+        } else el(tile,"small",t("Signal ","信号日 ")+card.signal);
+        card.pending.forEach((item,i)=>jump(
+          (item.waiting?t("Awaiting data ","等待数据 "):t("Due ","待结算 "))+item.due,
+          item.signal,i ? "pending-"+item.signal : "pending"));
+        if (card.latest) jump((card.latest.hit?t("Last hit · ","上场命中 · "):t("Last miss · ","上场未中 · "))+card.latest.settlement,
+          card.latest.signal,"latest");
+      }
+      note.textContent = t("This browser only. Choose a market or result to review its signal. Reload for new settlements.",
+        "仅本浏览器。点击市场或结果查看对应信号，刷新页面获取新结算。");
+      if (focus) Array.from(grid.querySelectorAll("button")).find(b=>b.dataset.jump===focus)?.focus({preventScroll:true});
+      const next = Math.min(...cards.map(c=>c.next));
+      if (Number.isFinite(next)) timer = setTimeout(()=>update(true),Math.min(2147483647,next-now+20));
+      if (refresh) refreshPick?.();
+    }
+    const onStorage = e => { if (e.key===null || e.key.startsWith("qa:practice:v1:")) update(true); };
+    const onVisible = () => { if (!document.hidden) update(true); };
+    window.addEventListener("storage",onStorage);
+    document.addEventListener("visibilitychange",onVisible);
+    stopPractice = () => {
+      clearTimeout(timer);
+      window.removeEventListener("storage",onStorage);
+      document.removeEventListener("visibilitychange",onVisible);
+    };
+    update();
+    return {update, bind(fn){ refreshPick=fn; }};
+  }
+
   function render(snapshot, symbol = "BTC-USD", focus = "", signal = "", previousFund = null, match = null, duels = null) {
     const data = symbol === "BTC-USD" ? snapshot : snapshot.markets[symbol];
     if (data.schema !== 1 || data.symbol !== symbol || data.feeBps !== 10 || !data.rounds.length)
       throw new Error("Bad daily snapshot");
+    stopPractice?.();
     root.replaceChildren();
     const head = el(root, "div", null, "dl-head");
     const title = el(head, "div");
@@ -790,6 +874,19 @@
         root.querySelector('.dl-markets [aria-pressed="true"]').focus({preventScroll: true});
       };
     }
+    const practice = practiceHub(snapshot,(id,day)=>{
+      const wasOpen = root.querySelector(".dl-comparison").open;
+      clearMatch();
+      if (id !== symbol) render(snapshot,id,history?.pick.value,day,fundState);
+      else if (select.value !== day) {
+        select.value=day;
+        select.onchange();
+      }
+      root.querySelector(".dl-comparison").open = wasOpen;
+      const target = root.querySelector("#my-challenge");
+      target?.querySelector("select")?.focus({preventScroll:true});
+      target?.scrollIntoView({block:"start"});
+    });
     el(root, "p", markets[symbol][2] + (symbol === "BTC-USD" ? "" :
       t(" Yahoo Finance · closed days skipped.", " Yahoo Finance · 休市日跳过。")));
     el(root, "a", t("Market radar · Breakouts and volatility across 10 markets →", "市场雷达 · 查看 10 个市场的突破和异常波动 →")).href =
@@ -890,7 +987,8 @@
       }
       el(area, "p", settled ? t("Underlying move: ", "标的涨跌幅 ") + pct(row.marketReturn) :
         t("Awaiting the evaluation close. Calls are locked.", "等待结算日收盘，已提交的决策锁定。"));
-      globalThis.arenaChallenge?.mount(area, data, row, labels, t, el, pct);
+      const redrawPick = globalThis.arenaChallenge?.mount(area, data, row, labels, t, el, pct, ()=>practice?.update());
+      practice?.bind(redrawPick);
       deskView(area, data, row);
       const grid = el(area, "div", null, "dl-grid");
       for (const [key, name] of Object.entries(labels).sort(([x], [y]) => Number(!row.entries[x]) - Number(!row.entries[y]))) {
