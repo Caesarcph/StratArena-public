@@ -245,20 +245,95 @@
     }
     if (start) el(box, "p", t("Missing session. This separate $100,000 simulation starts on ",
       "此前有缺报，本段从 10 万美元重新模拟，起始日为 ") + data.rounds[start].date + t(". Earlier results are excluded.", "，不衔接此前净值。"));
-    const names = {...labels, majority: t("Majority", "跟随多数票"), inverse: t("Contrarian", "反向多数票"), passive: t("Buy & hold", "买入持有")};
+    const names = {...labels, two:t("2 of 3","两票通过"), three:t("3 of 3","全票通过"), majority: t("Majority", "跟随多数票"), inverse: t("Contrarian", "反向多数票"), passive: t("Buy & hold", "买入持有")};
     const pick = el(el(head, "label", t("Fund ", "账户 ")), "select");
     for (const f of funds) {
       if ((Object.hasOwn(names, f.key) && f.history.some(r => r.action)) || ["majority", "inverse"].includes(f.key))
         pick.add(new Option(names[f.key], f.key));
     }
+    const canTry = typeof globalThis.arenaPaired?.trio === "function";
+    if (canTry) pick.add(new Option(t("My three models", "我的三模型组合"), "trio"));
     if (Array.from(pick.options).some(o => o.value === state.key)) pick.value = state.key;
+    const trial = el(box, "div", null, "df-trial");
+    trial.id = "team-trial";
+    trial.hidden = !canTry;
+    const launch = el(trial, "button", t("Try a three-model team", "试组一支三模型队伍"), "df-launch");
+    launch.type = "button";
+    const editor = el(trial, "div", null, "df-editor");
+    const choices = el(editor, "div", null, "df-choices");
+    const selectors = state.keys.map((key, i) => {
+      const label = el(choices, "label", t("Model ", "模型 ") + (i+1));
+      const select = el(label, "select");
+      for (const [id,name] of Object.entries(labels)) {
+        if (id !== "desk" && id !== "grok") select.add(new Option(name.split(" ·")[0],id));
+      }
+      select.value = key;
+      const vote = el(label, "span");
+      select.onchange = () => {
+        if (!state.keys.includes(select.value)) state.keys[i] = select.value;
+        select.value = state.keys[i];
+        draw();
+      };
+      return {select,vote};
+    });
+    const thresholds = el(editor,"div",null,"df-thresholds");
+    const switches = ["two","three"].map(key => {
+      const btn = el(thresholds,"button",key === "two" ? t("2 of 3", "两票通过") : t("3 of 3", "全票通过"));
+      btn.type = "button";
+      btn.onclick = () => { state.threshold = key; draw(); };
+      return btn;
+    });
+    const coverage = el(editor,"p");
+    const decision = el(editor,"p",null,"df-decision");
+    decision.setAttribute("role","status");
+    el(editor,"small",t("Equal votes. Missing a vote means cash at the next close, with no hit scored. All results are simulated.",
+      "三人等权。缺一票则下次收盘空仓，不计命中。仅作模拟，不参加排名。"));
+    function showTeam() {
+      pick.value = state.key = "trio";
+      draw();
+      selectors[0].select.focus({preventScroll:true});
+    }
+    launch.onclick = showTeam;
     const content = el(box, "div");
     content.setAttribute("aria-live", "polite");
+    const upgrade = el(box,"div",null,"df-upgrade");
+    el(upgrade,"p",t("Want one model to veto a trade? Pro lets you adjust weights, coverage and drawdown limits.",
+      "想让某个模型拥有否决权？Pro 可以设置模型权重、最低投票覆盖率和回撤限制。"));
+    el(upgrade,"a",t("Explore Pro team controls →","查看 Pro 组队功能 →")).href = zh ? "/zh/pro/#member-tools" : "/pro/#member-tools";
     const usd = x => "$" + x.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
     function draw() {
       content.replaceChildren();
-      const f = funds.find(a => a.key === pick.value);
-      const base = funds.find(a => a.key === (f.key === "passive" ? "majority" : "passive"));
+      const custom = pick.value === "trio";
+      launch.hidden = custom;
+      editor.hidden = !custom;
+      upgrade.hidden = !custom;
+      let f, base;
+      if (custom) {
+        const run = globalThis.arenaPaired.trio(data,index,state.keys,globalThis.arenaInsights);
+        if (!run) {
+          el(content,"p",t("Incomplete series. Team comparison unavailable.", "记录不完整，暂时无法对照。"));
+          return;
+        }
+        f = run[state.threshold];
+        base = state.threshold === "two" ? run.three : run.two;
+        selectors.forEach(({select,vote},i) => {
+          for (const option of select.options) option.disabled = option.value !== state.keys[i] && state.keys.includes(option.value);
+          vote.textContent = run.actions[i] === "long" ? t("Long","持有") :
+            run.actions[i] === "cash" ? t("Cash","空仓") : t("Absent","缺席");
+          vote.className = run.actions[i] ? "dl-"+run.actions[i] : "";
+        });
+        switches.forEach((b,i)=>b.setAttribute("aria-pressed",String(state.threshold === (i ? "three" : "two"))));
+        const long = run.actions.filter(a=>a==="long").length;
+        const action = f.history.at(-1).action;
+        decision.textContent = data.rounds[index].date + " · " + (!action ?
+          t("Incomplete vote → cash", "投票不全 → 空仓") :
+          long + t(" long votes → ", " 票持有 → ") + (action === "long" ? t("Long","持有") : t("Cash","空仓")));
+        coverage.textContent = t("Signals to date: ", "共 ") + f.history.length +
+          t(" · Incomplete: ", " 场 · 缺票 ") + run.missed + t(" · Different decisions: ", " 场 · 分歧 ") + run.disagreements + t(""," 场");
+      } else {
+        f = funds.find(a => a.key === pick.value);
+        base = funds.find(a => a.key === (f.key === "passive" ? "majority" : "passive"));
+      }
       const last = f.history.at(-1);
       const position = a => a === "long" ? t("Long", "持有") : t("Cash", "空仓");
       const stats = el(content, "div", null, "df-stats");
@@ -292,6 +367,10 @@
         }
         content.append(svg);
       }
+      if (custom && end && f.nav.every((v,i)=>v === base.nav[i])) {
+        el(content,"small",t("Both balances match so far. Pending signals can still differ.",
+          "截至所选日，两条净值曲线重合。待执行的判断仍可能不同。"));
+      }
       const dates = el(content, "div", null, "dl-head");
       el(dates, "small", f.history[0].date + " · $100,000");
       el(dates, "small", last.date + " · " + position(f.history.at(-2)?.action));
@@ -315,7 +394,7 @@
       "模拟截至所选信号日。投票策略为事后设计的历史回放，不计入正式排名。"));
   }
 
-  function render(snapshot, symbol = "BTC-USD", focus = "", signal = "") {
+  function render(snapshot, symbol = "BTC-USD", focus = "", signal = "", previousFund = null) {
     const data = symbol === "BTC-USD" ? snapshot : snapshot.markets[symbol];
     if (data.schema !== 1 || data.symbol !== symbol || data.feeBps !== 10 || !data.rounds.length)
       throw new Error("Bad daily snapshot");
@@ -328,7 +407,8 @@
     const select = el(label, "select");
     for (const row of data.rounds.slice().reverse()) select.add(new Option(row.date, row.date));
     if (signal) select.value = signal;
-    const fundState = {key: "majority"};
+    const fundState = previousFund || {key: location.hash === "#team-trial" ? "trio" : "majority",
+      keys:["openai","anthropic","kronos"], threshold:"two"};
     const intro = el(root, "div", null, "dl-head");
     intro.id = "decision-center";
     el(intro, "small", t("Decision center · Latest independent votes by market", "每日决策中心 · 各市场最新独立投票"));
@@ -348,7 +428,7 @@
       marketPulse(btn, id === "BTC-USD" ? snapshot : snapshot.markets[id], snapshot.date);
       btn.onclick = () => {
         const wasOpen = root.querySelector(".dl-comparison").open;
-        render(snapshot, id, history?.pick.value);
+        render(snapshot, id, history?.pick.value, "", fundState);
         root.querySelector(".dl-comparison").open = wasOpen;
         root.querySelector('.dl-markets [aria-pressed="true"]').focus({preventScroll: true});
       };
@@ -552,8 +632,13 @@
       snapshot = await result.json();
     }
     if (!openRound(snapshot)) render(snapshot);
-    window.addEventListener("hashchange", () => openRound(snapshot));
-    if (["#paper-funds", "#decision-center", "#daily-team", "#my-challenge", "#consensus", "#daily-results"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
+    window.addEventListener("hashchange", () => {
+      if (location.hash === "#team-trial") {
+        const button = root.querySelector(".df-launch");
+        if (button && !button.hidden) button.click();
+      } else openRound(snapshot);
+    });
+    if (["#team-trial", "#paper-funds", "#decision-center", "#daily-team", "#my-challenge", "#consensus", "#daily-results"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
   }
   start().catch(() => {
     root.textContent = t("Daily data unavailable. See the separate rule replay below.", "每日赛数据暂不可用。下方为独立规则回放。");

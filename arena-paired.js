@@ -71,6 +71,34 @@
     return result();
   }
 
+  // Run the two vote thresholds through the same cash, fee and timing logic as other funds.
+  function trio(data, index, keys, math) {
+    const independent = ["openai","anthropic","google","kronos","qwen","chronos","deepseek","smol","grok"];
+    if (!Array.isArray(data?.rounds) || !Number.isInteger(index) || index < 0 || index >= data.rounds.length ||
+        !Array.isArray(keys) || keys.length !== 3 || new Set(keys).size !== 3 ||
+        !Array.from(keys).every(key => independent.includes(key)) || !math?.fundWindow) return null;
+    const ballots = [];
+    const rounds = [];
+    for (const row of data.rounds.slice(0,index+1)) {
+      if (!row?.entries || typeof row.entries !== "object" || Array.isArray(row.entries)) return null;
+      const actions = keys.map(key => Object.hasOwn(row.entries,key) ? action(row.entries[key]) : null);
+      const full = !actions.includes(null);
+      const count = actions.filter(v => v === "long").length;
+      ballots.push({actions, full, count});
+      const threshold = n => full ? {status:"accepted", action:count >= n ? "long" : "cash"} : {status:"absent"};
+      rounds.push({...row, entries:{two:threshold(2), three:threshold(3)}});
+    }
+    const {start, accounts} = math.fundWindow({...data, rounds},index);
+    const two = accounts.find(a => a.key === "two");
+    const three = accounts.find(a => a.key === "three");
+    if (!two || !three) return null;
+    const current = ballots.slice(start);
+    return {start, two, three, actions:current.at(-1).actions,
+      missed:current.filter(b => !b.full).length,
+      disagreements:current.filter(b => b.full && b.count === 2).length};
+  }
+  arenaPaired.trio = trio;
+
   root.arenaPaired = arenaPaired;
   if (typeof module === "object" && module.exports) module.exports = arenaPaired;
 })(globalThis);
