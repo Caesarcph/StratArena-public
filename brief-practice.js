@@ -296,3 +296,47 @@
   window.addEventListener("pageshow",update);
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)update();});
 })();
+
+(function(){
+  "use strict";
+  if(typeof document==="undefined")return;
+  const box=document.querySelector("#release-history");
+  if(!box)return;
+  const history=JSON.parse(box.dataset.history),zh=box.lang==="zh";
+  const series=box.querySelector("#history-series"),market=box.querySelector("#history-market");
+  const pct=x=>x===null?"—":x.toFixed(x!==0&&Math.abs(x)<.005?3:2)+"%";
+  function draw(){
+    const group=history[series.value],{rows,base,n}=group[market.value];
+    const days=rows.map(row=>row[1]).filter(Number.isFinite);
+    const moves=days.map(Math.abs).sort((a,b)=>a-b);
+    const count=moves.length,mid=Math.floor(count/2);
+    const typical=count?(moves[mid]+moves[Math.floor((count-1)/2)])/2:null;
+    const up=days.filter(x=>x>0).length;
+    const summary=box.querySelector(".history-summary");
+    summary.replaceChildren();
+    for(const [title,value] of [
+      [zh?"发布日":"Release days",pct(typical)],
+      [zh?"其他日期":"Other days",pct(base)]
+    ]){
+      const item=document.createElement("div"),strong=document.createElement("strong");
+      strong.textContent=value;
+      item.append(title,strong);
+      summary.append(item);
+    }
+    const note=document.createElement("small");
+    note.textContent=zh?`发布日有效样本 ${count}/${rows.length}，其中 ${up} 天上涨。其他日期共 ${n} 天。`:
+      `${count} of ${rows.length} releases matched, ${up} positive. Other days covered ${n} sessions.`;
+    summary.append(note);
+    const body=box.querySelector("tbody");
+    body.replaceChildren();
+    for(let i=rows.length-1;i>=0;i--){
+      const row=body.insertRow();
+      row.insertCell().textContent=group.dates[i];
+      for(const x of rows[i])row.insertCell().textContent=pct(x);
+    }
+  }
+  series.onchange=market.onchange=draw;
+  window.addEventListener("pageshow",draw);
+  draw();
+  box.querySelector(".history-body").hidden=false;
+})();
