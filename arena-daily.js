@@ -100,6 +100,15 @@
     return t("No eligible reply recorded.", "没有符合条件的回执。");
   }
 
+  function replaceMatch(fragment){
+    if(location.protocol==="file:")return;
+    try{window.history.replaceState(window.history.state,"",fragment);}catch{ /* Embedded readers may deny navigation. */ }
+  }
+
+  function clearMatch(){
+    if(location.hash.startsWith("#match/"))replaceMatch("#attendance");
+  }
+
   function attendanceView(parent,data,index,state){
     const math=globalThis.arenaInsights;
     if(!math?.attendance)return;
@@ -144,6 +153,33 @@
       const different=el(filter,"input");
       different.type="checkbox";
       filter.append(document.createTextNode(t(" Disagreements only"," 只看分歧场次")));
+      const share=el(box,"div",null,"da-share");
+      const permalink=el(share,"a",t("Open matchup link","打开对照链接"));
+      const copy=el(share,"button",t("Copy link","复制链接"));
+      copy.type="button";
+      const notice=el(share,"small");
+      notice.setAttribute("role","status");
+      const fragment=()=>["#match",data.symbol,date,r.key,ref.key,different.checked?"split":"all"].join("/");
+      const address=()=> "https://quantarenas.com/"+(zh?"zh/":"")+"ai-arena/seasons/"+fragment();
+      function syncLink(){
+        notice.textContent="";
+        permalink.href=location.protocol==="file:"?address():fragment();
+      }
+      copy.onclick=async()=>{
+        const url=address();
+        try{
+          await navigator.clipboard.writeText(url);
+          if(address()===url)notice.textContent=t("Link copied","链接已复制");
+        }catch{
+          if(address()===url)notice.textContent=url;
+        }
+      };
+      function remember(event){
+        if(event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+           event.defaultPrevented || location.protocol==="file:")return;
+        // The next navigation opens the signal. Back should return to this exact pair.
+        replaceMatch(fragment());
+      }
       const log=el(box,"div");
       const more=el(box,"button",t("Earlier rounds","更早的场次"));
       more.type="button";
@@ -166,6 +202,7 @@
             if(Object.hasOwn(labels,key)){
               const link=el(result,"a",text+" ↗");
               link.href="#daily-results/"+data.symbol+"/"+x.date+"/"+key;
+              link.onclick=remember;
               link.setAttribute("aria-label",t("Review signal ","回看信号 ")+x.date+" · "+text);
             }else el(result,"span",text);
             el(result,"span",hit?t("Hit","命中"):t("Miss","未命中"),hit?"dl-long":"dl-cash");
@@ -174,7 +211,16 @@
         more.hidden=visible.length<=limit;
       }
       more.onclick=()=>{limit+=5;renderLog();};
-      different.onchange=()=>{limit=5;renderLog();};
+      different.onchange=()=>{
+        if(location.hash.startsWith("#match/")&&permalink.hash===location.hash)replaceMatch(fragment());
+        limit=5;syncLink();renderLog();
+      };
+      if(state.model===r.key){
+        different.checked=state.split;
+        box.open=true;
+        state.model=null;
+      }
+      syncLink();
       box.ontoggle=()=>{if(box.open)renderLog();};
       el(box,"small",t("Select a model to review its signal. Flat moves count as cash hits. Scores measure direction, before trading costs.",
         "点击模型回看原始信号。市场持平算空仓命中。这里只比较方向，不计交易成本。"));
@@ -202,7 +248,7 @@
         if(r!==ref)matchup(line,r,ref);
       }
     }
-    select.onchange=()=>{state.reference=select.value;draw();};
+    select.onchange=()=>{clearMatch();state.reference=select.value;draw();};
     draw();
   }
 
@@ -557,7 +603,7 @@
       "模拟截至所选信号日。投票策略为事后设计的历史回放，不计入正式排名。"));
   }
 
-  function render(snapshot, symbol = "BTC-USD", focus = "", signal = "", previousFund = null) {
+  function render(snapshot, symbol = "BTC-USD", focus = "", signal = "", previousFund = null, match = null) {
     const data = symbol === "BTC-USD" ? snapshot : snapshot.markets[symbol];
     if (data.schema !== 1 || data.symbol !== symbol || data.feeBps !== 10 || !data.rounds.length)
       throw new Error("Bad daily snapshot");
@@ -574,7 +620,7 @@
       keys:["openai","anthropic","kronos"], threshold:"two"};
     const intro = el(root, "div", null, "dl-head");
     intro.id = "decision-center";
-    const attendanceState=fundState.attendance ||= {reference:"kronos",open:location.hash==="#attendance"};
+    const attendanceState=fundState.attendance ||= match || {reference:"kronos",open:location.hash==="#attendance"};
     el(intro, "small", t("Decision center · Latest independent votes by market", "每日决策中心 · 各市场最新独立投票"));
     const compareCalls=el(intro,"a",t("Attendance ↓","出勤对照 ↓"));
     compareCalls.href="#attendance";
@@ -598,6 +644,7 @@
       marketPulse(btn, id === "BTC-USD" ? snapshot : snapshot.markets[id], snapshot.date);
       btn.onclick = () => {
         const wasOpen = root.querySelector(".dl-comparison").open;
+        clearMatch();
         render(snapshot, id, history?.pick.value, "", fundState);
         root.querySelector(".dl-comparison").open = wasOpen;
         root.querySelector('.dl-markets [aria-pressed="true"]').focus({preventScroll: true});
@@ -737,6 +784,7 @@
       el(audit, "pre", JSON.stringify(row, null, 2));
     }
     select.onchange = () => {
+      clearMatch();
       history?.update();
       decisions();
     };
@@ -773,7 +821,35 @@
         "Chronos-T5-Tiny 用收盘收益预测第二期回报，SmolLM2 根据收盘收益判断方向。Gemini 网页版一次接收多场独立赛题，不提供其他选手答案。Kronos 取 17 条路径的收益中位数，Qwen 与 DeepSeek-R1 蒸馏版各自交换两次选项顺序比较词元分数，各自分数为正时选择持有。其余大模型直接二选一。分数与自报信心不能当作可比较的概率。仅供研究，不真实下单。")
     ]) el(method, "p", p);
   }
+  function openMatch(snapshot) {
+    const [target,symbol,signal,model,reference,filter,...other]=location.hash.split("/");
+    if(target!=="#match")return false;
+    const data=symbol==="BTC-USD"?snapshot:snapshot.markets?.[symbol];
+    const index=Object.hasOwn(markets,symbol)?data?.rounds?.findIndex(r=>r.date===signal):-1;
+    const valid=index>=0 && !other.length && ["all","split"].includes(filter) &&
+      Object.hasOwn(labels,model) && Object.hasOwn(labels,reference) && model!==reference &&
+      globalThis.arenaInsights?.attendance?.(data,index,reference).some(r=>r.key===model&&r.shared);
+    if(valid){
+      render(snapshot,symbol,"",signal,null,{model,reference,split:filter==="split",open:true});
+      const box=root.querySelector(".da-match[open]");
+      if(box){
+        box.scrollIntoView({block:"start"});
+        return true;
+      }
+    }
+    render(snapshot);
+    const panel=root.querySelector("#attendance") || root;
+    if(panel.tagName==="DETAILS")panel.open=true;
+    const warning=el(panel,"p",t("This matchup is unavailable or has no shared settlements. Showing the latest BTC roster.",
+      "对照链接无效，或该日尚无共同结算。下方显示最新 BTC 名单。"),"dr-gap");
+    const summary=panel.querySelector("summary");
+    if(summary)summary.after(warning);
+    warning.scrollIntoView({block:"center"});
+    return true;
+  }
+
   function openRound(snapshot) {
+    if(openMatch(snapshot))return true;
     const [target, symbol, signal, focus = "", ...other] = location.hash.split("/");
     if (target !== "#daily-results" || !symbol) return false;
     const data = symbol === "BTC-USD" ? snapshot : snapshot.markets?.[symbol];
