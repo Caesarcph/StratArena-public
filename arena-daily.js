@@ -231,6 +231,37 @@
     if (next <= asOf) el(button, "small", next.slice(5) + t(" missing", " 缺报"), "dl-cash");
   }
 
+  function rollingView(parent, account, rival, names, state) {
+    if (!globalThis.arenaInsights?.persistence) return;
+    const panel = el(parent, "section", null, "df-rolling");
+    const head = el(panel, "div", null, "dl-counts");
+    el(head, "strong", t("Rolling performance", "滚动表现"));
+    const pick = el(head, "select");
+    pick.setAttribute("aria-label", t("Window length", "滚动窗口长度"));
+    for (const n of [5,20,60]) pick.add(new Option(n + t(" intervals", " 个收盘区间"), n));
+    pick.value = String(state.span || 5);
+    const body = el(panel, "div");
+    body.setAttribute("aria-live", "polite");
+    function update() {
+      body.replaceChildren();
+      state.span = Number(pick.value);
+      const r = globalThis.arenaInsights.persistence(account, rival, state.span);
+      if (!r) return void el(body,"p",t("Unmatched closing records.", "两组收盘记录无法匹配。"));
+      if (r.needed) return void el(body, "p", t("More closing intervals needed · ", "还需收盘区间数 · ") + r.needed);
+      el(body, "small", r.from + " → " + r.to + " · " + names[account.key] + " " + pct(r.recent) +
+        " / " + names[rival.key] + " " + pct(r.benchmark));
+      el(body, "p", r.date ? t("With the strongest daily net return set to zero", "最佳单日净收益按零计算") +
+        " (" + r.date + ") → " + pct(r.withoutBest) : t("No positive day in this window.", "本窗口没有正收益日。"));
+      el(body, "small", t("Windows ahead ", "领先窗口 ") + r.wins + "/" + r.count +
+        t(" · Tied ", " · 持平 ") + r.ties + t(" · Worst to best ", " · 本账户最差至最佳 ") +
+        pct(r.worst) + " – " + pct(r.best));
+      el(body, "p", t("Latest window above. Counts use all overlapping windows after fees. Each step is one close, including cash days.",
+        "上方为最近窗口。统计覆盖本段全部重叠窗口，按扣费后净值逐个收盘日滚动，含空仓日。"));
+    }
+    pick.onchange = update;
+    update();
+  }
+
   function fundView(parent, data, index, state) {
     if (!globalThis.arenaInsights?.fundWindow) return;
     const {start, accounts: funds} = globalThis.arenaInsights.fundWindow(data, index);
@@ -402,6 +433,7 @@
       el(content, "p", t("Execution ", "换仓日 ") + last.execution + " · " + position(last.action) +
         (!last.action ? t(" (no signal)", "（无有效信号）") : "") +
         (f.key === "passive" ? "" : t(" · Hits ", " · 命中 ") + f.hits + "/" + f.settled));
+      rollingView(content, f, base, names, state);
       const log = el(content, "details");
       el(log, "summary", t("Closing balances and rules", "逐日余额与计算规则"));
       el(log, "p", t("Signal at close, switch at the next close, then earn the following interval. Each change costs 0.10%. Absences, ties and empty votes default to cash without scoring. Contrarian reverses a majority, never shorts.",

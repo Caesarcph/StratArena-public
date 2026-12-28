@@ -226,7 +226,43 @@
     return {start, accounts: funds(slice)};
   }
 
-  const api = Object.freeze({fundWindow, consensus, profile, pair, roundResults, resultsCsv, funds});
+  // Compare overlapping close-to-close windows on the exact replay already displayed.
+  function persistence(account, rival, span) {
+    const nav = account?.nav, ref = rival?.nav;
+    if (![5, 20, 60].includes(span) || !Array.isArray(nav) || !Array.isArray(ref) ||
+        nav.length !== ref.length || !nav.length ||
+        [account, rival].some(a => a.history?.length !== nav.length ||
+          !a.nav.every((v,i) => Number.isFinite(v) && v > 0 && day(a.history[i]?.date) &&
+            a.history[i].date === account.history[i]?.date && (!i || a.history[i-1].date < a.history[i].date)))) return null;
+    const end = nav.length - 1;
+    if (end < span) return {needed:span - end};
+    let wins = 0, ties = 0, worst = Infinity, best = -Infinity;
+    for (let i = span; i <= end; i++) {
+      const net = nav[i] / nav[i-span] - 1;
+      const edge = net - (ref[i] / ref[i-span] - 1);
+      if (Math.abs(edge) < 1e-12) ties++;
+      else if (edge > 0) wins++;
+      worst = Math.min(worst, net);
+      best = Math.max(best, net);
+    }
+    const start = end - span;
+    let top = 1, date = null;
+    for (let i = start + 1; i <= end; i++) {
+      const factor = nav[i] / nav[i-1];
+      if (factor > top) {
+        top = factor;
+        date = account.history[i].date;
+      }
+    }
+    const ratio = nav[end] / nav[start];
+    const adjusted = ratio / top - 1;
+    return {needed:0, count:start + 1, wins, ties, worst, best, date,
+      from:account.history[start].date, to:account.history[end].date,
+      recent:ratio - 1, benchmark:ref[end] / ref[start] - 1,
+      withoutBest:date ? (Math.abs(adjusted) < 1e-12 ? 0 : adjusted) : null};
+  }
+
+  const api = Object.freeze({persistence, fundWindow, consensus, profile, pair, roundResults, resultsCsv, funds});
   root.arenaInsights = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 })(globalThis);
