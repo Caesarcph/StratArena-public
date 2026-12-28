@@ -45,7 +45,7 @@ function qaAnalyticsContext(value) {
   }
 }
 
-const QA_CASE_TARGETS = Object.freeze({splits:"watch", diagnosis:"doctor", weights:"range", alerts:"range"});
+const QA_CASE_TARGETS = Object.freeze({team:"team", splits:"watch", diagnosis:"doctor", weights:"range", alerts:"range"});
 const QA_CASE_STEPS = Object.freeze(["pro_case_seen", "pro_case_open", "pro_case_member"]);
 const QA_EA_STEPS = Object.freeze(["pro_ea_seen", "pro_ea_try", "pro_ea_plans", "pro_ea_member"]);
 

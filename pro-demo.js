@@ -230,3 +230,49 @@
   draw();
   root.hidden=false;
 })();
+
+// One invented vote, matching the member lab's threshold and opening fee.
+(() => {
+  "use strict";
+  const trial=document.querySelector("#pro-cases .pro-vote");
+  if(!trial)return;
+  const zh=document.documentElement.lang.startsWith("zh");
+  const voters=[["A",2,true],["B",1,false],["C",1,true]];
+  let removed="A", change=-2;
+  function draw(){
+    for(const b of trial.querySelectorAll("[data-drop]"))
+      b.setAttribute("aria-pressed",String(b.dataset.drop===removed));
+    for(const b of trial.querySelectorAll("[data-move]"))
+      b.setAttribute("aria-pressed",String(Number(b.dataset.move)===change));
+    trial.querySelector("[data-reduced]").textContent=(zh?"移除 ":"Without ")+removed;
+    const explanation={
+      A:zh?"移除 A 后，两边各一票，团队空仓。":"Without A, the tied team stays in cash.",
+      B:zh?"移除 B 后，剩余三票全部支持持有。":"Without B, all three remaining votes favor going long.",
+      C:zh?"移除 C 后，持有票仍占三分之二，超过门槛。":"Without C, two of three votes still clear the threshold."
+    };
+    trial.closest("details").querySelector("p strong").textContent=explanation[removed];
+    const cards=trial.querySelectorAll(".vote-results > div");
+    for(const [index,card] of cards.entries()){
+      let total=0,long=0;
+      for(const [id,weight,hold] of voters){
+        if(index && id===removed)continue;
+        total+=weight;
+        if(hold)long+=weight;
+      }
+      const held=long/total>=.6;
+      const net=held?(.999*(1+change/100)-1)*100:0;
+      card.querySelector("strong").textContent=(net>0?"+":"")+net.toFixed(2)+"%";
+      card.querySelector("small").textContent=(zh?"持有票 ":"Long votes ")+long+"/"+total+" · "+
+        (held?(zh?"持有":"Long"):(zh?"空仓":"Cash"));
+    }
+  }
+  trial.addEventListener("click",event=>{
+    const button=event.target.closest("button");
+    if(!button)return;
+    if(button.dataset.drop)removed=button.dataset.drop;
+    else change=Number(button.dataset.move);
+    draw();
+  });
+  draw();
+  trial.hidden=false;
+})();
