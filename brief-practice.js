@@ -217,11 +217,37 @@
   if(!panel?.classList.contains("qa-bls"))return;
   const zh=document.documentElement.lang.startsWith("zh");
   const series=panel.querySelector("#bls-series"),month=panel.querySelector("#bls-month");
-  const zone=panel.querySelector("#bls-zone"),save=panel.querySelector("button");
+  const zone=panel.querySelector("#bls-zone"),save=panel.querySelector("button.button");
   const rows=[...panel.querySelectorAll("li[data-series]")];
   const labels={empsit:"Employment Situation",cpi:"CPI",ppi:"PPI",jolts:"JOLTS"};
+  const feed=panel.querySelector("#bls-feed"),copy=panel.querySelector("#bls-copy"),notice=panel.querySelector("#bls-copied");
+  let copyTicket=0;
+  if(feed&&copy&&notice){
+    copy.hidden=false;
+    copy.onclick=async()=>{
+      const ticket=++copyTicket;
+      const address=feed.value;
+      try{
+        await navigator.clipboard.writeText(address);
+        if(ticket===copyTicket)notice.textContent=zh?"已复制":"Copied";
+      }catch{
+        if(ticket!==copyTicket)return;
+        feed.focus();
+        feed.select();
+        notice.textContent=zh?"已选中地址，请手动复制。":"Address selected. Copy it manually.";
+      }
+    };
+  }
   let shown=[];
   function update(){
+    if(feed&&notice&&(series.value==="all"||Object.hasOwn(labels,series.value))){
+      const address="https://quantarenas.com/data/bls-calendar/"+series.value+"-2027.ics";
+      if(feed.value!==address){
+        copyTicket++;
+        feed.value=address;
+        notice.textContent="";
+      }
+    }
     const local=zone.value==="local"?Intl.DateTimeFormat().resolvedOptions().timeZone:zone.value;
     const fmt=new Intl.DateTimeFormat("en-CA",{timeZone:local,year:"numeric",month:"2-digit",day:"2-digit",
       hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
@@ -246,13 +272,15 @@
   save.onclick=()=>{
     update();
     if(!shown.length)return;
+    const {stamp:updated,sequence}=panel.dataset;
+    if(!/^\d{8}T\d{6}Z$/.test(updated)||!/^\d{1,9}$/.test(sequence))return;
     const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Quant Arena//BLS schedules//EN","CALSCALE:GREGORIAN"];
     for(const row of shown){
       const {series:id,period}=row.dataset;
       const stamp=row.querySelector("time").dateTime;
       if(!Object.hasOwn(labels,id)||!/^202[67]-\d\d$/.test(period)||!/^2027-\d\d-\d\dT\d\d:\d\d:00Z$/.test(stamp))return;
       lines.push("BEGIN:VEVENT","UID:bls-"+id+"-"+period+"@quantarenas.com",
-        "DTSTAMP:20261228T141800Z","DTSTART:"+stamp.replace(/[-:]/g,""),
+        "DTSTAMP:"+updated,"SEQUENCE:"+sequence,"DTSTART:"+stamp.replace(/[-:]/g,""),
         "SUMMARY:US BLS - "+labels[id]+" ("+period+")",
         "URL:https://www.bls.gov/schedule/news_release/"+id+".htm","END:VEVENT");
     }
