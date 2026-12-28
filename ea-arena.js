@@ -1164,7 +1164,8 @@ function eaAllMarkets(index,catalog,{fee,minTrades,maxDD,minimum,required,includ
      !Number.isInteger(minimum)||minimum<0||minimum>4||typeof includePartial!=="boolean"||
      (required!=="any"&&!EA_MARKETS.includes(required)))throw new RangeError("Invalid market screen");
   const descriptions=new Map(catalog.map(e=>[e.id,e]));
-  const matches=[];
+  const matches=[], assessments=new Map();
+  let latest="";
   let full=0,partial=0;
   for(const [id,data] of Object.entries(index)){
     if(!/^EA-[0-9]+$/.test(id))continue;
@@ -1172,6 +1173,13 @@ function eaAllMarkets(index,catalog,{fee,minTrades,maxDD,minimum,required,includ
     if(eaEvidence(ea,null,data).state!=="tested")continue;
     const review=eaCrossMarket(data,fee,minTrades,maxDD);
     if(!review.available)continue;
+    assessments.set(id,review);
+    for(const row of review.rows){
+      if(row.status==="unavailable")continue;
+      const stamp=data[row.symbol].timestamp;
+      if(typeof stamp==="string"&&/^\d{4}-\d{2}-\d{2}T/.test(stamp)&&stamp.slice(0,10)>latest)
+        latest=stamp.slice(0,10);
+    }
     if(review.score===null)partial++;
     else full++;
     if(!includePartial&&review.score===null)continue;
@@ -1181,7 +1189,58 @@ function eaAllMarkets(index,catalog,{fee,minTrades,maxDD,minimum,required,includ
   }
   matches.sort((a,b)=>Number(a.review.score===null)-Number(b.review.score===null)||
     b.review.passed-a.review.passed||Number(a.id.slice(3))-Number(b.id.slice(3)));
-  return {full,partial,minimum,required,includePartial,matches};
+  return {full,partial,minimum,required,includePartial,matches,assessments,latest};
+}
+
+const EA_WATCH_KEY="qa:ea-market-watch:v1";
+
+// Store only membership and four market states, not imported files or balances.
+function eaWatchSnapshot(name,days,criteria,screen,now){
+  const baseline=screen.matches.map(({id,review})=>[id,review.rows.map(r=>
+    r.status==="passed"?"P":r.status==="failed"?"F":"?").join("")]);
+  return {name,days,criteria,baseline,saved:now,checked:now,latest:screen.latest};
+}
+
+function parseEAWatchList(raw){
+  if(raw===null)return [];
+  if(typeof raw!=="string"||raw.length>300000)throw Error("Invalid watch data");
+  const list=JSON.parse(raw);
+  if(!Array.isArray(list)||list.length>5)throw Error("Invalid watch list");
+  const seen=new Set();
+  for(const item of list){
+    const {name,days,criteria:c,baseline,saved,checked}=item;
+    if(typeof name!=="string"||!name.trim()||name.length>40||seen.has(name)||![7,30].includes(days)||
+       !Number.isSafeInteger(saved)||saved<0||!Number.isSafeInteger(checked)||checked<saved||checked>8640000000000000||
+       !Array.isArray(baseline)||baseline.length>2000)throw Error("Invalid watch");
+    seen.add(name);
+    eaAllMarkets({},[],c);
+    eaCrossMarket({},c.fee,c.minTrades,c.maxDD);
+    const ids=new Set();
+    for(const pair of baseline){
+      if(!Array.isArray(pair)||pair.length!==2||typeof pair[0]!=="string"||!/^EA-[0-9]{1,12}$/.test(pair[0])||
+         ids.has(pair[0])||typeof pair[1]!=="string"||!/^[PF?]{4}$/.test(pair[1]))throw Error("Invalid candidate");
+      ids.add(pair[0]);
+    }
+  }
+  return list;
+}
+
+function reviewEAWatch(item,index,catalog,now){
+  const current=eaAllMarkets(index,catalog,item.criteria);
+  const previous=new Map(item.baseline);
+  const matched=new Set(current.matches.map(m=>m.id));
+  const changes=[];
+  const states=review=>review?review.rows.map(r=>r.status==="passed"?"P":r.status==="failed"?"F":"?").join(""):"????";
+  for(const [id,was] of previous){
+    const next=states(current.assessments.get(id));
+    if(!matched.has(id)){
+      const lostData=Array.from(was).some((code,i)=>code!=="?"&&next[i]==="?");
+      changes.push({id,was,next,kind:lostData||next==="????"?"missing":"left"});
+    }else if(was!==next)changes.push({id,was,next,kind:"changed"});
+  }
+  for(const {id,review} of current.matches)if(!previous.has(id))
+    changes.push({id,was:null,next:states(review),kind:"new"});
+  return {count:matched.size,changes,due:now>=item.checked+item.days*86400000,latest:current.latest};
 }
 
 function eaScreenCsv(screen){
@@ -1213,6 +1272,18 @@ function renderAllMarketScreen(zh){
       <label>${t("Must pass","指定达标市场")}<select data-screen-field="required"><option value="any">${t("Any market","不指定")}</option>${EA_MARKETS.map(s=>`<option>${s}</option>`).join("")}</select></label>
     </div>
     <label class="ea-screen-partial"><input type="checkbox" data-screen-field="partial"> ${t("Include incomplete coverage (unscored)","包含覆盖不全的 EA（不评分）")}</label>
+    <details class="ea-watch">
+      <summary>${t("Save & review","保存与复查")}</summary>
+      <small>${t("Only on this browser. Rechecks when opened using published H1 data. Reminders appear here only. Save under a new name to start a new baseline.",
+        "仅存本浏览器。打开时按已发布的 H1 数据复查，提醒仅在此显示。使用新名称保存可建立新的对照名单。")}</small>
+      <div class="ea-cost-inputs">
+        <label>${t("New screen name","新筛选名称")}<input maxlength="40" autocomplete="off" type="text"></label>
+        <label>${t("New review interval","新筛选复查间隔")}<select><option value="7">${t("7 days","7 天")}</option><option value="30">${t("30 days","30 天")}</option></select></label>
+        <button type="button" class="ea-watch-save" disabled>${t("Save this screen","保存当前筛选")}</button>
+      </div>
+      <p role="status"></p>
+      <div class="ea-watch-list"></div>
+    </details>
     <div role="status" class="ea-fee-totals"></div>
     <div class="ea-screen-list"></div>
     <button type="button" class="ea-screen-export">${t("Export matches · CSV","导出匹配结果 CSV")}</button>
@@ -1221,27 +1292,164 @@ function renderAllMarketScreen(zh){
   </details>`;
 }
 
+function bindEAWatch(box,t,restore){
+  const panel=box.querySelector(".ea-watch");
+  const title=panel.querySelector("summary"),list=panel.querySelector(".ea-watch-list");
+  const name=panel.querySelector("input"),period=panel.querySelector("select");
+  const save=panel.querySelector(".ea-watch-save"),status=panel.querySelector("[role=status]");
+  let raw,items,current;
+  const add=(target,tag,text)=>{
+    const el=document.createElement(tag);
+    el.textContent=text;
+    target.append(el);
+    return el;
+  };
+  function action(target,text,callback){
+    const b=add(target,"button",text);
+    b.type="button";
+    b.onclick=callback;
+    return b;
+  }
+  function write(next){
+    try{
+      if(localStorage.getItem(EA_WATCH_KEY)!==raw){
+        refresh();
+        status.textContent=t("Saved screens changed in another tab. Review and retry.","其他标签页已更改保存记录，请核对后重试。");
+        return false;
+      }
+      const text=JSON.stringify(next);
+      parseEAWatchList(text);
+      if(next.length)localStorage.setItem(EA_WATCH_KEY,text);
+      else localStorage.removeItem(EA_WATCH_KEY);
+      refresh();
+      return true;
+    }catch{
+      status.textContent=t("Could not save changes. Check browser storage.","无法保存更改，请检查浏览器存储。");
+      return false;
+    }
+  }
+  function refresh(){
+    list.replaceChildren();
+    status.textContent="";
+    try{
+      raw=localStorage.getItem(EA_WATCH_KEY);
+      items=parseEAWatchList(raw);
+    }catch{
+      items=null;
+      title.textContent=t("Saved screens unavailable","本机筛选记录不可用");
+      status.textContent=t("Storage blocked or unreadable. No records overwritten.","本机存储被禁用或记录无法读取，未覆盖任何记录。");
+      save.disabled=true;
+      return;
+    }
+    save.disabled=!current||items.length>=5;
+    const now=Date.now();
+    let due=0,updated=0;
+    const labels={new:t("New match","新达标"),left:t("No longer meets limits","不再达标"),
+      missing:t("Coverage lost","数据缺失"),changed:t("Market status changed","市场状态变化")};
+    const describe=code=>code==="P"?t("pass","达标"):code==="F"?t("fail","未达标"):t("no data","无数据");
+    items.forEach((item,i)=>{
+      const report=reviewEAWatch(item,store.eaBacktestIndex||{},store.eaCatalog||[],now);
+      if(report.due)due++;
+      if(report.changes.length)updated++;
+      const card=add(list,"details","");
+      const heading=add(card,"summary",item.name);
+      add(heading,"span",t(`Matches ${item.baseline.length} → ${report.count} · Changes ${report.changes.length}`,
+        `匹配 ${item.baseline.length} → ${report.count} · 变化 ${report.changes.length}`)+(report.due?t(" · Due"," · 到期复查"):""));
+      const c=item.criteria;
+      const market=c.required==="any"?t("Any","不限"):c.required;
+      add(card,"p",t(`Cost ${c.fee} · Min trades ${c.minTrades} · Max DD ${c.maxDD}% · Pass ≥ ${c.minimum} · Required: ${market}`,
+        `每笔成本 ${c.fee} · 最少 ${c.minTrades} 笔 · 回撤上限 ${c.maxDD}% · 至少 ${c.minimum} 个市场达标 · 指定市场 ${market}`)+
+        (c.includePartial?t(" · Partial included"," · 含部分覆盖"):t(" · Full only"," · 仅全覆盖")));
+      const date=stamp=>new Date(stamp).toLocaleDateString(getLang()==="zh"?"zh-CN":"en-US");
+      add(card,"small",t("Saved ","保存于 ")+date(item.saved)+t(" · Review due "," · 下次复查 ")+date(item.checked+item.days*86400000));
+      if(report.latest)add(card,"small",t("Latest H1 run ","最新 H1 回测日期 ")+report.latest+
+        (item.latest===report.latest?t(" · Same run date as saved"," · 与保存时回测日期相同"):""));
+      const actions=add(card,"div","");
+      actions.className="ea-watch-actions";
+      action(actions,t("Apply filters","恢复条件"),()=>{
+        restore(c);
+        status.textContent=t("Applied · ","已恢复 · ")+item.name;
+      });
+      action(actions,t("Mark reviewed","标记已复查"),()=>{
+        const next=items.slice();
+        next[i]={...item,checked:Date.now()};
+        if(write(next))status.textContent=t("Review date updated. Original baseline retained.","已更新复查日期，保留原始名单。");
+      });
+      const remove=action(actions,t("Remove","移除"),()=>{
+        if(remove.dataset.confirm!=="yes"){
+          remove.dataset.confirm="yes";
+          remove.textContent=t("Confirm removal","确认移除");
+          return;
+        }
+        write(items.filter((_,n)=>n!==i));
+      });
+      if(!report.changes.length)add(card,"p",t("Same membership and market statuses.","匹配名单与各市场达标状态未变。"));
+      for(const change of report.changes){
+        const row=add(card,"div","");
+        add(row,"b",change.id+" · "+labels[change.kind]);
+        add(row,"small",EA_MARKETS.map((symbol,j)=>{
+          const from=change.was?.[j],to=change.next[j];
+          return from===to?"":symbol+" "+(from?describe(from)+" → ":"")+describe(to);
+        }).filter(Boolean).join(" · "));
+      }
+      if(item.baseline.length){
+        const original=add(card,"details","");
+        add(original,"summary",t("Original candidates","原始候选名单"));
+        add(original,"p",item.baseline.map(([id])=>id).join(", "));
+      }
+    });
+    title.textContent=t(`Save & review · ${items.length}/5 · ${updated} changed · ${due} due`,
+      `保存与复查 · ${items.length}/5 · ${updated} 组有变化 · ${due} 组到期`);
+  }
+  save.onclick=()=>{
+    if(!items||!current||save.disabled)return;
+    const label=name.value.trim();
+    if(!label||items.some(s=>s.name===label)){
+      status.textContent=t("Choose a new, nonempty name.","请填写未使用的名称。");
+      return;
+    }
+    if(write([...items,eaWatchSnapshot(label,Number(period.value),current.criteria,current.result,Date.now())])){
+      name.value="";
+      status.textContent=t("Saved in this browser.","已保存在本浏览器。");
+    }
+  };
+  panel.ontoggle=()=>{if(panel.open)refresh();};
+  return {refresh,update(value){current=value;save.disabled=!items||!value||items.length>=5;}};
+}
+
 function bindAllMarketScreen(){
   const box=document.getElementById("ea-screener");
   if(!box)return;
   const zh=getLang()==="zh";
   const t=(en,cn)=>zh?cn:en;
   const field=key=>box.querySelector('[data-screen-field="'+key+'"]');
-  const list=box.querySelector(".ea-screen-list"),status=box.querySelector("[role=status]"),save=box.querySelector("button");
+  const list=box.querySelector(".ea-screen-list"),status=box.querySelector(".ea-fee-totals"),save=box.querySelector(".ea-screen-export");
+  const watch=bindEAWatch(box,t,c=>{
+    field("fee").value=c.fee;
+    field("trades").value=c.minTrades;
+    field("drawdown").value=c.maxDD;
+    field("passes").value=c.minimum;
+    field("required").value=c.required;
+    field("partial").checked=c.includePartial;
+    draw();
+  });
   function draw(){
     if(!box.open)return;
     list.replaceChildren();
     list.scrollTop=0;
     save.disabled=true;
     save.onclick=null;
+    watch.update(null);
     if(!field("fee").validity.valid){
       status.textContent=t("Enter a cost from 0 to 10,000 with up to two decimals.","成本请输入 0 至 10,000，最多两位小数。");
       return;
     }
-    const result=eaAllMarkets(store.eaBacktestIndex||{},store.eaCatalog||[],{
+    const criteria={
       fee:field("fee").valueAsNumber,minTrades:Number(field("trades").value),maxDD:Number(field("drawdown").value),
       minimum:Number(field("passes").value),required:field("required").value,includePartial:field("partial").checked
-    });
+    };
+    const result=eaAllMarkets(store.eaBacktestIndex||{},store.eaCatalog||[],criteria);
+    watch.update({criteria,result});
     const {matches,full,partial}=result;
     const pool=full+(result.includePartial?partial:0);
     status.textContent=t(`${matches.length} of ${pool} match · ${partial} partial records ${result.includePartial?"included":"excluded"}`,
@@ -1285,7 +1493,7 @@ function bindAllMarketScreen(){
       setTimeout(()=>URL.revokeObjectURL(a.href),2000);
     };
   }
-  box.ontoggle=draw;
+  box.ontoggle=()=>{if(box.open){draw();watch.refresh();}};
   for(const input of box.querySelectorAll("[data-screen-field]"))input.oninput=draw;
   if(location.hash==="#ea-screener"){
     box.open=true;
