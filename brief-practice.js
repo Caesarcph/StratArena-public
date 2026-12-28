@@ -208,3 +208,63 @@
   render();
   for (const block of blocks) block.hidden = false;
 })();
+
+// The release calendar is independent of the historical exercise and its local state.
+(() => {
+  "use strict";
+  if (typeof document==="undefined") return;
+  const panel=document.getElementById("releases");
+  if(!panel?.classList.contains("qa-bls"))return;
+  const zh=document.documentElement.lang.startsWith("zh");
+  const series=panel.querySelector("#bls-series"),month=panel.querySelector("#bls-month");
+  const zone=panel.querySelector("#bls-zone"),save=panel.querySelector("button");
+  const rows=[...panel.querySelectorAll("li[data-series]")];
+  const labels={empsit:"Employment Situation",cpi:"CPI",ppi:"PPI",jolts:"JOLTS"};
+  let shown=[];
+  function update(){
+    const local=zone.value==="local"?Intl.DateTimeFormat().resolvedOptions().timeZone:zone.value;
+    const fmt=new Intl.DateTimeFormat("en-CA",{timeZone:local,year:"numeric",month:"2-digit",day:"2-digit",
+      hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+    const now=Date.now();
+    shown=[];
+    for(const row of rows){
+      const time=row.querySelector("time"),stamp=Date.parse(time.dateTime);
+      const selected=series.value==="all"||row.dataset.series===series.value;
+      const dated=month.value==="all"||(month.value==="next"?stamp>=now&&shown.length<6:row.dataset.month===month.value);
+      row.hidden=!(selected&&dated);
+      if(row.hidden)continue;
+      const parts=Object.fromEntries(fmt.formatToParts(stamp).map(p=>[p.type,p.value]));
+      time.textContent=parts.year+"-"+parts.month+"-"+parts.day+"  "+parts.hour+":"+parts.minute;
+      shown.push(row);
+    }
+    panel.querySelector(".bls-count").textContent=shown.length?
+      (zh?"共 "+shown.length+" 场":shown.length+" scheduled")+" · "+local:
+      (zh?"此范围没有排期，请切换月份或查看全年。":"No events in this view. Choose another month or all of 2027.");
+    save.disabled=!shown.length;
+  }
+  for(const control of [series,month,zone])control.onchange=update;
+  save.onclick=()=>{
+    update();
+    if(!shown.length)return;
+    const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Quant Arena//BLS schedules//EN","CALSCALE:GREGORIAN"];
+    for(const row of shown){
+      const {series:id,period}=row.dataset;
+      const stamp=row.querySelector("time").dateTime;
+      if(!Object.hasOwn(labels,id)||!/^202[67]-\d\d$/.test(period)||!/^2027-\d\d-\d\dT\d\d:\d\d:00Z$/.test(stamp))return;
+      lines.push("BEGIN:VEVENT","UID:bls-"+id+"-"+period+"@quantarenas.com",
+        "DTSTAMP:20261228T141800Z","DTSTART:"+stamp.replace(/[-:]/g,""),
+        "SUMMARY:US BLS - "+labels[id]+" ("+period+")",
+        "URL:https://www.bls.gov/schedule/news_release/"+id+".htm","END:VEVENT");
+    }
+    lines.push("END:VCALENDAR","");
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([lines.join("\r\n")],{type:"text/calendar;charset=utf-8"}));
+    a.download="Quant-Arena-BLS-2027.ics";
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  };
+  update();
+  panel.querySelector(".bls-controls").hidden=save.hidden=false;
+  window.addEventListener("pageshow",update);
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)update();});
+})();
