@@ -135,6 +135,37 @@
     return {data,rival,rounds};
   }
 
+  // Rotate by UTC day, never by outcome. Only the public round identifiers
+  // influence eligibility. Keep the short replay's existing grading rules.
+  function featuredReplay(snapshot, labels, now, played = new Set()) {
+    const index = Math.floor(now/day);
+    const edition = new Date(now).toISOString().slice(0,10);
+    const ids = Object.keys(labels).sort();
+    const candidates = [];
+    for (let offset=0; offset<symbols.length; offset++) {
+      const symbol = symbols[(index+offset)%symbols.length];
+      const data = snapshot.symbol===symbol ? snapshot : snapshot.markets?.[symbol];
+      if (data?.symbol!==symbol || !Array.isArray(data.rounds)) continue;
+      const eligible = data.rounds.filter(r=>r.settlement<edition &&
+        !played.has(symbol+"/"+r.date) && date(r.date)<date(r.execution) &&
+        date(r.execution)<date(r.settlement) && date(r.settlement)<=date(data.date) &&
+        Number.isFinite(r.marketReturn) && r.marketReturn>=-1);
+      for (let n=0; n<ids.length; n++) {
+        const rival=ids[(index*3+Math.floor(index/symbols.length)+n)%ids.length];
+        const signals=eligible.filter(r=>r.entries?.[rival]?.status==="accepted" &&
+          valid(r.entries[rival].action)).slice(-3).map(r=>r.date);
+        if (signals.length) candidates.push({data,rival,signals});
+        if (signals.length===3) break;
+      }
+      if (candidates.some(c=>c.signals.length>=2)) break;
+    }
+    const pick=candidates.sort((a,b)=>b.signals.length-a.signals.length)[0];
+    if (!pick) return null;
+    const {data,rival,signals}=pick;
+    const rounds=practiceRounds(data,rival,signals);
+    return {data,rival,rounds,edition,hash:replayHash(data.symbol,rival,rounds)};
+  }
+
   function practiceRounds(data, rival, signals = null) {
     const settled = data.rounds.filter(r => date(r.date) < date(r.execution) &&
       date(r.execution) < date(r.settlement) && date(r.settlement) <= date(data.date) &&
@@ -322,7 +353,9 @@
     const box = el(parent, "section", null, "dl-play");
     box.id = "my-challenge";
     const header = el(box, "div", null, "dl-head");
-    el(header, "h3", invitation ? t("A friend challenged you","好友同场挑战") : t("You vs AI", "你对战 AI"));
+    el(header, "h3", invitation?.featured ? t("Daily challenge","每日精选挑战") :
+      invitation?.suggested ? t("Next matchup","下一组挑战") :
+      invitation ? t("A friend challenged you","好友同场挑战") : t("You vs AI", "你对战 AI"));
     const label = el(header, "label", t("Compare with ", "对手 "));
     const select = el(label, "select");
     for (const [id, name] of Object.entries(labels)) select.add(new Option(name, id));
@@ -333,7 +366,9 @@
       el(box,"b",ticker+" · "+labels[invitation.rival]);
       const dates=invitation.rounds.map(r=>r.signal);
       el(box,"small",t("Signal ","信号日 ")+(dates.length===1?dates[0]:dates[0]+" → "+dates.at(-1)));
-      el(box,"p",t("Play the same historical rounds. Finish to reveal the AI calls and compare your score.",
+      if (invitation.featured) el(box,"p",invitation.edition+t(" UTC · Historical practice. The market and opponent rotate daily. Finish to see the AI calls.",
+        " UTC · 历史练习，每日轮换市场和对手，答完揭晓 AI 判断。"));
+      else if (!invitation.suggested) el(box,"p",t("Play the same historical rounds. Finish to reveal the AI calls and compare your score.",
         "挑战同一组历史场次，答完后揭晓 AI 的判断和双方成绩。"));
     } else el(box, "small", ticker + t(" · Signal ", " · 信号日 ") + row.date);
     const body = el(box, "div");
@@ -501,6 +536,7 @@
             el(line,"span",item.shared ? t(`You ${item.mine} vs AI ${item.theirs} · ${item.shared}/${rounds.length} shared`,
               `你 ${item.mine} 对 AI ${item.theirs} · 同场 ${item.shared}/${rounds.length}`) : t("No shared calls","未共同作答"));
           }
+          invitation?.onFinish?.(stage);
           const again = el(stage,"button",t("Play again","再练一次"));
           again.type = "button";
           again.className = "play-again";
@@ -555,7 +591,7 @@
       "本机练习 · 不参与公开排名或真实交易"));
     return () => { notice.textContent = ""; draw(); };
   }
-  const api = {deadline, save, read, practiceStatus, weeklyProgress, compare, replayHash, resolveReplay, practiceRounds, replayReview, memberFile, scoreCard, weeklyCards, mount};
+  const api = {deadline, save, read, practiceStatus, weeklyProgress, compare, replayHash, resolveReplay, featuredReplay, practiceRounds, replayReview, memberFile, scoreCard, weeklyCards, mount};
   if (typeof module === "object") module.exports = api;
   else root.arenaChallenge = api;
 })(globalThis);

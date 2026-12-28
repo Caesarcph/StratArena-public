@@ -898,6 +898,9 @@
     if(duels)fundState.duels=duels;
     const attendanceState=fundState.attendance ||= match || {reference:"kronos",open:location.hash==="#attendance"};
     el(intro, "small", t("Decision center · Latest independent votes by market", "每日决策中心 · 各市场最新独立投票"));
+    if(globalThis.arenaChallenge?.featuredReplay?.(snapshot,labels,Date.now())){
+      el(intro,"a",t("Daily challenge →","每日精选挑战 →"),"dl-featured").href="#daily-pick";
+    }
     el(intro,"a",t("Play against AI ↓","挑战 AI ↓")).href="#my-challenge";
     const compareCalls=el(intro,"a",t("Attendance ↓","出勤对照 ↓"));
     compareCalls.href="#attendance";
@@ -1141,18 +1144,47 @@
     return true;
   }
 
+  // The set contains public signal IDs only. It is discarded on page reload.
+  const playedSignals=new Set();
+  let suggestedHash="";
+  function nextReplay(stage,snapshot,invite) {
+    for(const r of invite.rounds) playedSignals.add(invite.data.symbol+"/"+r.signal);
+    const game=globalThis.arenaChallenge;
+    const now=Date.now();
+    const today=game.featuredReplay(snapshot,labels,now);
+    const fresh=today && today.rounds.every(r=>!playedSignals.has(today.data.symbol+"/"+r.signal));
+    const next=fresh?today:game.featuredReplay(snapshot,labels,now,playedSignals);
+    const panel=el(stage,"div",null,"dl-next-round");
+    if(!next){
+      el(panel,"b",t("All available rounds played","当前可用场次已完成"));
+      el(panel,"small",t("Check back after the next settlement.","下次结算后再来看看。"));
+      return;
+    }
+    suggestedHash=next.hash;
+    el(panel,"small",t("New rounds · ","不同场次 · ")+markets[next.data.symbol][1]+" · "+labels[next.rival]);
+    el(panel,"a",fresh?t("Play today’s pick →","挑战今日精选 →"):t("Try another matchup →","换组题再挑战 →")).href=next.hash;
+  }
+
   function openRound(snapshot) {
-    if(location.hash.startsWith("#play/")){
+    const featured=location.hash==="#daily-pick";
+    if(featured||location.hash.startsWith("#play/")){
       stopPractice?.();
       root.replaceChildren();
       const landing=el(root,"div",null,"dl-invitation");
       const game=globalThis.arenaChallenge;
-      const invite=game?.resolveReplay?.(snapshot,labels,location.hash);
+      const invite=featured?game?.featuredReplay?.(snapshot,labels,Date.now()):game?.resolveReplay?.(snapshot,labels,location.hash);
       if(invite){
+        invite.suggested=!featured&&location.hash===suggestedHash;
+        const daily=invite.suggested?game.featuredReplay(snapshot,labels,Date.now()):null;
+        invite.featured=featured||daily?.hash===location.hash;
+        if(invite.featured&&daily)invite.edition=daily.edition;
+        if(game.featuredReplay)invite.onFinish=stage=>nextReplay(stage,snapshot,invite);
         game.mount(landing,invite.data,null,labels,t,el,pct,null,invite);
       }else{
         el(landing,"h3",t("Challenge unavailable","无法打开同场挑战"));
-        el(landing,"p",t("Check the invitation. Every round needs a matching settled call.",
+        if(featured)el(landing,"p",t("No eligible historical rounds yet. Check back after settlement.",
+          "暂时没有符合条件的历史场次，结算后再来看看。"),"dr-gap");
+        else el(landing,"p",t("Check the invitation. Every round needs a matching settled call.",
           "请核对邀请链接。所有场次都需要有对应的已结算判断。"),"dr-gap");
       }
       el(landing,"a",t("Explore all markets and challenges →","查看全部市场和挑战 →")).href="#my-challenge";
@@ -1205,7 +1237,7 @@
     }
     if (!openRound(snapshot)) render(snapshot);
     window.addEventListener("hashchange", () => {
-      if(root.querySelector(".dl-invitation")&&!location.hash.startsWith("#play/")){
+      if(root.querySelector(".dl-invitation")&&location.hash!=="#daily-pick"&&!location.hash.startsWith("#play/")){
         render(snapshot);
         if(location.hash==="#my-challenge")root.querySelector("#my-challenge")?.scrollIntoView();
       }
