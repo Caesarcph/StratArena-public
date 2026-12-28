@@ -68,6 +68,24 @@
     return {days, months:months.map(finish), weekdays:weekdays.map(finish)};
   }
 
+  // Compare daily totals only with earlier, active dates on the same printed weekday.
+  function priorWeekdays(summary, date) {
+    const days=summary.days;
+    const index=days.findIndex(d=>d.date===date);
+    check(index>=0,"invalid");
+    const weekday=new Date(date).getUTCDay();
+    const prior=[];
+    for(let i=index-1;i>=0&&prior.length<8;i--){
+      const d=days[i];
+      if(new Date(d.date).getUTCDay()===weekday)
+        prior.push({date:d.date,count:d.count,net:d.net});
+    }
+    if(!prior.length)return {prior,median:null,difference:null};
+    const sorted=prior.map(d=>d.net).sort((a,b)=>a-b);
+    const twice=units(sorted[Math.floor((sorted.length-1)/2)])+units(sorted[Math.floor(sorted.length/2)]);
+    return {prior,median:Number(twice)/2e8,difference:Number(2n*units(days[index].net)-twice)/2e8};
+  }
+
   // Compact fixed-order tuples keep long reports small. Never serialize the source object.
   function totals(summary) {
     const days = summary?.days;
@@ -128,5 +146,5 @@
     return checkedNotes(data.notes, data.days);
   }
 
-  return Object.freeze({summarize, encode, decode, MAX_BYTES, MAX_NOTE});
+  return Object.freeze({summarize, priorWeekdays, encode, decode, MAX_BYTES, MAX_NOTE});
 });

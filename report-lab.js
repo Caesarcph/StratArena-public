@@ -361,7 +361,7 @@
     message.setAttribute("role","status");
     append(side,"p",t("Export before clearing, changing reports or leaving. The JSON contains daily totals and your notes in plain text. Keep it private. Use the same account. All archived daily totals must match. Newer days can follow. Existing notes are not overwritten.",
       "清空、更换报告或离开前请先导出。JSON 含每日汇总和明文笔记，请妥善保存。请核对账户。仅在历史每日汇总一致时恢复，可追加新日期，不覆盖已有笔记。"),"tr-note");
-    const extra = append(side,"a",t("Compare groups of trades with EA Doctor in Pro ↗","用 Pro 的 EA 体检对比前后两组交易 ↗"),"tj-more");
+    const extra = append(side,"a",t("Pro · Review four-hour close patterns by month ↗","Pro · 按四小时时段复查各月盈亏 ↗"),"tj-more");
     extra.href = (zh ? "/zh" : "") + "/pro/#member-tools";
     extra.target = "_blank";
     extra.rel = "noopener noreferrer";
@@ -372,6 +372,46 @@
     Object.assign(note,{id:"tj-note",maxLength:QAJournal.MAX_NOTE,rows:4,autocomplete:"off",spellcheck:false});
     note.setAttribute("translate","no");
     const count = append(parent,"small","","tj-count");
+    const history=append(parent,"section","","tj-prior");
+    history.setAttribute("aria-live","polite");
+    function compareDay(day){
+      history.replaceChildren();
+      const weekday=names[(new Date(day.date).getUTCDay()+6)%7];
+      const {prior,median,difference}=QAJournal.priorWeekdays(summary,day.date);
+      append(history,"h3",day.date+" · "+(zh?"周"+weekday+"对照":weekday+" comparison"));
+      if(!prior.length){
+        append(history,"p",t("No earlier closes on this weekday.","此前没有同星期的平仓记录。"));
+        return;
+      }
+      const anchor=append(history,"div","","tj-baseline");
+      for(const [title,amount] of [[t("Selected day","当日净额"),day.net],
+        [t("Earlier median","此前中位数"),median],[t("Difference","差额"),difference]]){
+        const cell=append(anchor,"div");
+        append(cell,"span",title);
+        append(cell,"b",signed(amount));
+      }
+      const positive=prior.filter(d=>d.net>0).length;
+      append(history,"p",t("Profitable days: ","盈利天数 ")+positive+" / "+prior.length+
+        t(". Up to eight earlier dates with closes. Trade counts and sizes can vary.",
+          "。只比较此前最多八个同星期有平仓的日期，笔数和仓位可能不同。"));
+      if(prior.length===1)append(history,"p",t("Only one earlier day. This cannot establish a pattern.","只有一个参照日，暂不能判断是否反复发生。"));
+      const list=append(history,"details");
+      append(list,"summary",t("Open an earlier day","回看之前的日记"));
+      for(const d of prior){
+        const jump=append(list,"button");
+        jump.type="button";
+        append(jump,"span",d.date+" · "+d.count+t(d.count===1?" close":" closes"," 笔"));
+        append(jump,"b",signed(d.net));
+        jump.onclick=()=>{
+          if(current!==journal||!jump.isConnected)return;
+          current.date=d.date;
+          select.value=d.date.slice(0,7);
+          drawMonth();
+          detail.scrollIntoView({block:"start"});
+          calendar.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+        };
+      }
+    }
     const review = append(parent,"details","","tj-week");
     append(review,"summary",t("Weekday totals · full report","按星期汇总 · 整份报告"));
     table([t("Day","星期"),t("Days","天数"),t("Trades","笔数"),t("Net","净盈亏")],
@@ -388,6 +428,7 @@
         [t("Won / lost / flat","盈利 / 亏损 / 持平"),[day.wins,day.losses,day.count-day.wins-day.losses].join(" / ")],
         [t("Mean per close","平均每笔"),signed(day.net/day.count)]
       ],detail);
+      compareDay(day);
       note.value = current.notes.get(day.date)||"";
       count.textContent = note.value.length+" / "+QAJournal.MAX_NOTE;
     }
