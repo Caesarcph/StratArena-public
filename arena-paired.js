@@ -361,6 +361,43 @@
     return lines.join("\r\n")+"\r\n";
   };
 
+  // Group by scheduled settlement, including calls made before Monday.
+  arenaPaired.weekReview=function(snapshot,cutoff,math){
+    if(!day(cutoff)||!arenaPaired.signalDates(snapshot).includes(cutoff))throw Error("Invalid review date");
+    const shift=(s,n)=>new Date(Date.parse(s)+n*86400000).toISOString().slice(0,10);
+    const start=shift(cutoff,-((new Date(cutoff).getUTCDay()+6)%7));
+    const priorStart=shift(start,-7),priorEnd=shift(cutoff,-7);
+    const count=rows=>({
+      hits:rows.filter(r=>r.outcome==="hit").length,
+      graded:rows.filter(r=>r.outcome==="hit"||r.outcome==="miss").length,
+      longHits:rows.filter(r=>r.move!==null&&r.move>0).length,
+      absent:rows.filter(r=>r.outcome==="missing").length,
+      outside:rows.filter(r=>r.outcome==="notEntered").length,
+      unresolved:rows.filter(r=>r.outcome==="pending"||r.outcome==="unresolved").length
+    });
+    const scores=[...independent,"desk"].map(key=>{
+      const archive=arenaPaired.modelArchive(snapshot,key,cutoff,math);
+      const between=(from,to)=>archive.rows.filter(r=>r.settlement>=from&&r.settlement<=to);
+      const rows=between(start,cutoff);
+      const breakdown=venues.map(symbol=>({symbol,...count(rows.filter(r=>r.symbol===symbol))}));
+      return {key,...count(rows),breakdown,prior:count(between(priorStart,priorEnd)),rows};
+    });
+    const due=scores[0].rows.length;
+    const settled=scores[0].rows.filter(r=>{
+      const data=r.symbol==="BTC-USD"?snapshot:snapshot.markets[r.symbol];
+      const price=data.rounds.find(x=>x.date===r.date)?.marketReturn;
+      return r.settlement<=r.asOf&&Number.isFinite(price)&&price>=-1;
+    }).length;
+    return {start,end:cutoff,priorStart,priorEnd,due,settled,scores};
+  };
+
+  arenaPaired.weekCsv=function(w){
+    const lines=["from,through,model,hits,graded,always_long_hits,absent,not_entered,unresolved,prior_from,prior_through,prior_hits,prior_graded"];
+    for(const s of w.scores)lines.push([w.start,w.end,s.key,s.hits,s.graded,s.longHits,s.absent,s.outside,
+      s.unresolved,w.priorStart,w.priorEnd,s.prior.hits,s.prior.graded].join(","));
+    return lines.join("\r\n")+"\r\n";
+  };
+
   arenaPaired.archiveCsv = function(book,rows){
     const lines=["model,market,market_as_of,signal,execution,settlement,submission,action,outcome,market_return"];
     for(const r of rows)lines.push([book.key,r.symbol,r.asOf,r.date,r.execution,r.settlement,r.status,r.action,r.outcome,r.move].join(","));

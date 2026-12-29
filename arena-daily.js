@@ -928,6 +928,7 @@
     el(intro,"a",t("Play against AI ↓","挑战 AI ↓")).href="#my-challenge";
     if(globalThis.arenaPaired?.returnBoard)el(intro,"a",t("Model returns →","模拟收益榜 →"),"dv-enter").href="#returns/"+symbol+"/latest/1";
     if(globalThis.arenaPaired?.standings)el(intro,"a",t("Direction rankings →","方向命中榜 →"),"ds-enter").href="#standings";
+    if(globalThis.arenaPaired?.weekReview)el(intro,"a",t("Weekly recap →","每周回顾 →"),"dw-enter").href="#weekly";
     if(globalThis.arenaPaired?.modelArchive)el(intro,"a",t("Model profiles →","模型主页 →"),"dm-enter").href="#model/kronos";
     const compareCalls=el(intro,"a",t("Attendance ↓","出勤对照 ↓"));
     compareCalls.href="#attendance";
@@ -1478,6 +1479,138 @@
     }
     root.scrollIntoView({block:"start"});
   }
+  function playerCard(parent,key,stamp,from,score,details,fragment){
+    const panel=el(parent,"details",null,"dw-card");
+    el(panel,"summary",t("Player card · Save or share","选手卡 · 下载或分享"));
+    const url="https://quantarenas.com/"+(zh?"zh/":"")+"ai-arena/seasons/"+fragment;
+    const ratio=r=>r.graded?r.hits+"/"+r.graded:"—";
+    const period=from?from+" → "+stamp:t("Through ","截至 ")+stamp;
+    const title=from?t("WEEKLY REVIEW","本周战绩"):t("MODEL PROFILE","模型战绩");
+    const summary=labels[key]+" · "+period+" · "+t("Direction hits ","方向命中 ")+ratio(score);
+    const note=t("Paper decisions · Small samples · Not investment returns","模拟决策 · 样本有限 · 方向命中不代表投资收益");
+    const canvas=el(panel,"canvas");
+    canvas.width=1200;canvas.height=760;
+    canvas.setAttribute("role","img");
+    canvas.setAttribute("aria-label",summary+" · "+details.map(m=>markets[m.symbol][1]+" "+ratio(m)).join(" · "));
+    const actions=el(panel,"div",null,"dm-links");
+    const png=el(actions,"button",t("Download PNG","下载 PNG"));
+    const copy=el(actions,"button",t("Copy results and link","复制战绩和链接"));
+    png.type=copy.type="button";
+    el(actions,"a",t("Dated link","固定日期链接")).href=fragment;
+    const status=el(panel,"p");status.setAttribute("role","status");
+    let ready=false;
+    panel.ontoggle=()=>{
+      if(!panel.open||ready)return;
+      const c=canvas.getContext("2d");
+      if(!c){png.disabled=true;return;}
+      const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
+      function line(text,x,y,size,color="#ecf5ff",max=1080){
+        c.font="650 "+size+"px system-ui, Microsoft YaHei, sans-serif";
+        c.fillStyle=color;c.fillText(text,x,y,max);
+      }
+      const mint="#90eed5",ice="#accaf2";
+      rect(0,0,1200,760,"#101928");rect(0,0,1200,10,mint);
+      line("QUANT ARENA   /   "+title,56,78,30,mint);
+      line(labels[key],56,179,66);
+      line(period,56,242,31,ice);
+      line(t("Hits / settled","命中 / 结算"),56,337,29,ice);
+      line(ratio(score),56,425,75,mint,400);
+      line(t("Absent","缺席")+"  "+score.absent+"    "+t("Awaiting results","待出结果")+"  "+score.unresolved,56,490,25,ice,458);
+      for(const [i,r] of details.entries()){
+        const x=556+(i%2)*298,y=277+Math.floor(i/2)*133;
+        rect(x,y,280,116,"#1c324d");
+        line(markets[r.symbol][1],x+20,y+39,24,ice);
+        line(ratio(r),x+20,y+94,43,"#fff",240);
+      }
+      rect(56,576,1088,2,"#39516a");
+      line(note,56,637,28,ice);
+      line(url.slice(8),56,704,25,mint);
+      ready=true;
+    };
+    png.onclick=()=>{
+      if(!ready||!panel.isConnected)return;
+      canvas.toBlob(blob=>{
+        if(!blob||!panel.isConnected)return;
+        const a=document.createElement("a");
+        a.href=URL.createObjectURL(blob);a.download="QA-"+(from?"week-":"profile-")+key+"-"+stamp+".png";
+        a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+      },"image/png");
+    };
+    copy.onclick=async()=>{
+      const text=summary+"\n"+note+"\n"+url;
+      try{await navigator.clipboard.writeText(text);status.textContent=t("Copied","已复制");}
+      catch{status.textContent=text;}
+    };
+    return panel;
+  }
+
+  function weekHome(snapshot){
+    const api=globalThis.arenaPaired,dates=api.signalDates(snapshot);
+    const parts=location.hash.split("/");
+    const [,stamp="latest",key="kronos"]=parts;
+    const cutoff=stamp==="latest"?dates[0]:stamp;
+    if(![1,3].includes(parts.length)||!Object.hasOwn(labels,key)||!dates.includes(cutoff)){
+      render(snapshot);
+      el(root,"p",t("Check the weekly review date or participant.","请核对周报日期或参赛方。"),"dr-gap");
+      root.scrollIntoView();return;
+    }
+    const w=api.weekReview(snapshot,cutoff,globalThis.arenaInsights);
+    stopPractice?.();root.replaceChildren();
+    const home=el(root,"section",null,"dm-home dw-week");
+    const header=el(home,"div",null,"dl-head");
+    el(header,"small",t("PAPER LEAGUE · WEEKLY REVIEW","模拟赛 · 每周回顾"));
+    el(header,"a",t("← All decisions","← 返回每日决策")).href="#decision-center";
+    el(home,"h2",w.start+" → "+w.end);
+    const fields=el(home,"div",null,"dm-fields");
+    const date=el(el(fields,"label",t("Through signal day","截至信号日")),"select");
+    date.add(new Option(t("Latest","最新"),"latest"));
+    for(const d of dates)date.add(new Option(d,d));
+    date.value=stamp;
+    const model=el(el(fields,"label",t("Featured participant","查看选手")),"select");
+    for(const [k,v] of Object.entries(labels))model.add(new Option(v,k));
+    model.value=key;
+    fields.onchange=()=>{location.hash="#weekly/"+date.value+"/"+model.value;};
+    const previous=dates.find(d=>d>=w.priorStart&&d<=w.priorEnd);
+    if(previous)el(home,"a",t("Previous week through ","查看上周截至 ")+previous+" →").href="#weekly/"+previous+"/"+key;
+    const highlight=el(home,"div",null,"ds-status");
+    el(highlight,"strong",t("Settled market rounds ","已结算市场场次 ")+w.settled+"/"+w.due);
+    el(highlight,"span",t("Due without result ","到期未出结果 ")+(w.due-w.settled));
+    el(home,"p",t("By settlement date from Monday through the cutoff. Each market counts separately. Missing and unconfirmed calls are excluded from hits. The prior period covers the same weekdays.",
+      "按周一到截止日的结算日期归组，市场分别计数。缺席和未确认的判断不计入命中率。上周取相同星期范围。"));
+    const selected=w.scores.find(x=>x.key===key);
+    const ratio=r=>r.graded?r.hits+"/"+r.graded:"—";
+    const summary=el(home,"section",null,"dw-feature");
+    el(summary,"h3",labels[key]+" · "+t("Hits ","命中 ")+ratio(selected));
+    el(summary,"p",t("Always long on these calls ","同场始终持有命中 ")+(selected.graded?selected.longHits+"/"+selected.graded:"—")+
+      t(" · Prior week "," · 上周同期 ")+ratio(selected.prior));
+    const grid=el(summary,"div",null,"ds-values");
+    for(const r of selected.breakdown){
+      const item=el(grid,"div");el(item,"small",markets[r.symbol][1]);el(item,"b",ratio(r));
+    }
+    const share=playerCard(home,key,cutoff,w.start,selected,selected.breakdown,"#weekly/"+cutoff+"/"+key);
+    share.open=true;
+    const tools=el(home,"div",null,"dm-links");
+    el(tools,"a",t("Model profile →","选手主页 →")).href="#model/"+key+"/"+cutoff;
+    el(tools,"a",t("Pro · Filter individual models →","Pro · 筛选独立模型 →")).href="https://members.quantarenas.com/#tool=weekly&lang="+(zh?"zh":"en");
+    tools.lastChild.rel="noreferrer nofollow";
+    const save=el(tools,"button",t("Export week CSV","导出周报 CSV"));
+    save.type="button";save.disabled=!w.due;
+    save.onclick=()=>{
+      const link=document.createElement("a");
+      link.href=URL.createObjectURL(new Blob([api.weekCsv(w)],{type:"text/csv;charset=utf-8"}));
+      link.download="QA-week-"+cutoff+".csv";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+    };
+    el(home,"h3",t("All participants · Hits / settled","全部参赛方 · 命中 / 结算"));
+    el(home,"p",t("Prior period ","上周同期 ")+w.priorStart+" → "+w.priorEnd+t(" · Different samples. A dash means no scored calls."," · 样本数量不同，横线表示无计分记录。"));
+    for(const r of w.scores){
+      const row=el(home,"article");
+      el(row,"a",labels[r.key]).href="#weekly/"+cutoff+"/"+r.key;
+      el(row,"strong",ratio(r));
+      el(row,"span",t("Prior ","上周 ")+ratio(r.prior));
+      el(row,"span",t("Absent ","缺席 ")+r.absent+t(" · Not entered "," · 未参赛 ")+r.outside+t(" · Awaiting "," · 待出结果 ")+r.unresolved);
+    }
+    root.scrollIntoView({block:"start"});
+  }
   function modelHome(snapshot){
     const [,key,stamp,...extra]=location.hash.split("/");
     const dates=globalThis.arenaPaired.signalDates(snapshot);
@@ -1512,6 +1645,11 @@
     const graded=rows=>rows.filter(r=>r.outcome==="hit"||r.outcome==="miss");
     const ratio=rows=>rows.length?rows.filter(r=>r.outcome==="hit").length+"/"+rows.length:"—";
     const scored=graded(book.rows);
+    el(links,"a",t("Weekly recap","每周回顾")).href="#weekly/"+book.cutoff+"/"+key;
+    playerCard(home,key,book.cutoff,null,{graded:scored.length,hits:scored.filter(r=>r.outcome==="hit").length,
+      absent:book.rows.filter(r=>r.outcome==="missing").length,
+      unresolved:book.rows.filter(r=>["pending","unresolved"].includes(r.outcome)).length},
+      book.markets.map(m=>({...m,graded:m.settled})),"#model/"+key+"/"+book.cutoff);
     const metrics=el(home,"div",null,"dm-stats");
     for(const [label,value] of [[t("Accepted calls","有效判断"),book.rows.filter(r=>r.action).length],
       [t("Hits / settled","命中 / 结算"),ratio(scored)],[t("Pending","待结算"),book.rows.filter(r=>r.outcome==="pending").length],
@@ -1614,6 +1752,9 @@
     root.scrollIntoView({block:"start"});
   }
   function openRound(snapshot) {
+    if((location.hash==="#weekly"||location.hash.startsWith("#weekly/"))&&globalThis.arenaPaired?.weekReview){
+      weekHome(snapshot);return true;
+    }
     if((location.hash==="#risk"||location.hash.startsWith("#risk/"))&&globalThis.arenaPaired?.riskBoard){
       returnHome(snapshot,true);return true;
     }
