@@ -927,6 +927,7 @@
     if(globalThis.arenaChallenge?.featuredReplay?.(snapshot,labels,Date.now())){
       el(intro,"a",t("Daily challenge →","每日精选挑战 →"),"dl-featured").href="#daily-pick";
     }
+    if(globalThis.arenaChallenge?.resolveFriend)el(intro,"a",t("Challenge a friend →","好友对战 →")).href="#friends";
     if(globalThis.arenaPaired?.leagueHome)el(intro,"a",t("League hub →","赛事中心 →"),"dh-enter").href="#league";
     el(intro, "a", t("Play against AI ↓","挑战 AI ↓")).href="#my-challenge";
     if(globalThis.arenaPaired?.returnBoard)el(intro,"a",t("Model returns →","模拟收益榜 →"),"dv-enter").href="#returns/"+symbol+"/latest/1";
@@ -1666,6 +1667,7 @@
     el(head,"a",t("All decisions →","全部决策 →")).href="#decision-center";
     el(home,"h2",t("AI league hub","AI 赛事中心"));
     const nav=el(home,"nav",null,"dm-links");
+    if(globalThis.arenaChallenge?.resolveFriend)el(nav,"a",t("Challenge a friend","好友对战")).href="#friends";
     if(globalThis.arenaChallenge?.personalSeason)el(nav,"a",t("My season","我的赛季")).href="#my-season";
     for(const [url,text] of [["#weekly",t("Weekly recap","每周回顾")],["#standings",t("Direction ranks","方向命中榜")],
         ["#returns",t("Returns","模拟收益榜")],["#risk",t("Risk ranks","风险榜")],["#daily-pick",t("Daily challenge","每日挑战")]]){
@@ -2013,7 +2015,58 @@
     stopPractice=()=>{clearTimeout(timer);window.removeEventListener("storage",sync);document.removeEventListener("visibilitychange",visible);};
     draw();root.scrollIntoView({block:"start"});
   }
+  function friendLobby(snapshot){
+    stopPractice?.();
+    root.replaceChildren();
+    const game=globalThis.arenaChallenge;
+    const home=el(root,"section",null,"dm-home df-lobby");
+    home.dataset.privateLocal="";
+    const top=el(home,"div",null,"dl-head");
+    el(top,"small",t("FRIENDLY · HISTORICAL REPLAY","好友赛 · 历史回放"));
+    el(top,"a",t("← League hub","← 返回赛事中心")).href="#league";
+    el(home,"h2",t("Challenge a friend","好友同场挑战"));
+    el(home,"p",t("Play up to three settled rounds, then send an invite. Your friend answers the same questions and can send both scores back. No accounts or season points.",
+      "先挑战最多三场已结算的历史题，再复制邀请。好友答完同一组题后，可将双方比分发回。无需登录，不计赛季积分。"));
+    const choices=el(home,"div",null,"dm-fields");
+    const market=el(el(choices,"label",t("Market","市场")),"select");
+    const rival=el(el(choices,"label",t("AI opponent","AI 对手")),"select");
+    const data=new Map();
+    for(const [symbol,[,name]] of Object.entries(markets)){
+      const m=symbol==="BTC-USD"?snapshot:snapshot.markets?.[symbol];
+      if(!m?.rounds?.length||m.symbol!==symbol)continue;
+      const sets=Object.keys(labels).map(k=>[k,game.practiceRounds(m,k)]).filter(([,r])=>r.length);
+      if(!sets.length)continue;
+      market.add(new Option(name,symbol));data.set(symbol,new Map(sets));
+    }
+    const result=el(home,"div",null,"play-friends");
+    result.setAttribute("aria-live","polite");
+    function choose(){
+      result.replaceChildren();
+      const rounds=data.get(market.value)?.get(rival.value);
+      if(!rounds){
+        el(result,"p",t("No settled rounds available yet.","暂时没有已结算的可用题目。"));
+        return;
+      }
+      el(result,"h3",markets[market.value][1]+" · "+labels[rival.value]);
+      el(result,"p",t("Signal dates · ","信号日 · ")+rounds.map(r=>r.signal.replaceAll("-","‑")).join(" / "));
+      el(result,"a",t("Start my replay →","开始答题 →"),"df-begin").href=game.replayHash(market.value,rival.value,rounds);
+    }
+    function populate(){
+      const previous=rival.value;
+      rival.replaceChildren();
+      for(const [id,rows] of data.get(market.value)||[])rival.add(new Option(labels[id]+" · "+rows.length,id));
+      if(data.get(market.value)?.has(previous))rival.value=previous;
+      choose();
+    }
+    market.onchange=populate;rival.onchange=choose;populate();
+    el(home,"p",t("Choose a questions-only link or include your total. Scores in links are visible and editable. A perfect score or zero can reveal your picks.",
+      "分享时可选仅发题目，或附上总分。网址中的分数可见、可修改，满分或零分可能让人推断出你的判断。"));
+    root.scrollIntoView({block:"start"});
+  }
   function openRound(snapshot) {
+    if(location.hash==="#friends"&&globalThis.arenaChallenge?.resolveFriend){
+      friendLobby(snapshot);return true;
+    }
     if(location.hash==="#my-season"&&globalThis.arenaChallenge?.personalSeason){
       personalHome(snapshot);return true;
     }
@@ -2036,13 +2089,19 @@
       modelHome(snapshot);return true;
     }
     const featured=location.hash==="#daily-pick";
-    if(featured||location.hash.startsWith("#play/")){
+    const friendly=location.hash.startsWith("#friend/")||location.hash.startsWith("#podium/");
+    if(featured||friendly||location.hash.startsWith("#play/")){
       stopPractice?.();
       root.replaceChildren();
       const landing=el(root,"div",null,"dl-invitation");
       const game=globalThis.arenaChallenge;
-      const invite=featured?game?.featuredReplay?.(snapshot,labels,Date.now()):game?.resolveReplay?.(snapshot,labels,location.hash);
-      if(invite){
+      if(friendly)landing.setAttribute("data-private-local","");
+      const invite=friendly?game?.resolveFriend?.(snapshot,labels,location.hash):
+        featured?game?.featuredReplay?.(snapshot,labels,Date.now()):game?.resolveReplay?.(snapshot,labels,location.hash);
+      if(invite?.scores?.length===2){
+        el(landing,"h2",t("Friendly results","好友对战结果")+" · "+markets[invite.data.symbol][1]);
+        game.friendPanel(landing,invite,labels,t,el);
+      }else if(invite){
         invite.suggested=!featured&&location.hash===suggestedHash;
         const daily=invite.suggested?game.featuredReplay(snapshot,labels,Date.now()):null;
         invite.featured=featured||daily?.hash===location.hash;
@@ -2113,7 +2172,7 @@
         if(location.hash==="#practice-markets")root.querySelector("#practice-markets")?.scrollIntoView({block:"start"});
         if(location.hash==="#my-challenge")root.querySelector("#my-challenge")?.scrollIntoView({block:"start"});
       }
-      if(root.querySelector(".dl-invitation")&&location.hash!=="#daily-pick"&&!location.hash.startsWith("#play/")){
+      if(root.querySelector(".dl-invitation")&&location.hash!=="#daily-pick"&&!/^#(play|friend|podium)\//.test(location.hash)){
         render(snapshot);
         if(location.hash==="#my-challenge")root.querySelector("#my-challenge")?.scrollIntoView();
       }

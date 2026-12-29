@@ -172,6 +172,80 @@
     return "#play/"+symbol+"/"+rival+"/"+rounds.map(r=>r.signal).join(",");
   }
 
+  function friendHash(symbol,rival,rounds,scores){
+    if(!Array.isArray(scores)||![1,2].includes(scores.length)||!rounds.length||rounds.length>3||
+      !scores.every(n=>Number.isInteger(n)&&n>=0&&n<=rounds.length))throw Error("Invalid scores");
+    const route=scores.length===1?"#friend/":"#podium/";
+    return route+replayHash(symbol,rival,rounds).slice(6)+"/"+scores.join("-");
+  }
+
+  function resolveFriend(snapshot,labels,hash){
+    if(typeof hash!=="string"||hash.length>105)return null;
+    const [route,symbol,rival,dates,value,...extra]=hash.split("/");
+    if(extra.length||!["#friend","#podium"].includes(route)||!value||
+      !(route==="#friend"?/^[0-3]$/:/^[0-3]-[0-3]$/).test(value))return null;
+    const game=resolveReplay(snapshot,labels,["#play",symbol,rival,dates].join("/"));
+    if(!game)return null;
+    const scores=value.split("-").map(Number);
+    if(scores.some(n=>n>game.rounds.length)||friendHash(symbol,rival,game.rounds,scores)!==hash)return null;
+    return {...game,scores};
+  }
+
+  function friendPanel(parent,game,labels,t,el,mine=null){
+    const {data,rival,rounds,scores=[]}=game;
+    const total=rounds.length;
+    const box=el(parent,"section",null,"play-friends");
+    box.setAttribute("data-private-local","");
+    const result=scores.length===2;
+    const values=result?scores:[...scores,mine];
+    const ai=rounds.filter(r=>(r.action==="long")===(r.move>0)).length;
+    if(values.length===2){
+      const [host,guest]=values;
+      const headline=host===guest?t("A draw","双方打平"):result?
+        (host>guest?t("Host wins","发起方胜出"):t("Guest wins","应战方胜出")):
+        (guest>host?t("You beat the host","你赢了好友"):t("The host scored higher","好友得分更高"));
+      el(box,"h3",headline);
+      const grid=el(box,"div",null,"play-tally");
+      for(const [name,n] of [[t("Host","发起方"),host],[result?t("Guest","应战方"):t("You","你"),guest],[labels[rival],ai]]){
+        const tile=el(grid,"div");
+        el(tile,"span",name);el(tile,"strong",n+" / "+total);
+      }
+    }else el(box,"h3",t("Can a friend beat your score?","邀请好友挑战你的成绩"));
+    el(box,"p",result?t("The two scores are self-reported. Only the AI score is recalculated from the public rounds.",
+      "双方分数由参与者自行提供，AI 分数按公开场次重新计算。"):
+      t("Optional link includes the total score and public rounds. It can be edited. No individual picks or names. No season credit.",
+        "可选链接含总分和公开场次，不含姓名和逐题选择。分数可编辑，不计入赛季积分。"));
+    const actions=el(box,"div",null,"play-friend-actions");
+    const status=el(box,"p");
+    status.setAttribute("role","status");
+    const url=fragment=>"https://quantarenas.com/"+t("","zh/")+"ai-arena/seasons/"+fragment;
+    function copy(label,fragment){
+      const button=el(actions,"button",label);
+      button.type="button";
+      button.onclick=async()=>{
+        const address=url(fragment);
+        try{
+          await navigator.clipboard.writeText(address);
+          status.textContent=t("Link copied. Share it with your friend.","链接已复制，可以发给好友。");
+        }catch{
+          status.textContent=address;
+        }
+      };
+    }
+    if(!result)copy(scores.length?t("Copy both scores to send back","复制双方比分链接，发回好友"):t("Copy invite with my score","复制含我成绩的邀请"),
+      friendHash(data.symbol,rival,rounds,values));
+    copy(t("Copy questions only","仅复制题目链接"),replayHash(data.symbol,rival,rounds));
+    if(result)el(actions,"a",t("Replay these rounds →","重玩同一组题 →")).href=replayHash(data.symbol,rival,rounds);
+    if(result){
+      el(box,"p",t("Historical practice · No verified ranking or season credit.","历史练习，仅供娱乐，不计入正式排名和赛季积分。"));
+      for(const r of rounds){
+        const item=el(box,"div",null,"dl-head");
+        el(item,"b",r.signal+" → "+r.settlement);
+        el(item,"span",labels[rival]+" · "+(r.action==="long"?t("Long","持有"):t("Cash","空仓"))+" · "+(100*r.move).toFixed(2)+"%");
+      }
+    }
+  }
+
   function resolveReplay(snapshot, labels, hash) {
     if (typeof hash!=="string" || hash.length>96) return null;
     const [route,symbol,rival,dates,...extra]=hash.split("/");
@@ -419,6 +493,8 @@
       el(box,"small",t("Signal ","信号日 ")+(dates.length===1?dates[0]:dates[0]+" → "+dates.at(-1)));
       if (invitation.featured) el(box,"p",invitation.edition+t(" UTC · Historical practice. The market and opponent rotate daily. Finish to see the AI calls.",
         " UTC · 历史练习，每日轮换市场和对手，答完揭晓 AI 判断。"));
+      else if(invitation.scores)el(box,"p",t("Finish the same historical rounds to compare scores. The invitation includes an unverified total in its address.",
+        "完成同一组历史题后揭晓比分。邀请网址含好友自报总分，成绩未经认证。"));
       else if (!invitation.suggested) el(box,"p",t("Play the same historical rounds. Finish to reveal the AI calls and compare your score.",
         "挑战同一组历史场次，答完后揭晓 AI 的判断和双方成绩。"));
     } else el(box, "small", ticker + t(" · Signal ", " · 信号日 ") + row.date);
@@ -587,6 +663,7 @@
             el(line,"span",item.shared ? t(`You ${item.mine} vs AI ${item.theirs} · ${item.shared}/${rounds.length} shared`,
               `你 ${item.mine} 对 AI ${item.theirs} · 同场 ${item.shared}/${rounds.length}`) : t("No shared calls","未共同作答"));
           }
+          friendPanel(stage,{data,rival:id,rounds,scores:invitation?.scores},labels,t,el,mine);
           invitation?.onFinish?.(stage);
           const again = el(stage,"button",t("Play again","再练一次"));
           again.type = "button";
@@ -645,7 +722,7 @@
       "本机练习 · 不参与公开排名或真实交易"));
     return () => { notice.textContent = ""; draw(); };
   }
-  const api = {deadline, save, read, practiceStatus, weeklyProgress, personalSeason, personalDuel, compare, replayHash, resolveReplay, featuredReplay, practiceRounds, replayReview, memberFile, scoreCard, weeklyCards, mount};
+  const api = {deadline, save, read, practiceStatus, weeklyProgress, personalSeason, personalDuel, compare, friendHash, resolveFriend, friendPanel, replayHash, resolveReplay, featuredReplay, practiceRounds, replayReview, memberFile, scoreCard, weeklyCards, mount};
   if (typeof module === "object") module.exports = api;
   else root.arenaChallenge = api;
 })(globalThis);
