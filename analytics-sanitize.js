@@ -25,7 +25,7 @@ function qaStudyPath(url) {
 }
 
 function qaStudyAnchor(hash) {
-  return ["#case-team", "#case-splits", "#case-diagnosis", "#case-weights", "#case-alerts", "#case-matrix", "#case-floors", "#demo", "#ea-demo", "#desk-preview", "#pro-cases", "#portfolio-preview", "#plans", "#terms", "#report-example", "#interest", "#member-tools", "#studies"].includes(hash);
+  return ["#case-team", "#case-splits", "#case-diagnosis", "#case-weights", "#case-alerts", "#case-matrix", "#case-floors", "#demo", "#ea-demo", "#desk-preview", "#pro-cases", "#portfolio-preview", "#plans", "#terms", "#sample-files", "#report-example", "#interest", "#member-tools", "#studies"].includes(hash);
 }
 
 function qaAnalyticsContext(value) {
