@@ -168,6 +168,75 @@
     module.exports={crossScreen,exportCross,historyRows,reviewRuns,screen,exportRows,compareHistory,exportComparison,exportScreen};
     return;
   }
+  // Fixed public examples, newest first. Keep these numbers paired with the dates in research_preview.
+  function deskPreview(panel){
+    const tr=(en,zh)=>document.documentElement.lang.startsWith("zh")?zh:en;
+    const cases={
+      "EA-298":{XAUUSD:[[21,23,53.67],[9,82.52,43.41]],USDJPY:[[15,.89,6.66],[7,3.99,5.4]],EURUSD:[[24,.71,7.56],[22,2.49,7.45]]},
+      "EA-919":{XAUUSD:[[44,-26.61,39.59],[42,-10.99,31.72]],USDJPY:[[37,-2.94,6.31],[49,-3.3,6.29]],EURUSD:[[19,1.96,1.59],[24,2.21,1.56]]},
+      "EA-16849":{XAUUSD:[[25,13.96,11.63],[24,27.64,11.4]],USDJPY:[[23,-.2,1.34],[27,.11,1.53]],EURUSD:[[22,1.31,1.31],[25,.93,1.32]]}
+    };
+    const get=k=>panel.querySelector("#desk-"+k);
+    const id=get("id"),pp=get("pp"),rank=get("rank"),result=get("result"),note=get("note").querySelector("div");
+    for(const key of Object.keys(cases))id.add(new Option(key,key));
+    for(const field of [pp,rank]){
+      for(const n of [1,3,5,10,20])field.add(new Option(n,n));
+      field.value="5";
+      field.onchange=drawPreview;
+    }
+    const put=(parent,tag,text)=>{
+      const node=document.createElement(tag);
+      node.textContent=text;
+      parent.append(node);
+      return node;
+    };
+    const labels={return:tr("Return drop","收益下降"),drawdown:tr("Drawdown rise","回撤扩大"),
+      reversal:tr("Profit to loss","由盈转亏"),rank:tr("Rank drop","名次下降")};
+    function drawPreview(){
+      result.replaceChildren();note.replaceChildren();
+      const status=put(result,"strong","");
+      const cards=put(result,"div","");
+      const alerts=[];
+      for(const [symbol,pair] of Object.entries(cases[id.value])){
+        const entries=pair.map(([rank,pnl,dd])=>({result:{rank,pnl,dd}}));
+        const [a,b]=entries.map(e=>e.result);
+        const {reasons,returnChange,ddChange}=reviewRuns({entries},{drop:Number(pp.value),rise:Number(pp.value)});
+        if(a.rank-b.rank>=Number(rank.value))reasons.push("rank");
+        const card=put(cards,"article","");
+        card.dataset.flag=String(!!reasons.length);
+        put(card,"strong",symbol);
+        put(card,"b",reasons.length?reasons.map(k=>labels[k]).join(" · "):tr("No alert","未触发"));
+        const pct=x=>x.toFixed(2)+"%";
+        for(const [label,old,next] of [[tr("Return","收益"),pct(b.pnl),pct(a.pnl)],[tr("Max DD","最大回撤"),pct(b.dd),pct(a.dd)],[tr("Rank","名次"),b.rank,a.rank]]){
+          const row=put(card,"div","");
+          put(row,"span",label);put(row,"span",old+" → "+next);
+        }
+        if(!reasons.length)continue;
+        alerts.push(symbol);
+        put(note,"strong",symbol+" · "+reasons.map(k=>labels[k]).join(" / "));
+        const delta=x=>(x>0?"+":"")+x.toFixed(2)+tr(" pp"," 个百分点");
+        put(note,"p",tr("Return ","收益变化 ")+delta(returnChange)+tr(" · Drawdown "," · 回撤变化 ")+delta(ddChange)+
+          tr(" · Rank "," · 名次 ")+b.rank+" → "+a.rank);
+      }
+      status.textContent=id.value+" · "+alerts.length+tr(" of 3 markets flagged"," / 3 个市场需复查");
+      put(note,"p",alerts.length?tr("Next check · Compare the trades added and removed between the two windows. A rank drop can also reflect changes in the other EAs.",
+        "下一步可对比两个回测窗口新增和移出的交易。名次下滑也可能来自其他 EA 的表现变化。"):
+        tr("No threshold was crossed. An unflagged backtest can still lose money. Try a lower threshold to see smaller changes.",
+          "没有触发当前门槛。未触发的回测仍可能亏损，调低门槛可以查看较小的变化。"));
+    }
+    id.onchange=drawPreview;
+    drawPreview();panel.hidden=false;
+    function reveal(){
+      if(location.hash==="#desk-preview"){
+        panel.open=true;
+        panel.scrollIntoView({block:"start"});
+      }
+    }
+    window.addEventListener("hashchange",reveal);
+    reveal();
+  }
+  const preview=document.getElementById("desk-preview");
+  if(preview)deskPreview(preview);
   const host=document.getElementById("ea-history");
   if(!host)return;
   const t=(en,cn)=>document.documentElement.lang.startsWith("zh")?cn:en;
