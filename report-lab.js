@@ -227,6 +227,24 @@
       "已记录费用保留在交易净额中，只填写未计入的成本。第二项将原最大盈利归零，仍按全部平仓笔数扣费。出入金不计入。"),"tr-note");
     const link=append(panel,"a",t("Pro · See a sample report on recovery and risk ↗","Pro · 试读回撤恢复与风险体检报告 ↗"),"link");
     link.href=(zh?"/zh":"")+"/pro/#sample-files";link.target="_blank";link.rel="noopener noreferrer";
+    const handoff=append(panel,"details","","tr-doctor-next");
+    append(handoff,"summary",t("Continue with my report in Pro","用我的报告继续做 Pro 复查"));
+    append(handoff,"p",t("Compare the original, the best win set to zero, extra costs and both changes together. See maximum closed drawdown, recovery time and a CSV for each scenario.",
+      "对照原始记录、最大盈利归零、追加成本和两项同时调整。查看各情景的最大平仓回撤、恢复笔数并导出 CSV。"));
+    const steps=append(handoff,"p");
+    const go=append(handoff,"a",t("Open EA Doctor in Pro ↗","打开 Pro 风险体检 ↗"),"link");
+    go.href="https://members.quantarenas.com/#tool=doctor&lang="+(zh?"zh":"en");
+    go.target="_blank";go.rel="noopener noreferrer";
+    function updateSteps(){
+      const raw=field.value.trim().replace(",",".");
+      const value=costPreview(x.net,best,x.count,raw);
+      const pick=synthetic?t("Choose Try sample","选择「试用示例」"):t("Select this same file again","重新选择同一份文件");
+      steps.textContent=pick+(value?t(", enter "+raw+" per close and recalculate. ","，每笔追加成本填 "+raw+"，再点击重新计算。"):" ")+
+        t("Your file and settings stay here. Only the fixed tool link opens.","文件和设置均留在此页，链接只打开指定工具。");
+    }
+    field.addEventListener("input",updateSteps);
+    reset.addEventListener("click",updateSteps);
+    updateSteps();
   }
   function breakdown() {
     const x = report;
