@@ -172,6 +172,16 @@
         }
         el(card,"p",m.score?t("Matched long benchmark ","同场持有基准 ")+pct(m.score.benchmark.net):
           t("Matched returns unavailable","暂无同场收益"),"dx-benchmark");
+        const split=m.score?.largest;
+        if(split){
+          const driver=el(card,"section",null,"dx-driver");
+          el(driver,"strong",t("Largest split before costs","扣费前影响最大的分歧"));
+          el(driver,"small",split.signal+" → "+split.settlement);
+          const position=a=>a==="long"?t("Long","持有"):t("Cash","空仓");
+          el(driver,"span",labels[left]+" · "+position(split.first)+" / "+labels[right]+" · "+position(split.second));
+          el(driver,"b",t("Market ","标的 ")+pct(split.move)+" · "+labels[left]+" − "+labels[right]+" "+
+            (split.difference>0?"+":"")+(split.difference*10000).toFixed(2)+t(" bp"," 基点"));
+        }
         const href="#match/"+m.symbol+"/"+m.asOf+"/"+left+"/"+right+"/";
         const actions=el(card,"div",null,"dl-head");
         el(actions,"a",t("All rounds","全部同场")).href=href+"all";
@@ -181,6 +191,8 @@
     draw();
     el(box,"p",t("Each market stops at its last published signal on or before the selected date. Hits use shared settled calls only. Different calendars and small samples limit comparisons.",
       "各市场取所选日期及之前最后一个已公布信号日，只比较双方有效且已结算的方向判断。交易日历不同，小样本结果可能不稳定。"));
+    el(box,"p",t("Largest split compares a single equal-size interval. Cash earns zero. 100 bp is one percentage point. Net account results above also reflect switching fees and compounding.",
+      "最大分歧按单个等额区间计算，空仓收益为零，100 基点为 1 个百分点。上方账户净收益还计入换仓费用和复利。"));
     const method=el(box,"details");
     el(method,"summary",t("How matched returns work","同场模拟收益怎么算"));
     el(method,"p",t("Each account starts in cash. Only jointly settled calls earn market returns. The benchmark holds every shared interval. Gaps return all three to cash. Each switch costs 0.10%, including gap exits. No forced final sale. CSV returns and drawdowns are decimals. This replay does not change the official standings.",
@@ -213,6 +225,11 @@
     const go=el(actions,"a",t("Pro sign-in · Watchlist →","Pro 登录 · 观察列表 →"));
     go.href="https://members.quantarenas.com/#tool=watch&lang="+(zh?"zh":"en");
     go.rel="noreferrer nofollow";
+    const attribution=el(actions,"a",t("Pro · Explain the return gap →","Pro · 拆解收益差 →"));
+    attribution.href="https://members.quantarenas.com/#tool=attribution&lang="+(zh?"zh":"en");
+    attribution.rel="noreferrer nofollow";
+    el(watch,"p",t("In Model return attribution, import this watchlist to compare the pair by trend and volatility. It uses the Pro cutoff date, independent of the watch start dates.",
+      "在「模型收益归因」导入这份观察列表，可按趋势和波动率对比这组模型。采用 Pro 页所选截止日，不受观察起始日期限制。"));
     const status=el(watch,"small");
     status.setAttribute("role","status");
     el(watch,"p",t("Short histories use the earliest available date. Only model IDs, market IDs and start dates are saved. Import replaces matching pairs in your current list. Export the updated list in Pro before closing.",
@@ -644,6 +661,13 @@
     el(upgrade,"p",t("Want one model to veto a trade? Pro lets you adjust weights, coverage and drawdown limits.",
       "想让某个模型拥有否决权？Pro 可以设置模型权重、最低投票覆盖率和回撤限制。"));
     el(upgrade,"a",t("Try removing a voter · Free example →","免费试算 · 移除一位成员后会怎样？→")).href = zh ? "/zh/pro/#case-team" : "/pro/#case-team";
+    const next=el(upgrade,"div",null,"dl-head df-next");
+    for(const [tool,title] of [["team",t("Pro · Import this team →","Pro · 导入这支团队 →")],
+      ["basket",t("Pro · Compare market allocations →","Pro · 对比跨市场配置 →")]]){
+      const link=el(next,"a",title);
+      link.href="https://members.quantarenas.com/#tool="+tool+"&lang="+(zh?"zh":"en");
+      link.rel="noreferrer nofollow";
+    }
     const usd = x => "$" + x.toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
     function draw() {
       content.replaceChildren();

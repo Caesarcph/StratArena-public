@@ -50,9 +50,9 @@
 
   function replayPair(data, first, rival, asOf, extended) {
     const left = account(extended), right = account(extended), benchmark = extended ? account(true) : null;
-    let count = 0, disagree = 0, previous = null;
+    let count = 0, disagree = 0, previous = null, largest = null;
     const result = () => extended
-      ? {count, disagree, first: left.result(), second: right.result(), benchmark: benchmark.result()}
+      ? {count, disagree, largest, first: left.result(), second: right.result(), benchmark: benchmark.result()}
       : {count, disagree, desk: left.result(), rival: right.result()};
     if (!day(asOf) || !Array.isArray(data?.rounds) || !rival || rival === first) return result();
 
@@ -77,7 +77,14 @@
       benchmark?.step("long", row.marketReturn);
       previous = row;
       count++;
-      if (a !== b) disagree++;
+      if (a !== b) {
+        disagree++;
+        // One equal-size interval before fees, independent of each account's compounded balance.
+        if (extended && (!largest || Math.abs(row.marketReturn) > Math.abs(largest.move))) {
+          largest = {signal:row.date, settlement:row.settlement, first:a, second:b,
+            move:row.marketReturn, difference:(a==="long"?1:-1)*row.marketReturn};
+        }
+      }
     }
     return result();
   }
