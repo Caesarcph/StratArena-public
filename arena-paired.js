@@ -196,6 +196,76 @@
     return {key,cutoff,markets,rows};
   };
 
+  const venues=["BTC-USD","SPY","GLD","EURUSD=X"];
+  arenaPaired.signalDates=function(snapshot){
+    return [...new Set(venues.flatMap(symbol=>{
+      const m=symbol==="BTC-USD"?snapshot:snapshot.markets?.[symbol];
+      if(m?.symbol!==symbol||!day(m.date)||!Array.isArray(m.rounds))return [];
+      return m.rounds.filter(r=>day(r?.date)&&r.date<=m.date).map(r=>r.date);
+    }))].sort().reverse();
+  };
+
+  // A market and signal form one observation. Never pool account NAVs across calendars.
+  arenaPaired.standings=function(snapshot,cutoff,market,minimum,shared,math,steps=1){
+    const dates=arenaPaired.signalDates(snapshot);
+    const position=dates.indexOf(cutoff);
+    if(position<0||!["all",...venues].includes(market)||![1,3,5,10,20].includes(minimum)||
+       typeof shared!=="boolean"||![1,3,5].includes(steps))throw Error("Invalid standings");
+    const previous=dates[position+steps]||null;
+    const id=r=>r.symbol+"/"+r.date;
+    function score(date){
+      const entries=[...independent,"desk"].map(key=>{
+        const archive=arenaPaired.modelArchive(snapshot,key,date,math);
+        const rows=archive.rows.filter(r=>market==="all"||market===r.symbol);
+        const settled=rows.filter(r=>r.outcome==="hit"||r.outcome==="miss");
+        return {key,settled,pending:rows.filter(r=>r.outcome==="pending").length,
+          absent:rows.filter(r=>r.outcome==="missing").length,
+          notEntered:rows.filter(r=>r.outcome==="notEntered").length,
+          unresolved:rows.filter(r=>r.outcome==="unresolved").length};
+      });
+      const pool=entries.filter(e=>e.settled.length>=minimum);
+      const appearances=new Map();
+      if(shared)for(const e of pool)for(const r of e.settled)appearances.set(id(r),(appearances.get(id(r))||0)+1);
+      const lines=entries.map(({settled,...info})=>{
+        const eligible=settled.length>=minimum;
+        const matched=shared?settled.filter(r=>eligible&&pool.length>=2&&appearances.get(id(r))===pool.length):settled;
+        const hits=matched.filter(r=>r.outcome==="hit").length;
+        const breakdown=venues.map(symbol=>{
+          const part=matched.filter(r=>r.symbol===symbol);
+          return {symbol,hits:part.filter(r=>r.outcome==="hit").length,count:part.length};
+        });
+        return {...info,available:settled.length,breakdown,hits,count:matched.length,rank:null};
+      });
+      const order=(a,b)=>b.hits*a.count-a.hits*b.count;
+      lines.sort((a,b)=>Number(b.count>=minimum)-Number(a.count>=minimum)||
+        (a.count>=minimum?order(a,b):0)||b.available-a.available||a.key.localeCompare(b.key));
+      lines.forEach((r,i)=>{
+        if(r.count>=minimum)r.rank=i&&order(lines[i-1],r)===0?lines[i-1].rank:i+1;
+      });
+      return {lines,pool:pool.map(e=>e.key)};
+    }
+    const current=score(cutoff);
+    const prior=previous?score(previous):null;
+    const comparable=!!prior&&(!shared||prior.pool.join()===current.pool.join());
+    for(const row of current.lines){
+      const old=prior?.lines.find(r=>r.key===row.key);
+      row.prior=comparable?old.rank:null;
+      row.change=row.rank&&row.prior?row.prior-row.rank:null;
+      row.newRank=!!(comparable&&row.rank&&!row.prior);
+      row.delta=row.change===null?null:100*(row.hits/row.count-old.hits/old.count);
+    }
+    return {...current,market,minimum,shared,cutoff,previous,comparable,steps};
+  };
+
+  arenaPaired.standingsCsv=function(book){
+    const lines=["model,market,minimum,shared_only,cutoff,lookback_signals,prior_date,comparable,rank,prior_rank,rank_gain,hit_rate_change_pp,hits,scored,available,pending,absent,not_entered,unresolved,"+
+      venues.map(s=>s+"_hits,"+s+"_scored").join(",")];
+    for(const r of book.lines)lines.push([r.key,book.market,book.minimum,Number(book.shared),book.cutoff,book.steps,book.previous,
+      Number(book.comparable),r.rank,r.prior,r.change,r.delta?.toFixed(6),r.hits,r.count,r.available,r.pending,
+      r.absent,r.notEntered,r.unresolved,...r.breakdown.flatMap(b=>[b.hits,b.count])].join(","));
+    return lines.join("\r\n")+"\r\n";
+  };
+
   arenaPaired.archiveCsv = function(book,rows){
     const lines=["model,market,market_as_of,signal,execution,settlement,submission,action,outcome,market_return"];
     for(const r of rows)lines.push([book.key,r.symbol,r.asOf,r.date,r.execution,r.settlement,r.status,r.action,r.outcome,r.move].join(","));

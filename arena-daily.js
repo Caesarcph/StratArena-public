@@ -926,6 +926,7 @@
       el(intro,"a",t("Daily challenge →","每日精选挑战 →"),"dl-featured").href="#daily-pick";
     }
     el(intro,"a",t("Play against AI ↓","挑战 AI ↓")).href="#my-challenge";
+    if(globalThis.arenaPaired?.standings)el(intro,"a",t("Direction rankings →","方向命中榜 →"),"ds-enter").href="#standings";
     if(globalThis.arenaPaired?.modelArchive)el(intro,"a",t("Model profiles →","模型主页 →"),"dm-enter").href="#model/kronos";
     const compareCalls=el(intro,"a",t("Attendance ↓","出勤对照 ↓"));
     compareCalls.href="#attendance";
@@ -1191,12 +1192,94 @@
     el(panel,"a",fresh?t("Play today’s pick →","挑战今日精选 →"):t("Try another matchup →","换组题再挑战 →")).href=next.hash;
   }
 
+  function standingsHome(snapshot){
+    const api=globalThis.arenaPaired;
+    const dates=api.signalDates(snapshot);
+    const parts=location.hash.split("/");
+    const [,symbol="all",min="5",scope="own",asOf="latest",steps="1"]=parts;
+    const cutoff=asOf==="latest"?dates[0]:asOf;
+    if(![1,5,6].includes(parts.length)||!["1","3","5"].includes(steps)||!dates.includes(cutoff)||!["all",...Object.keys(markets)].includes(symbol)||
+       !["1","3","5","10","20"].includes(min)||!["own","shared"].includes(scope)){
+      render(snapshot);
+      el(root,"p",t("No standings for that link. Check the date or filter.","无法显示此榜单，请核对日期或筛选条件。"),"dr-gap");
+      root.scrollIntoView();
+      return;
+    }
+    const book=api.standings(snapshot,cutoff,symbol,Number(min),scope==="shared",globalThis.arenaInsights,Number(steps));
+    stopPractice?.();root.replaceChildren();
+    const home=el(root,"section",null,"dm-home ds-board");
+    const head=el(home,"div",null,"dl-head");
+    el(head,"small",t("PAPER LEAGUE · ","模拟赛 · ")+cutoff);
+    el(head,"a",t("← All decisions","← 返回每日决策")).href="#decision-center";
+    el(home,"h2",t("Model direction rankings","模型方向命中榜"));
+    const controls=el(home,"div",null,"ds-controls");
+    function field(title,options,value){
+      const input=el(el(controls,"label",title),"select");
+      for(const [id,label] of options)input.add(new Option(label,id));
+      input.value=value;
+      return input;
+    }
+    const market=field(t("Market","市场"),[["all",t("All markets","全部市场")],...Object.entries(markets).map(([k,v])=>[k,v[1]])],symbol);
+    const minimum=field(t("Min. settlements","最少结算场次"),[1,3,5,10,20].map(n=>[n,n]),min);
+    const mode=field(t("Sample","统计口径"),[["own",t("Each model","各自场次")],["shared",t("Shared only","仅共同场次")]],scope);
+    const date=field(t("Through signal day","截至信号日"),[["latest",t("Latest","最新")],...dates.map(d=>[d,d])],asOf);
+    const span=field(t("Compare with","对比基准"),[1,3,5].map(n=>[n,t(n===1?"Prior signal":n+" signals ago","前 "+n+" 个信号日")]),steps);
+    const url=day=>"#standings/"+market.value+"/"+minimum.value+"/"+mode.value+"/"+day+(span.value==="1"?"":"/"+span.value);
+    controls.onchange=()=>{location.hash=url(date.value);};
+    const ranked=book.lines.filter(r=>r.rank);
+    const status=el(home,"div",null,"ds-status");
+    el(status,"strong",ranked.length+t(" ranked · "," 个参赛方上榜 · ")+
+      (book.shared?ranked.length?ranked[0].count+t(" shared calls"," 场共同结算"):t("Insufficient overlap","共同样本不足"):t("Individual samples","各自已结算样本")));
+    el(status,"span",book.comparable?t("Change since ","对比信号日 ")+book.previous:
+      book.previous?t("Eligible group changed. Rank shifts hidden.","入围名单有变，暂停名次比较。"):t("Not enough earlier signals","此前信号日不足"));
+    el(home,"p",book.shared?t("First apply the minimum per participant. Then score only market and date pairs shared by all qualifiers. At least two participants and the same minimum of shared calls are required.",
+      "先按各自结算数筛选，再只统计所有入围者都完成判断的同市场同日场次。至少两人入围，共同场次也须达到门槛。"):
+      t("Each market and signal counts once. Samples differ by model. Switch to Shared only for a like-for-like comparison.",
+      "每个市场的每次信号算一场，各模型样本可能不同。切换到「仅共同场次」可按同一批记录对比。"));
+    const actions=el(home,"div",null,"dm-links");
+    el(actions,"a",t("Link to this date","固定日期链接")).href=url(cutoff);
+    if(book.previous)el(actions,"a",t("Open earlier table","查看对照日榜单")).href=url(book.previous);
+    const save=el(actions,"button",t("Export CSV","导出 CSV"));
+    save.type="button";
+    save.onclick=()=>{
+      const link=document.createElement("a");
+      link.href=URL.createObjectURL(new Blob([api.standingsCsv(book)],{type:"text/csv;charset=utf-8"}));
+      link.download="QA-standings-"+cutoff+".csv";link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+    };
+    el(home,"p",t("Hits / scored calls · Ties share rank. Small samples can move sharply. This measures direction, not returns.",
+      "各市场显示命中数 / 计分场次，同率并列。小样本排名波动大，本榜只衡量方向命中情况。"));
+    const table=el(home,"div",null,"ds-lines");
+    for(const r of book.lines){
+      const row=el(table,"article");
+      row.dataset.model=r.key;
+      row.dataset.ranked=String(!!r.rank);
+      const who=el(row,"div",null,"ds-who");
+      el(who,"b",r.rank?"#"+r.rank:"—");
+      el(who,"a",labels[r.key]).href="#model/"+r.key+"/"+cutoff;
+      const score=el(row,"div",null,"ds-score");
+      el(score,"strong",r.count?(100*r.hits/r.count).toFixed(1)+"% · "+r.hits+"/"+r.count:t("No score","未计分"));
+      const shift=r.newRank?t("New to rank","新上榜"):r.change===null?t("No comparison","暂无对比"):
+        (r.change>0?"↑ "+r.change:r.change<0?"↓ "+(-r.change):t("Unchanged","名次不变"))+
+        " · "+(r.delta>0?"+":"")+r.delta.toFixed(1)+t(" pp"," 个百分点");
+      el(score,"span",r.rank?shift:r.available<book.minimum?t("Below minimum","未达门槛"):t("Too few shared","共同场次不足"));
+      if(symbol==="all"){
+        const values=el(row,"div",null,"ds-values");
+        for(const b of r.breakdown){
+          const cell=el(values,"div");
+          el(cell,"small",markets[b.symbol][1]);
+          el(cell,"b",b.count?b.hits+"/"+b.count:"—");
+        }
+      }
+      el(row,"small",t("Settled ","已结算 ")+r.available+t(" · Pending "," · 待结算 ")+r.pending+
+        t(" · Absent "," · 缺席 ")+r.absent+t(" · Not entered "," · 未参赛 ")+r.notEntered+
+        (r.unresolved?t(" · Missing result "," · 缺结算 ")+r.unresolved:""),"ds-sample");
+    }
+    root.scrollIntoView({block:"start"});
+  }
   function modelHome(snapshot){
     const [,key,stamp,...extra]=location.hash.split("/");
-    const dates=[...new Set(Object.keys(markets).flatMap(symbol=>{
-      const m=symbol==="BTC-USD"?snapshot:snapshot.markets?.[symbol];
-      return (m?.rounds||[]).filter(r=>r.date<=m.date).map(r=>r.date);
-    }))].sort().reverse();
+    const dates=globalThis.arenaPaired.signalDates(snapshot);
     if(!Object.hasOwn(labels,key)||extra.length||(stamp!==undefined&&!dates.includes(stamp))||!dates.length){
       render(snapshot);
       el(root,"p",t("Profile unavailable. Check the model or date.","档案不可用，请核对模型和日期。"),"dr-gap");
@@ -1222,6 +1305,7 @@
     const date=select(bar,t("Through signal day","截至信号日"),[["",t("Latest","最新")],...dates.map(d=>[d,d])],stamp||"");
     player.onchange=date.onchange=()=>{location.hash="#model/"+player.value+(date.value?"/"+date.value:"");};
     const links=el(home,"div",null,"dm-links");
+    el(links,"a",t("Direction rankings","方向命中榜")).href="#standings/all/5/own/"+book.cutoff;
     el(links,"a",t("Bookmark latest","收藏最新档案")).href="#model/"+key;
     el(links,"a",t("Dated link · ","固定日期链接 · ")+book.cutoff).href="#model/"+key+"/"+book.cutoff;
     const graded=rows=>rows.filter(r=>r.outcome==="hit"||r.outcome==="miss");
@@ -1329,6 +1413,9 @@
     root.scrollIntoView({block:"start"});
   }
   function openRound(snapshot) {
+    if((location.hash==="#standings"||location.hash.startsWith("#standings/"))&&globalThis.arenaPaired?.standings){
+      standingsHome(snapshot);return true;
+    }
     if(location.hash.startsWith("#model/")&&globalThis.arenaPaired?.modelArchive){
       modelHome(snapshot);return true;
     }
