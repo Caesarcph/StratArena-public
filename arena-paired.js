@@ -278,6 +278,7 @@
       });
       return {key:account.key,nav:account.nav,underwater,net:account.net,drawdown:account.drawdown,
         changes:account.changes,hits:account.hits,settled:account.settled,rank:null,
+        settlements:account.history.filter(r=>r.action&&r.move!==null).map(r=>r.settlement),
         calls:account.history.filter(r=>r.action).length,excess:account.net-base.net};
     }
     const rows=[...independent,"desk"].map(k=>byKey.get(k)).filter(Boolean).map(summarize);
@@ -289,6 +290,59 @@
       if(r.settled>=minimum)r.rank=i&&units(rows[i-1])===units(r)?rows[i-1].rank:i+1;
     });
     return {symbol,dates,start,minimum,rows,base:summarize(base)};
+  };
+
+  // Use only settlements available at each close, even when reconstructing from a later snapshot.
+  arenaPaired.riskBoard=function(book,penalty){
+    if(![0,.5,1,2].includes(penalty))throw Error("Invalid drawdown weight");
+    const state=book.rows.map(row=>({row,settled:0,worst:0,eligible:0,leads:0,streak:0,ahead:0,above:0}));
+    const history=[],periods=[];
+    for(const [i,date] of book.dates.entries()){
+      const daily=state.map(s=>{
+        const {row}=s;
+        while(s.settled<row.settlements.length&&row.settlements[s.settled]<=date)s.settled++;
+        s.worst=Math.min(s.worst,row.underwater[i]);
+        const net=row.nav[i]/100000-1;
+        const score=net+penalty*s.worst;
+        const eligible=s.settled>=book.minimum;
+        if(eligible)s.eligible++;
+        const ahead=eligible&&Math.round(row.nav[i]*1e5)>Math.round(book.base.nav[i]*1e5);
+        if(ahead)s.above++;
+        s.ahead=ahead?s.ahead+1:0;
+        return {key:row.key,net,drawdown:s.worst,score,settled:s.settled,rank:null,
+          eligible:s.eligible,above:s.above,ahead:s.ahead,units:Math.round((1+score)*1e10)};
+      });
+      const qualified=daily.filter(r=>r.eligible).sort((a,b)=>b.units-a.units);
+      qualified.forEach((r,j)=>{r.rank=j&&qualified[j-1].units===r.units?qualified[j-1].rank:j+1;});
+      const leaders=[];
+      daily.forEach((r,j)=>{
+        const s=state[j];
+        if(r.rank===1){s.leads++;s.streak++;leaders.push(r.key);}
+        else s.streak=0;
+        r.leads=s.leads;
+        r.streak=s.streak;
+      });
+      daily.sort((a,b)=>(a.rank??Infinity)-(b.rank??Infinity)||b.settled-a.settled||a.key.localeCompare(b.key));
+      history.push({date,rows:daily});
+      if(leaders.length){
+        leaders.sort();
+        const last=periods.at(-1);
+        if(last&&last.leaders.join()===leaders.join()){
+          last.end=date;last.count++;
+        }else periods.push({from:date,end:date,count:1,leaders});
+      }
+    }
+    return {symbol:book.symbol,minimum:book.minimum,penalty,history,periods,rows:history.at(-1).rows};
+  };
+
+  arenaPaired.riskCsv=function(report){
+    const lines=["market,close,minimum,drawdown_weight,model,settled,net_return,max_drawdown,score,rank,eligible_closes,leading_closes,lead_streak,above_hold_closes,above_hold_streak"];
+    for(const day of report.history)for(const r of day.rows){
+      if(!r.rank)continue;
+      lines.push([report.symbol,day.date,report.minimum,report.penalty,r.key,r.settled,r.net,r.drawdown,
+        r.score,r.rank,r.eligible,r.leads,r.streak,r.above,r.ahead].join(","));
+    }
+    return lines.join("\r\n")+"\r\n";
   };
 
   arenaPaired.returnCsv=function(book){

@@ -1193,13 +1193,73 @@
     el(panel,"a",fresh?t("Play today’s pick →","挑战今日精选 →"):t("Try another matchup →","换组题再挑战 →")).href=next.hash;
   }
 
-  function returnHome(snapshot){
+  function riskView(board,book,penalty,route){
+    const api=globalThis.arenaPaired;
+    const report=api.riskBoard(book,penalty);
+    const end=book.dates.at(-1);
+    const links=el(board,"div",null,"dm-links");
+    el(links,"a",t("Net returns and curves →","净收益与曲线 →")).href="#returns/"+book.symbol+"/"+end+"/"+book.minimum;
+    el(links,"a",t("Dated link","固定日期链接")).href=route(end);
+    const exportRanks=el(links,"button",t("Daily ranks CSV","导出逐日名次 CSV"));
+    exportRanks.type="button";
+    exportRanks.disabled=!report.periods.length;
+    exportRanks.onclick=()=>{
+      const link=document.createElement("a");
+      link.href=URL.createObjectURL(new Blob([api.riskCsv(report)],{type:"text/csv;charset=utf-8"}));
+      link.download="QA-risk-"+book.symbol.replace("=","_")+"-"+end+".csv";
+      link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);
+    };
+    el(board,"p",t("Score = net return − "+penalty+" × maximum drawdown magnitude. Zero weight matches the net return ranks. Each close counts only after a model qualifies. Tied leaders share first place.",
+      "得分 = 净收益率 − "+penalty+" × 最大回撤幅度。权重为 0 时按净收益排名。各模型从达到结算门槛的收盘日起计数，并列第一均计入领先。"));
+    const latest=report.periods.at(-1);
+    const names=keys=>keys.map(k=>labels[k]).join(" + ");
+    const closes=n=>n+t(n===1?" close":" closes"," 个收盘日");
+    if(latest){
+      const highlight=el(board,"div",null,"dv-leaders");
+      el(highlight,"small",t("LEADING NOW","当前领先"));
+      el(highlight,"strong",names(latest.leaders));
+      el(highlight,"span",t("Same leader group for ","当前领先名单连续 ")+closes(latest.count)+" · "+
+        (report.periods.length-1)+t(report.periods.length===2?" change since first ranking":" changes since first ranking"," 次名单变动"));
+      const history=el(board,"details",null,"dv-periods");
+      el(history,"summary",t("Leader history · ","领先记录 · ")+report.periods.length+t(report.periods.length===1?" period":" periods"," 段"));
+      for(const segment of report.periods.slice().reverse()){
+        const row=el(history,"div",null,"dl-head");
+        el(row,"a",segment.from+(segment.end===segment.from?"":" → "+segment.end)).href=route(segment.end);
+        el(row,"span",names(segment.leaders)+" · "+closes(segment.count));
+      }
+    }else el(board,"p",t("Nobody has enough settled calls yet. Lower the minimum or choose a later date.",
+      "暂无模型达到最低结算场次，可调低门槛或选择更晚的日期。"),"dr-gap");
+    el(board,"h3",t("Score and consistency","得分与持续表现"));
+    el(board,"p",t("Lead and above-hold counts use eligible closes. Above hold compares cumulative balances at each close, not daily returns. A streak ends on a tie with hold.",
+      "领先与跑赢基准均按有资格排名的收盘日统计。跑赢指当日账户累计余额高于持有基准，打平会中断连续跑赢。"));
+    const points=x=>(x*100).toFixed(2)+t(" pts"," 分");
+    for(const r of report.rows){
+      const line=el(board,"article");
+      line.dataset.model=r.key;
+      const who=el(line,"div");
+      el(who,"strong",r.rank?"#"+r.rank:"—");
+      el(who,"a",labels[r.key]).href="#model/"+r.key+"/"+end;
+      function cell(label,value){
+        const block=el(line,"div");
+        el(block,"small",label);el(block,"b",value);
+      }
+      cell(t("Score","得分"),r.rank?points(r.score):"—");
+      cell(t("Net return","净收益"),pct(r.net));
+      cell(t("Max DD","最大回撤"),pct(r.drawdown));
+      cell(t("Led / eligible","领先 / 上榜"),r.rank?r.leads+"/"+r.eligible:"—");
+      cell(t("Beat hold","跑赢基准"),r.rank?r.above+"/"+r.eligible:"—");
+      el(line,"span",r.rank?t("Settled ","已结算 ")+r.settled+t(" · Current lead streak "," · 当前连续领先 ")+r.streak+
+        t(" · Current above-hold streak "," · 当前连续跑赢基准 ")+r.ahead:
+        t("Below minimum · Settled ","未达门槛 · 已结算 ")+r.settled+"/"+book.minimum,"dv-streak");
+    }
+  }
+  function returnHome(snapshot,risk=false){
     const api=globalThis.arenaPaired;
     const days=api.signalDates(snapshot);
     const parts=location.hash.split("/");
-    const [,symbol="BTC-USD",stamp="latest",minimum="1"]=parts;
+    const [,symbol="BTC-USD",stamp="latest",minimum="1",weight="1"]=parts;
     const cutoff=stamp==="latest"?days[0]:stamp;
-    if(![1,4].includes(parts.length)||!Object.hasOwn(markets,symbol)||!days.includes(cutoff)||!["1","3","5","10","20"].includes(minimum)){
+    if(!(risk?[1,5]:[1,4]).includes(parts.length)||!["0","0.5","1","2"].includes(weight)||!Object.hasOwn(markets,symbol)||!days.includes(cutoff)||!["1","3","5","10","20"].includes(minimum)){
       render(snapshot);
       el(root,"p",t("Invalid return board link.","收益榜链接无效。"),"dr-gap");
       root.scrollIntoView();
@@ -1210,7 +1270,7 @@
     const head=el(board,"div",null,"dl-head");
     el(head,"small",t("PAPER LEAGUE · ","模拟赛 · ")+markets[symbol][1]);
     el(head,"a",t("← All decisions","← 返回每日决策")).href="#decision-center";
-    el(board,"h2",t("Model returns and drawdowns","模型模拟收益与回撤"));
+    el(board,"h2",risk?t("Drawdown-adjusted rankings","回撤调整收益榜"):t("Model returns and drawdowns","模型模拟收益与回撤"));
     function select(parent,title,options,value){
       const field=el(el(parent,"label",title),"select");
       for(const [id,label] of options)field.add(new Option(label,id));
@@ -1221,7 +1281,11 @@
     const market=select(filters,t("Market","市场"),Object.entries(markets).map(([k,v])=>[k,v[1]]),symbol);
     const date=select(filters,t("Through signal day","截至信号日"),[["latest",t("Latest","最新")],...days.map(d=>[d,d])],stamp);
     const floor=select(filters,t("Min. settled calls","最少结算场次"),[1,3,5,10,20].map(n=>[n,n]),minimum);
-    filters.onchange=()=>{location.hash="#returns/"+market.value+"/"+date.value+"/"+floor.value;};
+    const penalty=risk?select(filters,t("Drawdown weight","回撤权重"),[0,.5,1,2].map(n=>[n,n+"×"]),weight):null;
+    if(risk)filters.classList.add("dv-risk-fields");
+    const route=d=>risk?"#risk/"+market.value+"/"+d+"/"+floor.value+"/"+penalty.value:
+      "#returns/"+market.value+"/"+d+"/"+floor.value;
+    filters.onchange=()=>{location.hash=route(date.value);};
     const book=api.returnBoard(snapshot,symbol,cutoff,Number(minimum),globalThis.arenaInsights);
     if(!book){
       el(board,"p",t("No complete replay by this date. Try a different date or market.","截至该日没有完整回放，请更换日期或市场。"),"dr-gap");
@@ -1237,6 +1301,10 @@
     if(book.start)el(board,"p",t("Replay restarted after a gap. Results cover only the continuous window above.","信号中断后重新起算，仅覆盖上方连续区间。"),"dr-gap");
     el(board,"p",t("Each account starts with $100,000. Signals execute at the next close. Each position change costs 0.10%. Missing decisions target cash. Results include fees but no forced final sale. Short samples can distort ranks.",
       "每个账户从 10 万美元起步，下一收盘执行，每次换仓扣 0.10%。缺席时目标为空仓。收益已扣费，期末不强制平仓。短期排名容易波动。"));
+    if(risk){
+      riskView(board,book,Number(weight),route);
+      root.scrollIntoView({block:"start"});return;
+    }
     if(active.length&&dates.length>1){
       const inputs=el(board,"div",null,"dm-fields");
       const options=active.map(r=>[r.key,title(r)]);
@@ -1305,6 +1373,7 @@
       a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
     };
     el(tools,"a",t("Direction rankings →","方向命中榜 →")).href="#standings/"+symbol+"/"+minimum+"/own/"+dates.at(-1);
+    el(tools,"a",t("Risk ranks and leaders →","回撤调整榜与领先记录 →")).href="#risk/"+symbol+"/"+stamp+"/"+minimum+"/1";
     el(tools,"a",t("Dated link","固定日期链接")).href="#returns/"+symbol+"/"+dates.at(-1)+"/"+minimum;
     el(board,"h3",t("Ranked by net return","按扣费后收益排名"));
     if(!rows.some(r=>r.rank))el(board,"p",t("No participant meets the settlement minimum.","目前无人达到最低结算场次。"));
@@ -1545,6 +1614,9 @@
     root.scrollIntoView({block:"start"});
   }
   function openRound(snapshot) {
+    if((location.hash==="#risk"||location.hash.startsWith("#risk/"))&&globalThis.arenaPaired?.riskBoard){
+      returnHome(snapshot,true);return true;
+    }
     if((location.hash==="#returns"||location.hash.startsWith("#returns/"))&&globalThis.arenaPaired?.returnBoard){
       returnHome(snapshot);return true;
     }
