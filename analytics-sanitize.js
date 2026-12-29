@@ -25,7 +25,7 @@ function qaStudyPath(url) {
 }
 
 function qaStudyAnchor(hash) {
-  return ["#case-team", "#case-splits", "#case-diagnosis", "#case-weights", "#case-alerts", "#case-matrix", "#case-floors", "#demo", "#ea-demo", "#pro-cases", "#portfolio-preview", "#plans", "#terms", "#report-example", "#interest", "#member-tools", "#studies"].includes(hash);
+  return ["#case-team", "#case-splits", "#case-diagnosis", "#case-weights", "#case-alerts", "#case-matrix", "#case-floors", "#demo", "#ea-demo", "#desk-preview", "#pro-cases", "#portfolio-preview", "#plans", "#terms", "#report-example", "#interest", "#member-tools", "#studies"].includes(hash);
 }
 
 function qaAnalyticsContext(value) {
@@ -47,6 +47,7 @@ function qaAnalyticsContext(value) {
 
 const QA_CASE_TARGETS = Object.freeze({team:"team", splits:"watch", diagnosis:"doctor", weights:"range", alerts:"range", matrix:"matrix", floors:"doctor"});
 const QA_CASE_STEPS = Object.freeze(["pro_case_seen", "pro_case_open", "pro_case_member", "pro_case_try", "pro_case_plans", "pro_case_account"]);
+const QA_DESK_STEPS = Object.freeze(["pro_desk_seen","pro_desk_open","pro_desk_try","pro_desk_report","pro_desk_login","pro_desk_plans","pro_desk_account"]);
 const QA_EA_STEPS = Object.freeze(["pro_ea_seen", "pro_ea_try", "pro_ea_plans", "pro_ea_member"]);
 
 const QA_PORTFOLIO_STEPS = Object.freeze(["pro_portfolio_seen", "pro_portfolio_try", "pro_portfolio_plans", "pro_portfolio_member"]);
@@ -122,7 +123,7 @@ function qaAnalyticsEvent(name, props) {
   }
   const publicNames = ["public_content_view", "code_download_intent", "partner_click", "support_click", "newsletter_submit_intent"];
   const portfolio = QA_PORTFOLIO_STEPS.includes(name) || name === "pro_portfolio_report";
-  const pro = QA_CASE_STEPS.includes(name) || portfolio || QA_EA_STEPS.includes(name) || ["pro_interest", "pro_demo", "pro_engaged", "pro_exposure", "pro_after_demo"].includes(name);
+  const pro = QA_CASE_STEPS.includes(name) || QA_DESK_STEPS.includes(name) || portfolio || QA_EA_STEPS.includes(name) || ["pro_interest", "pro_demo", "pro_engaged", "pro_exposure", "pro_after_demo"].includes(name);
   if (pro || publicNames.includes(name)) {
     const context = pro || name === "public_content_view" ? qaStudyViewContext() : qaPublicMetricContext();
     if (!context) return null;
@@ -135,6 +136,12 @@ function qaAnalyticsEvent(name, props) {
       const box = document.querySelector('#pro-cases > details[data-qa-case="'+example+'"]');
       if (!box || qaPrivateAnalyticsTarget(box)) return null;
       return {name, props:{...clean, example}};
+    }
+    if (QA_DESK_STEPS.includes(name)) {
+      const panel = document.querySelector("#desk-preview:not([hidden])");
+      if (context.content !== "pro" || !panel || qaPrivateAnalyticsTarget(panel) ||
+          !panel.querySelector("#desk-result article")) return null;
+      return {name,props:clean};
     }
     if (portfolio) {
       if (context.content !== "pro" || !document.querySelector("#portfolio-preview #pt-move:enabled")) return null;
@@ -427,6 +434,17 @@ function qaBindStudyJourney() {
   // Never read input values, chosen rule, cost, account state or destination fragments into analytics.
   let trialStage = 0, portfolioStage = 0, reportClicked = false;
   const caseStages = new Map(), caseTrials = new Map();
+  const deskSteps = new Set();
+  let deskPlans = false;
+  function deskStep(step, prerequisite) {
+    if (!current() || deskSteps.has(step) || (prerequisite && !deskSteps.has(prerequisite))) return;
+    if (qaTrackAnalyticsEvent("pro_desk_" + step)) deskSteps.add(step);
+  }
+  function deskOpen() {
+    if (!document.querySelector("#desk-preview[open]:not([hidden])")) return;
+    deskStep("seen");
+    deskStep("open","seen");
+  }
   let planSource = null;
   function trialStep(box, step) {
     const example = box.dataset.qaCase;
@@ -460,6 +478,11 @@ function qaBindStudyJourney() {
       if (key !== observed || !current()) return;
       for (const {target, isIntersecting, intersectionRatio} of entries) {
         if (!isIntersecting || intersectionRatio < 0.5 || !target.isConnected || qaPrivateAnalyticsTarget(target)) continue;
+        if (target.matches("#desk-preview > summary")) {
+          deskStep("seen");
+          if (location.hash === "#desk-preview") deskOpen();
+          continue;
+        }
         if (target.matches(caseSummary)) {
           advanceCase(target.parentElement, 0);
           continue;
@@ -476,7 +499,7 @@ function qaBindStudyJourney() {
         exposure(target.dataset.qaPro);
       }
     }, {threshold: [0.5]});
-    for (const element of document.querySelectorAll('a[data-qa-pro], button[data-qa-pro="demo"][data-floor], '+trialControls+', '+QA_PORTFOLIO_CONTROLS+', '+caseSummary)) {
+    for (const element of document.querySelectorAll('#desk-preview > summary, a[data-qa-pro], button[data-qa-pro="demo"][data-floor], '+trialControls+', '+QA_PORTFOLIO_CONTROLS+', '+caseSummary)) {
       if (element.matches("a") && qaStudyLinkStep(element) !== "tool") continue;
       observer.observe(element);
     }
@@ -497,6 +520,8 @@ function qaBindStudyJourney() {
     start = document.hidden ? null : performance.now();
     elapsed = 0;
     interacted = engaged = demo = false;
+    deskSteps.clear();
+    deskPlans = false;
     trialStage = portfolioStage = 0;
     reportClicked = false;
     caseStages.clear();
@@ -538,6 +563,35 @@ function qaBindStudyJourney() {
     const control = event.target.closest?.('a[href], button, summary, select, input[type="range"], input[type="radio"], input[type="checkbox"]');
     if (!control) return;
     active(event);
+    const desk = control.closest("#desk-preview:not([hidden])");
+    if (desk && event.type === "click" && control.matches("#desk-preview > summary, #desk-note > summary")) {
+      const section = control.parentElement;
+      const visit = key;
+      if (!section.open) setTimeout(() => {
+        if (event.defaultPrevented || !section.open || !section.isConnected || key !== visit ||
+            !desk.open || qaPrivateAnalyticsTarget(control)) return;
+        deskOpen();
+        if (section.id === "desk-note") deskStep("report","open");
+      },0);
+    }
+    if (desk?.open && event.type === "change" && control.matches(".desk-controls select:is(#desk-id,#desk-pp,#desk-rank):enabled")) {
+      deskOpen();
+      deskStep("try","open");
+    }
+    if (event.type === "click" && control.matches("a[href]")) {
+      const lang = qaStudyPath(location)?.lang;
+      if (deskPlans && location.hash === "#plans" && control.matches("#plans [data-start-subscription]") &&
+          control.href === "https://members.quantarenas.com/#account=1&lang="+lang) deskStep("account","plans");
+      deskPlans = false;
+      if (desk?.open && control.matches(".desk-body .hero-actions a")) {
+        deskOpen();
+        if (control.getAttribute("href") === "#plans" && control.href === location.origin+location.pathname+location.search+"#plans") {
+          deskStep("plans","try");
+          deskPlans = deskSteps.has("plans");
+        }
+        if (control.href === "https://members.quantarenas.com/#tool=research&lang="+lang) deskStep("login","open");
+      }
+    }
     if (event.type === "click" && control.matches(caseSummary) && !control.parentElement.open) {
       const box = control.parentElement;
       advanceCase(box, 0);
