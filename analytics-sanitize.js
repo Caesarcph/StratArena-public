@@ -394,6 +394,11 @@ function qaStudyLinkStep(link) {
   const target = new URL(link.href, location.href);
   if (target.username || target.password || target.search) return null;
   if (target.origin === "https://members.quantarenas.com" && target.pathname === "/") {
+    if (link.hasAttribute("data-pair-example")) {
+      const context = qaStudyViewContext();
+      const locationKey = context?.content === "home" ? "home" : context?.content === "ai-arena/seasons" ? "demo" : null;
+      return locationKey && link.dataset.qaPro === locationKey && target.hash === "#lang=" + context.lang ? "preview" : null;
+    }
     if (!/^#(?:account=1&lang=(?:en|zh)|item=(?:range-lab|open-gap-audit)&lang=(?:en|zh)&account=1)$/.test(target.hash)) return null;
     if (link.hasAttribute("data-member-login") || link.dataset.qaPro === "login") return "login";
     return target.hash.startsWith("#item=") ? "study" : "checkout";
