@@ -197,6 +197,35 @@
   };
 
   const venues=["BTC-USD","SPY","GLD","EURUSD=X"];
+  arenaPaired.leagueHome=function(snapshot,math){
+    const days=arenaPaired.signalDates(snapshot);
+    if(!days.length)throw Error("Empty league");
+    const latest=days[0],markets=[],pairs=[];
+    for(const symbol of venues){
+      const data=symbol==="BTC-USD"?snapshot:snapshot.markets?.[symbol];
+      if(!data?.rounds?.length||data.symbol!==symbol)continue;
+      const index=data.rounds.length-1,row=data.rounds[index];
+      if(!day(row?.date)||row.date!==data.date||!row.entries)continue;
+      const votes=independent.filter(k=>action(row.entries[k]));
+      const longs=votes.filter(k=>row.entries[k].action==="long");
+      const cash=votes.filter(k=>row.entries[k].action==="cash");
+      const calls=Object.fromEntries([...independent,"desk"].map(k=>[k,action(row.entries[k])]));
+      markets.push({symbol,date:row.date,settlement:row.settlement,longs,cash,calls});
+      if(row.date!==latest||!longs.length||!cash.length)continue;
+      for(const left of longs){
+        const roster=math.attendance(data,index,left);
+        for(const right of cash){
+          const peer=roster.find(r=>r.key===right);
+          if(peer)pairs.push({symbol,left,right,date:row.date,settlement:row.settlement,
+            shared:peer.shared,leftHits:peer.referenceHits,rightHits:peer.sharedHits});
+        }
+      }
+    }
+    const best=Math.max(0,...pairs.map(p=>p.shared));
+    const leaders=pairs.filter(p=>p.shared===best);
+    const focus=leaders.length?leaders[Math.floor(Date.parse(latest)/86400000)%leaders.length]:null;
+    return {latest,markets,focus};
+  };
   arenaPaired.signalDates=function(snapshot){
     return [...new Set(venues.flatMap(symbol=>{
       const m=symbol==="BTC-USD"?snapshot:snapshot.markets?.[symbol];

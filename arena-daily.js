@@ -925,7 +925,8 @@
     if(globalThis.arenaChallenge?.featuredReplay?.(snapshot,labels,Date.now())){
       el(intro,"a",t("Daily challenge →","每日精选挑战 →"),"dl-featured").href="#daily-pick";
     }
-    el(intro,"a",t("Play against AI ↓","挑战 AI ↓")).href="#my-challenge";
+    if(globalThis.arenaPaired?.leagueHome)el(intro,"a",t("League hub →","赛事中心 →"),"dh-enter").href="#league";
+    el(intro, "a", t("Play against AI ↓","挑战 AI ↓")).href="#my-challenge";
     if(globalThis.arenaPaired?.returnBoard)el(intro,"a",t("Model returns →","模拟收益榜 →"),"dv-enter").href="#returns/"+symbol+"/latest/1";
     if(globalThis.arenaPaired?.standings)el(intro,"a",t("Direction rankings →","方向命中榜 →"),"ds-enter").href="#standings";
     if(globalThis.arenaPaired?.weekReview)el(intro,"a",t("Weekly recap →","每周回顾 →"),"dw-enter").href="#weekly";
@@ -1611,6 +1612,148 @@
     }
     root.scrollIntoView({block:"start"});
   }
+  const followKey="qa:league:follows:v1";
+  let memoryOnly=false,following={};
+  function loadFollows(){
+    if(memoryOnly)return;
+    try{
+      const raw=JSON.parse(localStorage.getItem(followKey)||"{}");
+      following={};
+      for(const key of Object.keys(labels)){
+        if(!Object.hasOwn(raw,key)||!raw[key]||typeof raw[key]!=="object")continue;
+        following[key]={};
+        for(const symbol of Object.keys(markets)){
+          const day=raw[key][symbol];
+          if(typeof day==="string"&&/^\d{4}-\d\d-\d\d$/.test(day))following[key][symbol]=day;
+        }
+      }
+    }catch{memoryOnly=true;}
+  }
+  function writeFollows(){
+    if(memoryOnly)return;
+    try{
+      if(Object.keys(following).length)localStorage.setItem(followKey,JSON.stringify(following));
+      else localStorage.removeItem(followKey);
+    }catch{memoryOnly=true;}
+  }
+  function followControl(parent,key,marketRows,changed){
+    const button=el(parent,"button",null,"dh-follow");
+    button.type="button";
+    button.dataset.privateLocal="";
+    const show=()=>{
+      const on=Object.hasOwn(following,key);
+      button.textContent=on?t("Following · Remove","已关注 · 取消"):t("+ Follow","+ 关注");
+      button.setAttribute("aria-pressed",String(on));
+      button.setAttribute("aria-label",labels[key]+" · "+button.textContent);
+    };
+    show();
+    button.onclick=()=>{
+      const remove=button.getAttribute("aria-pressed")==="true";
+      loadFollows();
+      if(remove)delete following[key];
+      else if(!Object.hasOwn(following,key))following[key]=Object.fromEntries(marketRows.map(m=>[m.symbol,m.date]));
+      writeFollows();show();changed();
+    };
+  }
+  function leagueHome(snapshot){
+    const book=globalThis.arenaPaired.leagueHome(snapshot,globalThis.arenaInsights);
+    stopPractice?.();root.replaceChildren();loadFollows();
+    const home=el(root,"section",null,"dm-home dh-home");
+    const head=el(home,"div",null,"dl-head");
+    el(head,"small",t("PAPER LEAGUE · LATEST SIGNAL ","模拟赛 · 最新信号 ")+book.latest);
+    el(head,"a",t("All decisions →","全部决策 →")).href="#decision-center";
+    el(home,"h2",t("AI league hub","AI 赛事中心"));
+    const nav=el(home,"nav",null,"dm-links");
+    for(const [url,text] of [["#weekly",t("Weekly recap","每周回顾")],["#standings",t("Direction ranks","方向命中榜")],
+        ["#returns",t("Returns","模拟收益榜")],["#risk",t("Risk ranks","风险榜")],["#daily-pick",t("Daily challenge","每日挑战")]]){
+      el(nav,"a",text).href=url;
+    }
+    const hero=el(home,"section",null,"dh-hero");
+    const f=book.focus;
+    if(f){
+      el(hero,"small",t("FEATURED SPLIT · ","焦点对决 · ")+markets[f.symbol][1]+" · "+f.date);
+      const matchup=el(hero,"div",null,"dh-match");
+      for(const key of [f.left,f.right]){
+        const left=key===f.left;
+        if(!left)el(matchup,"b","VS");
+        const player=el(matchup,"div");
+        el(player,"a",labels[key]).href="#model/"+key+"/"+f.date;
+        el(player,"strong",left?t("Long","持有"):t("Cash","空仓"));
+        el(player,"span",f.shared?t("Past shared hits ","历史同场命中 ")+(left?f.leftHits:f.rightHits)+"/"+f.shared:t("No shared results yet","暂无同场赛果"));
+      }
+      const actions=el(hero,"div",null,"dl-head");
+      el(actions,"span",t("Settlement scheduled · ","预定结算 · ")+f.settlement);
+      el(actions,"a",t("Compare the pair →","四市场对照 →")).href="#duels/"+f.symbol+"/"+f.date+"/"+f.left+"/"+f.right;
+      el(hero,"p",t("Among opposing independent calls on the latest signal date, the most jointly settled rounds take priority. Ties rotate by date.",
+        "从最新信号日的独立模型分歧中，优先选历史共同结算场次最多的一组，并列时按日期轮换。"));
+    }else{
+      el(hero,"strong",t("No opposing independent calls on the latest signal date.","最新信号日暂无方向相反的独立模型判断。"));
+    }
+    el(home,"h3",t("Latest market signals","各市场最新信号"));
+    el(home,"p",t("Market dates differ. Counts include accepted independent decisions only. These are simulations.",
+      "各市场更新日期不同，仅统计有效的独立模型判断。以下均为模拟记录。"));
+    const grid=el(home,"div",null,"dh-grid");
+    for(const m of book.markets){
+      const card=el(grid,"section");
+      el(card,"b",markets[m.symbol][1]);
+      el(card,"time",m.date);
+      const n=m.longs.length+m.cash.length;
+      if(n){
+        const meter=el(card,"meter");
+        meter.max=n;meter.value=m.longs.length;
+        meter.setAttribute("aria-label",t("Long calls","持有判断"));
+        el(card,"span",t("Long ","持有 ")+m.longs.length+t(" · Cash "," · 空仓 ")+m.cash.length);
+      }else el(card,"span",t("No accepted calls","无有效判断"));
+      el(card,"a",t("Round →","回看 →")).href="#daily-results/"+m.symbol+"/"+m.date+"/";
+    }
+    const personal=el(home,"section",null,"dh-personal");
+    personal.dataset.privateLocal="";
+    const bar=el(personal,"div",null,"dl-head");
+    el(bar,"h3",t("Following","我的关注"));
+    const mark=el(bar,"button",t("Mark all as read","全部标为已读"));
+    mark.type="button";
+    const message=el(personal,"p");message.setAttribute("role","status");
+    const current=el(personal,"div",null,"dh-current");
+    const roster=el(personal,"details",null,"dh-roster");
+    el(roster,"summary",t("Choose models to follow","选择关注的模型"));
+    const choices=el(roster,"div");
+    function update(){
+      const keys=Object.keys(following);
+      current.replaceChildren();
+      let unread=0;
+      for(const key of keys){
+        const row=el(current,"section");
+        el(row,"a",labels[key]).href="#model/"+key;
+        const signals=el(row,"div",null,"dh-grid");
+        for(const m of book.markets){
+          const fresh=!!m.calls[key]&&m.date>(following[key][m.symbol]||"");
+          if(fresh)unread++;
+          const link=el(signals,"a",null,fresh?"dh-new":"");
+          link.href="#daily-results/"+m.symbol+"/"+m.date+"/"+key;
+          el(link,"b",markets[m.symbol][1]);
+          el(link,"span",(fresh?t("New · ","新 · "):"")+(m.calls[key]==="long"?t("Long","持有"):m.calls[key]==="cash"?t("Cash","空仓"):t("No call","无判断")));
+          el(link,"time",m.date);
+        }
+      }
+      mark.disabled=!unread;
+      message.textContent=(keys.length?unread+t(" unread model–market updates. "," 条未读模型动态。"):t("Follow a model to see its latest calls here. ","关注后可在此查看各模型最新判断。"))+
+        (memoryOnly?t("Storage unavailable. Changes last until reload.","存储不可用，本次更改仅保留到刷新前。"):t("Stored only in this browser.","仅保存在本浏览器。"));
+    }
+    mark.onclick=()=>{
+      loadFollows();
+      for(const record of Object.values(following))for(const m of book.markets){
+        if(!record[m.symbol]||record[m.symbol]<m.date)record[m.symbol]=m.date;
+      }
+      writeFollows();update();
+    };
+    roster.open=!Object.keys(following).length;
+    for(const key of Object.keys(labels)){
+      const item=el(choices,"div",null,"dl-head");
+      el(item,"a",labels[key]).href="#model/"+key;
+      followControl(item,key,book.markets,update);
+    }
+    update();root.scrollIntoView({block:"start"});
+  }
   function modelHome(snapshot){
     const [,key,stamp,...extra]=location.hash.split("/");
     const dates=globalThis.arenaPaired.signalDates(snapshot);
@@ -1640,6 +1783,14 @@
     player.onchange=date.onchange=()=>{location.hash="#model/"+player.value+(date.value?"/"+date.value:"");};
     const links=el(home,"div",null,"dm-links");
     el(links,"a",t("Direction rankings","方向命中榜")).href="#standings/all/5/own/"+book.cutoff;
+    if(globalThis.arenaPaired?.leagueHome){
+      loadFollows();
+      const note=el(home,"p",null,"dh-note");
+      note.setAttribute("role","status");
+      const hint=()=>{note.textContent=memoryOnly?t("Following until reload only.","存储不可用，仅保留到刷新前。"):t("Follow updates in this browser only.","关注状态仅保存在本浏览器。");};
+      followControl(links,key,globalThis.arenaPaired.leagueHome(snapshot,globalThis.arenaInsights).markets,hint);
+      el(links,"a",t("My league →","我的赛事中心 →")).href="#league";
+    }
     el(links,"a",t("Bookmark latest","收藏最新档案")).href="#model/"+key;
     el(links,"a",t("Dated link · ","固定日期链接 · ")+book.cutoff).href="#model/"+key+"/"+book.cutoff;
     const graded=rows=>rows.filter(r=>r.outcome==="hit"||r.outcome==="miss");
@@ -1752,6 +1903,9 @@
     root.scrollIntoView({block:"start"});
   }
   function openRound(snapshot) {
+    if(location.hash==="#league"&&globalThis.arenaPaired?.leagueHome){
+      leagueHome(snapshot);return true;
+    }
     if((location.hash==="#weekly"||location.hash.startsWith("#weekly/"))&&globalThis.arenaPaired?.weekReview){
       weekHome(snapshot);return true;
     }
