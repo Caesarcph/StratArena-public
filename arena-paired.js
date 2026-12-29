@@ -257,6 +257,47 @@
     return {...current,market,minimum,shared,cutoff,previous,comparable,steps};
   };
 
+  // Replay the existing virtual accounts once, all on the same market calendar.
+  arenaPaired.returnBoard=function(snapshot,symbol,cutoff,minimum,math){
+    if(!venues.includes(symbol)||!day(cutoff)||![1,3,5,10,20].includes(minimum))
+      throw Error("Invalid account filters");
+    const data=symbol==="BTC-USD"?snapshot:snapshot.markets?.[symbol];
+    if(data?.symbol!==symbol||!Array.isArray(data.rounds)||!day(data.date))return null;
+    const index=data.rounds.findLastIndex(r=>day(r?.date)&&r.date<=cutoff&&r.date<=data.date);
+    if(index<0)return null;
+    const {start,accounts}=math.fundWindow(data,index);
+    const base=accounts.find(a=>a.key==="passive");
+    if(!base)return null;
+    const dates=base.history.map(r=>r.date);
+    const byKey=new Map(accounts.map(a=>[a.key,a]));
+    function summarize(account){
+      let peak=100000;
+      const underwater=account.nav.map(value=>{
+        peak=Math.max(peak,value);
+        return value/peak-1;
+      });
+      return {key:account.key,nav:account.nav,underwater,net:account.net,drawdown:account.drawdown,
+        changes:account.changes,hits:account.hits,settled:account.settled,rank:null,
+        calls:account.history.filter(r=>r.action).length,excess:account.net-base.net};
+    }
+    const rows=[...independent,"desk"].map(k=>byKey.get(k)).filter(Boolean).map(summarize);
+    // Compare at the precision of the published unit NAV, independent of currency formatting.
+    const units=r=>Math.round((1+r.net)*1e10);
+    rows.sort((a,b)=>Number(b.settled>=minimum)-Number(a.settled>=minimum)||
+      (a.settled>=minimum?units(b)-units(a):b.settled-a.settled)||a.key.localeCompare(b.key));
+    rows.forEach((r,i)=>{
+      if(r.settled>=minimum)r.rank=i&&units(rows[i-1])===units(r)?rows[i-1].rank:i+1;
+    });
+    return {symbol,dates,start,minimum,rows,base:summarize(base)};
+  };
+
+  arenaPaired.returnCsv=function(book){
+    const all=[book.base,...book.rows];
+    const lines=[["market","close","minimum",...all.flatMap(r=>[r.key+"_usd",r.key+"_drawdown"])].join(",")];
+    book.dates.forEach((d,i)=>lines.push([book.symbol,d,book.minimum,...all.flatMap(r=>[r.nav[i].toFixed(6),r.underwater[i].toFixed(10)])].join(",")));
+    return lines.join("\r\n")+"\r\n";
+  };
+
   arenaPaired.standingsCsv=function(book){
     const lines=["model,market,minimum,shared_only,cutoff,lookback_signals,prior_date,comparable,rank,prior_rank,rank_gain,hit_rate_change_pp,hits,scored,available,pending,absent,not_entered,unresolved,"+
       venues.map(s=>s+"_hits,"+s+"_scored").join(",")];

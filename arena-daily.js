@@ -926,6 +926,7 @@
       el(intro,"a",t("Daily challenge →","每日精选挑战 →"),"dl-featured").href="#daily-pick";
     }
     el(intro,"a",t("Play against AI ↓","挑战 AI ↓")).href="#my-challenge";
+    if(globalThis.arenaPaired?.returnBoard)el(intro,"a",t("Model returns →","模拟收益榜 →"),"dv-enter").href="#returns/"+symbol+"/latest/1";
     if(globalThis.arenaPaired?.standings)el(intro,"a",t("Direction rankings →","方向命中榜 →"),"ds-enter").href="#standings";
     if(globalThis.arenaPaired?.modelArchive)el(intro,"a",t("Model profiles →","模型主页 →"),"dm-enter").href="#model/kronos";
     const compareCalls=el(intro,"a",t("Attendance ↓","出勤对照 ↓"));
@@ -1192,6 +1193,136 @@
     el(panel,"a",fresh?t("Play today’s pick →","挑战今日精选 →"):t("Try another matchup →","换组题再挑战 →")).href=next.hash;
   }
 
+  function returnHome(snapshot){
+    const api=globalThis.arenaPaired;
+    const days=api.signalDates(snapshot);
+    const parts=location.hash.split("/");
+    const [,symbol="BTC-USD",stamp="latest",minimum="1"]=parts;
+    const cutoff=stamp==="latest"?days[0]:stamp;
+    if(![1,4].includes(parts.length)||!Object.hasOwn(markets,symbol)||!days.includes(cutoff)||!["1","3","5","10","20"].includes(minimum)){
+      render(snapshot);
+      el(root,"p",t("Invalid return board link.","收益榜链接无效。"),"dr-gap");
+      root.scrollIntoView();
+      return;
+    }
+    stopPractice?.();root.replaceChildren();
+    const board=el(root,"section",null,"dm-home dv-board");
+    const head=el(board,"div",null,"dl-head");
+    el(head,"small",t("PAPER LEAGUE · ","模拟赛 · ")+markets[symbol][1]);
+    el(head,"a",t("← All decisions","← 返回每日决策")).href="#decision-center";
+    el(board,"h2",t("Model returns and drawdowns","模型模拟收益与回撤"));
+    function select(parent,title,options,value){
+      const field=el(el(parent,"label",title),"select");
+      for(const [id,label] of options)field.add(new Option(label,id));
+      field.value=value;
+      return field;
+    }
+    const filters=el(board,"div",null,"dm-fields");
+    const market=select(filters,t("Market","市场"),Object.entries(markets).map(([k,v])=>[k,v[1]]),symbol);
+    const date=select(filters,t("Through signal day","截至信号日"),[["latest",t("Latest","最新")],...days.map(d=>[d,d])],stamp);
+    const floor=select(filters,t("Min. settled calls","最少结算场次"),[1,3,5,10,20].map(n=>[n,n]),minimum);
+    filters.onchange=()=>{location.hash="#returns/"+market.value+"/"+date.value+"/"+floor.value;};
+    const book=api.returnBoard(snapshot,symbol,cutoff,Number(minimum),globalThis.arenaInsights);
+    if(!book){
+      el(board,"p",t("No complete replay by this date. Try a different date or market.","截至该日没有完整回放，请更换日期或市场。"),"dr-gap");
+      root.scrollIntoView();return;
+    }
+    const {rows,dates,base}=book;
+    const active=rows.filter(r=>r.settled);
+    const title=r=>r===base?t("Hold","持有基准"):labels[r.key];
+    const usd=v=>"$"+v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+    const subtitle=el(board,"div",null,"ds-status");
+    el(subtitle,"strong",dates[0]+" → "+dates.at(-1));
+    el(subtitle,"span",t("Hold benchmark ","持有基准 ")+pct(base.net));
+    if(book.start)el(board,"p",t("Replay restarted after a gap. Results cover only the continuous window above.","信号中断后重新起算，仅覆盖上方连续区间。"),"dr-gap");
+    el(board,"p",t("Each account starts with $100,000. Signals execute at the next close. Each position change costs 0.10%. Missing decisions target cash. Results include fees but no forced final sale. Short samples can distort ranks.",
+      "每个账户从 10 万美元起步，下一收盘执行，每次换仓扣 0.10%。缺席时目标为空仓。收益已扣费，期末不强制平仓。短期排名容易波动。"));
+    if(active.length&&dates.length>1){
+      const inputs=el(board,"div",null,"dm-fields");
+      const options=active.map(r=>[r.key,title(r)]);
+      const left=select(inputs,t("First model","模型甲"),options,active[0].key);
+      const right=select(inputs,t("Second model","模型乙"),[["",t("None","不对比")],...options],active[1]?.key||"");
+      const metric=select(inputs,t("Chart","图表"),[["nav",t("Balance · USD","余额 · 美元")],["underwater",t("Drawdown","回撤")]],"nav");
+      const chart=el(board,"div",null,"dv-chart");
+      const overlap=el(board,"p",null,"dv-overlap");
+      const cursor=el(board,"input",null,"dv-cursor");
+      cursor.type="range";cursor.min="0";cursor.max=String(dates.length-1);cursor.value=cursor.max;
+      cursor.setAttribute("aria-label",t("Inspect closing date","查看收盘日期"));
+      const readout=el(board,"div",null,"dv-readout");
+      readout.setAttribute("aria-live","polite");
+      let selected=left.value;
+      function draw(){
+        if(right.value===left.value)right.value=selected!==left.value?selected:"";
+        selected=left.value;
+        chart.replaceChildren();
+        const series=[active.find(r=>r.key===left.value),active.find(r=>r.key===right.value),base].filter(Boolean);
+        const isNav=metric.value==="nav";
+        const format=isNav?usd:pct;
+        const values=series.map(r=>r[metric.value]);
+        const identical=values.some((a,i)=>values.slice(i+1).some(b=>a.every((v,k)=>v===b[k])));
+        overlap.hidden=!identical;
+        overlap.textContent=identical?t("Some curves coincide. Use the slider to compare exact values.","部分曲线重合，可拖动滑块核对各账户数值。"):"";
+        const low=Math.min(...values.map(a=>Math.min(...a))),high=Math.max(...values.map(a=>Math.max(...a)));
+        const x=i=>10+580*i/(dates.length-1);
+        const y=v=>high===low?85:156-142*(v-low)/(high-low);
+        function shape(tag,attrs){
+          const item=document.createElementNS("http://www.w3.org/2000/svg",tag);
+          for(const [k,v] of Object.entries(attrs))item.setAttribute(k,v);
+          return item;
+        }
+        const svg=shape("svg",{viewBox:"0 0 600 170",preserveAspectRatio:"none","aria-hidden":true});
+        const colors=["#89ebcf","#ffcf87","#91bafe"];
+        const lines=series.map((r,i)=>{
+          const path=shape("polyline",{fill:"none",stroke:colors[r===base?2:i],"stroke-width":r===base?2:3,
+            "stroke-dasharray":r===base?"4 5":i?"10 4":"none","vector-effect":"non-scaling-stroke",
+            points:values[i].map((v,j)=>x(j)+","+y(v)).join(" ")});
+          svg.append(path);
+          return path;
+        });
+        const marker=shape("line",{y1:0,y2:170,stroke:"#fff","stroke-opacity":.65,"stroke-width":2});
+        svg.append(marker);
+        const bounds=el(chart,"div");
+        el(bounds,"span",format(high));el(bounds,"span",format(low));
+        chart.append(svg,cursor);
+        function inspect(){
+          const i=Number(cursor.value);
+          marker.setAttribute("x1",x(i));marker.setAttribute("x2",x(i));
+          cursor.setAttribute("aria-valuetext",dates[i]);
+          readout.replaceChildren();el(readout,"b",dates[i]);
+          series.forEach((r,j)=>el(readout,"span",(r===base?"┄ ":j?"╍ ":"━ ")+title(r)+" "+format(values[j][i])).style.color=lines[j].getAttribute("stroke"));
+        }
+        cursor.oninput=inspect;inspect();
+      }
+      inputs.onchange=draw;draw();
+    }
+    const tools=el(board,"div",null,"dm-links");
+    const save=el(tools,"button",t("Export all curves · CSV","导出全部曲线 CSV"));
+    save.type="button";
+    save.onclick=()=>{
+      const a=document.createElement("a");
+      a.download="QA-returns-"+symbol.replace("=","_")+"-"+dates.at(-1)+".csv";
+      a.href=URL.createObjectURL(new Blob([api.returnCsv(book)],{type:"text/csv;charset=utf-8"}));
+      a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+    };
+    el(tools,"a",t("Direction rankings →","方向命中榜 →")).href="#standings/"+symbol+"/"+minimum+"/own/"+dates.at(-1);
+    el(tools,"a",t("Dated link","固定日期链接")).href="#returns/"+symbol+"/"+dates.at(-1)+"/"+minimum;
+    el(board,"h3",t("Ranked by net return","按扣费后收益排名"));
+    if(!rows.some(r=>r.rank))el(board,"p",t("No participant meets the settlement minimum.","目前无人达到最低结算场次。"));
+    for(const r of rows){
+      const row=el(board,"article");
+      row.dataset.model=r.key;
+      const who=el(row,"div");
+      el(who,"strong",r.rank?"#"+r.rank:"—");
+      el(who,"a",title(r)).href="#model/"+r.key+"/"+dates.at(-1);
+      const cell=(label,value)=>{const item=el(row,"div");el(item,"small",label);el(item,"b",value);};
+      cell(t("Net return","净收益"),pct(r.net));
+      cell(t("Max DD","最大回撤"),pct(r.drawdown));
+      cell(t("Balance","模拟余额"),usd(r.nav.at(-1)));
+      cell(t("Settled / calls","结算 / 判断"),r.settled+" / "+r.calls);
+      cell(t("Changes","换仓"),r.changes);
+    }
+    root.scrollIntoView({block:"start"});
+  }
   function standingsHome(snapshot){
     const api=globalThis.arenaPaired;
     const dates=api.signalDates(snapshot);
@@ -1238,6 +1369,7 @@
       "每个市场的每次信号算一场，各模型样本可能不同。切换到「仅共同场次」可按同一批记录对比。"));
     const actions=el(home,"div",null,"dm-links");
     el(actions,"a",t("Link to this date","固定日期链接")).href=url(cutoff);
+    el(actions,"a",t("Model returns →","模拟收益榜 →")).href="#returns/"+(symbol==="all"?"BTC-USD":symbol)+"/"+cutoff+"/"+min;
     if(book.previous)el(actions,"a",t("Open earlier table","查看对照日榜单")).href=url(book.previous);
     const save=el(actions,"button",t("Export CSV","导出 CSV"));
     save.type="button";
@@ -1413,6 +1545,9 @@
     root.scrollIntoView({block:"start"});
   }
   function openRound(snapshot) {
+    if((location.hash==="#returns"||location.hash.startsWith("#returns/"))&&globalThis.arenaPaired?.returnBoard){
+      returnHome(snapshot);return true;
+    }
     if((location.hash==="#standings"||location.hash.startsWith("#standings/"))&&globalThis.arenaPaired?.standings){
       standingsHome(snapshot);return true;
     }
