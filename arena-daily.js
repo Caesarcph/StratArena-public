@@ -932,6 +932,7 @@
     el(intro, "a", t("Play against AI ↓","挑战 AI ↓")).href="#my-challenge";
     if(globalThis.arenaPaired?.returnBoard)el(intro,"a",t("Model returns →","模拟收益榜 →"),"dv-enter").href="#returns/"+symbol+"/latest/1";
     if(globalThis.arenaPaired?.standings)el(intro,"a",t("Direction rankings →","方向命中榜 →"),"ds-enter").href="#standings";
+    if(globalThis.arenaPaired?.pulse)el(intro,"a",t("Daily recap →","赛事日报 →"),"dq-enter").href="#pulse";
     if(globalThis.arenaPaired?.weekReview)el(intro,"a",t("Weekly recap →","每周回顾 →"),"dw-enter").href="#weekly";
     if(globalThis.arenaPaired?.modelArchive)el(intro,"a",t("Model profiles →","模型主页 →"),"dm-enter").href="#model/kronos";
     const compareCalls=el(intro,"a",t("Attendance ↓","出勤对照 ↓"));
@@ -1658,6 +1659,97 @@
       writeFollows();show();changed();
     };
   }
+  function pulseHome(snapshot){
+    const api=globalThis.arenaPaired,days=api.signalDates(snapshot);
+    const [,stamp,...rest]=location.hash.split("/");
+    const cutoff=stamp===undefined?days[0]:stamp;
+    if(rest.length||!days.includes(cutoff)){
+      render(snapshot);
+      el(root,"p",t("No edition for this signal date.","该信号日暂无赛事日报。"),"dr-gap");
+      root.scrollIntoView();return;
+    }
+    stopPractice?.();root.replaceChildren();
+    const report=api.pulse(snapshot,cutoff,globalThis.arenaInsights);
+    const page=el(root,"section",null,"dm-home dq-pulse");
+    const top=el(page,"div",null,"dl-head");
+    el(top,"small",t("PAPER LEAGUE · DAILY RECAP","模拟赛 · 赛事日报"));
+    el(top,"a",t("← League hub","← 赛事中心")).href="#league";
+    const header=el(page,"div",null,"dl-head");
+    el(header,"h2",t("What changed · ","赛事看点 · ")+cutoff);
+    const date=el(el(header,"label",t("Signal day ","信号日 ")),"select");
+    for(const d of days)date.add(new Option(d,d));
+    date.value=cutoff;
+    date.onchange=()=>{location.hash="#pulse/"+date.value;};
+    const menus=el(page,"div",null,"dm-links");
+    if(report.previous)el(menus,"a",t("Previous edition","上一期")).href="#pulse/"+report.previous;
+    el(menus,"a",t("Latest","最新一期")).href="#pulse";
+    el(menus,"a",t("Dated link","固定日期链接")).href="#pulse/"+cutoff;
+    el(menus,"a",t("Weekly recap","每周回顾")).href="#weekly/"+cutoff+"/kronos";
+    const save=el(menus,"button",t("Signals CSV","导出信号 CSV"));
+    save.type="button";
+    save.onclick=()=>{
+      const a=document.createElement("a");
+      a.download="QA-pulse-"+cutoff+".csv";
+      a.href=URL.createObjectURL(new Blob([api.pulseCsv(report)],{type:"text/csv;charset=utf-8"}));
+      a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+    };
+    const direction={long:t("Long","持有"),cash:t("Cash","空仓"),none:t("No calls","无判断"),tie:t("Split","平票")};
+    const stats=el(page,"div",null,"dm-stats");
+    for(const [title,value] of [[t("Markets updated","更新市场"),report.markets.filter(m=>m.current).length+"/"+report.markets.length],
+      [t("Model flips","判断转向"),report.changes.length],[t("Rank changes","名次变化"),report.movers.length],
+      [t("Settled / due","结算 / 到期"),report.settlements.filter(r=>r.move!==null).length+"/"+report.settlements.length]]){
+      const cell=el(stats,"div");el(cell,"span",title);el(cell,"strong",value);
+    }
+    el(page,"p",t("One vote per accepted independent model. QA Desk is shown separately. Only adjacent market sessions count as flips. Older market snapshots retain their own dates.",
+      "仅统计独立模型的有效投票，QA Desk 单列。转向只比较相邻交易日，较早的市场记录保留原日期。"));
+    const grid=el(page,"div",null,"dm-grid");
+    for(const m of report.markets){
+      const card=el(grid,"section");
+      const h=el(card,"div",null,"dl-head");
+      el(h,"b",markets[m.symbol][1]);el(h,"time",(m.current?"":t("Last signal ","上次信号 "))+m.date);
+      el(card,"strong",(m.previous&&m.previous!==m.direction?direction[m.previous]+" → ":"")+direction[m.direction]);
+      el(card,"p",direction.long+" "+m.long+" · "+direction.cash+" "+m.cash+" · QA Desk "+(direction[m.desk]||"—"));
+      if(m.missing.length)el(card,"p",t("No valid call · ","无有效判断 · ")+m.missing.map(k=>labels[k]).join(" / "),"dq-absent");
+      if(m.opposite)el(card,"b",t("Team opposes the majority","团队与多数独立模型方向相反"));
+      const flips=report.changes.filter(r=>r.symbol===m.symbol);
+      if(!m.current)el(card,"p",t("No new signal on this date.","本期无新信号。"));
+      else if(!flips.length)el(card,"p",t("No confirmed flips.","没有可确认的转向。"));
+      for(const r of flips){
+        const line=el(card,"div",null,"dl-head");
+        el(line,"a",labels[r.key]).href="#model/"+r.key+"/"+cutoff;
+        el(line,"span",direction[r.from]+" → "+direction[r.to]);
+      }
+      el(card,"a",t("Review round →","回看该场 →")).href="#daily-results/"+m.symbol+"/"+m.date+"/";
+    }
+    function line(parent,label,value,url){
+      const row=el(parent,"div",null,"dq-row");
+      el(row,"a",label).href=url;el(row,"span",value);
+    }
+    const ranks=el(page,"section",null,"dq-ranks");
+    el(ranks,"h3",t("Direction rank changes","方向命中榜异动"));
+    el(ranks,"p",report.previous?t("Since "+report.previous+" · At least 5 settlements across markets. Samples differ. Entry of new models can change ranks.",
+      "对比 "+report.previous+" · 各自至少结算 5 场。不同模型样本量可能不同，新模型上榜也会影响名次。"):t("First edition","首期记录"));
+    for(const r of report.movers)line(ranks,labels[r.key],
+      (r.newRank?t("New","新上榜"):"#"+r.prior)+" → #"+r.rank+" · "+t("Hits ","命中 ")+r.hits+"/"+r.count,
+      "#model/"+r.key+"/"+cutoff);
+    if(!report.movers.length)el(ranks,"p",t("No qualifying rank changes.","暂无符合条件的排名变化。"));
+    el(ranks,"a",t("View full table →","完整排名 →")).href="#standings/all/5/own/"+cutoff;
+    for(const [which,title] of [["settlements",t("Due this edition","本期到期")],["released",t("Earlier results now available","本期可查的往期结算")],
+      ["overdue",t("Past due without data","往期待更新")],["upcoming",t("Next settlements","待结算日程")]]){
+      if(!report[which].length&&["overdue","released"].includes(which))continue;
+      const block=el(page,"section",null,"dq-"+which);
+      el(block,"h3",title);
+      for(const r of report[which]){
+        const value=which==="upcoming"?r.due+" · "+r.calls+t(" calls"," 个判断"):
+          (which==="settlements"?"":r.due+" · ")+(r.move===null?t("Awaiting market data","等待行情"):pct(r.move)+" · "+t("Hits ","命中 ")+(r.calls?r.hits+"/"+r.calls:"—"));
+        line(block,markets[r.symbol][1]+" · "+r.signal,value,"#daily-results/"+r.symbol+"/"+r.signal+"/");
+      }
+      if(!report[which].length)el(block,"p",t("No rounds scheduled.","暂无安排。"));
+    }
+    el(page,"p",t("Dates beside tickers are signal dates. Moves are underlying returns before costs. Round links open the latest published results.",
+      "品种旁为信号日期，涨跌为标的扣费前变动。场次链接展示最新已公布结果。"));
+    root.scrollIntoView({block:"start"});
+  }
   function leagueHome(snapshot){
     const book=globalThis.arenaPaired.leagueHome(snapshot,globalThis.arenaInsights);
     stopPractice?.();root.replaceChildren();loadFollows();
@@ -1667,6 +1759,7 @@
     el(head,"a",t("All decisions →","全部决策 →")).href="#decision-center";
     el(home,"h2",t("AI league hub","AI 赛事中心"));
     const nav=el(home,"nav",null,"dm-links");
+    if(globalThis.arenaPaired?.pulse)el(nav,"a",t("Daily recap","赛事日报")).href="#pulse";
     if(globalThis.arenaChallenge?.resolveFriend)el(nav,"a",t("Challenge a friend","好友对战")).href="#friends";
     if(globalThis.arenaChallenge?.personalSeason)el(nav,"a",t("My season","我的赛季")).href="#my-season";
     for(const [url,text] of [["#weekly",t("Weekly recap","每周回顾")],["#standings",t("Direction ranks","方向命中榜")],
@@ -2066,6 +2159,9 @@
     root.scrollIntoView({block:"start"});
   }
   function openRound(snapshot) {
+    if((location.hash==="#pulse"||location.hash.startsWith("#pulse/"))&&globalThis.arenaPaired?.pulse){
+      pulseHome(snapshot);return true;
+    }
     if(location.hash==="#friends"&&globalThis.arenaChallenge?.resolveFriend){
       friendLobby(snapshot);return true;
     }

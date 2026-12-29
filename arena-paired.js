@@ -381,6 +381,52 @@
     return lines.join("\r\n")+"\r\n";
   };
 
+  // An edition is keyed by a published signal day, never by the viewer's clock.
+  arenaPaired.pulse=function(snapshot,cutoff,math){
+    const ranks=arenaPaired.standings(snapshot,cutoff,"all",5,false,math);
+    const markets=[],settlements=[],changes=[],upcoming=[],overdue=[],released=[];
+    for(const symbol of venues){
+      const data=symbol==="BTC-USD"?snapshot:snapshot.markets?.[symbol];
+      if(!Array.isArray(data?.rounds)||data.symbol!==symbol||!day(data.date))continue;
+      const index=data.rounds.findLastIndex(r=>day(r.date)&&r.date<=cutoff&&r.date<=data.date);
+      if(index<0)continue;
+      const row=data.rounds[index],current=row.date===cutoff;
+      const rounds=data.rounds.slice(0,index+1);
+      const ledger=math.roundResults({date:row.date,rounds});
+      if(ledger.length!==rounds.length)continue;
+      const votes=math.consensus(data,index);
+      const previous=index>0&&data.rounds[index-1].execution===row.date?math.consensus(data,index-1):null;
+      const desk=action(row.entries.desk);
+      const opposite=current&&!!desk&&["long","cash"].includes(votes.direction)&&desk!==votes.direction;
+      markets.push({symbol,date:row.date,current,long:votes.long,cash:votes.cash,total:votes.total,
+        direction:votes.direction,previous:current?previous?.direction||null:null,desk,opposite,
+        missing:votes.missing.filter(k=>independent.includes(k))});
+      if(current)for(const f of votes.flips)if(independent.includes(f.key))changes.push({...f,symbol});
+      for(const r of ledger){
+        const result={symbol,signal:r.date,due:r.settlement,move:r.move,hits:r.correct,calls:r.total};
+        if(r.settlement===cutoff)settlements.push(result);
+        else if(r.settlement<cutoff){
+          if(r.move===null)overdue.push(result);
+          else if(current&&r.settlement>(rounds[index-1]?.date||""))released.push(result);
+        }
+        if(r.settlement>cutoff&&r.total)upcoming.push({symbol,signal:r.date,due:r.settlement,calls:r.total});
+      }
+    }
+    upcoming.sort((a,b)=>a.due.localeCompare(b.due)||a.symbol.localeCompare(b.symbol));
+    const movers=ranks.lines.filter(r=>r.change||r.newRank);
+    return {cutoff,previous:ranks.previous,markets,settlements,changes,upcoming,movers,overdue,released};
+  };
+
+  arenaPaired.pulseCsv=function(report){
+    const lines=["cutoff,market,signal,current,independent_long,independent_cash,direction,previous_direction,desk,desk_opposes,flips,missing_models"];
+    for(const m of report.markets){
+      const flips=report.changes.filter(r=>r.symbol===m.symbol).map(r=>r.key+"_"+r.from+"_to_"+r.to).join("|");
+      lines.push([report.cutoff,m.symbol,m.date,Number(m.current),m.long,m.cash,m.direction,m.previous,m.desk,
+        m.current&&m.desk&&["long","cash"].includes(m.direction)?Number(m.opposite):null,flips,m.missing.join("|")].join(","));
+    }
+    return lines.join("\r\n")+"\r\n";
+  };
+
   arenaPaired.standingsCsv=function(book){
     const lines=["model,market,minimum,shared_only,cutoff,lookback_signals,prior_date,comparable,rank,prior_rank,rank_gain,hit_rate_change_pp,hits,scored,available,pending,absent,not_entered,unresolved,"+
       venues.map(s=>s+"_hits,"+s+"_scored").join(",")];
