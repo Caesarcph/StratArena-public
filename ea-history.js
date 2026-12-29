@@ -60,6 +60,50 @@
       alert:reasons.length>0,passed,missing,consistent:passed===periods};
   }
 
+  function crossScreen(source,limits,{minimum=2,required="",full=false,quiet=false}={}){
+    if(![1,2,3,4].includes(minimum)||(required&&!symbols.includes(required)))throw Error("Invalid market filter");
+    const ids=new Map();
+    for(const symbol of symbols){
+      for(const row of source.get(symbol)){
+        if(!ids.has(row.id))ids.set(row.id,new Map());
+        ids.get(row.id).set(symbol,row);
+      }
+    }
+    const matches=[];
+    for(const [id,records] of ids){
+      const cells=symbols.map(symbol=>{
+        const row=records.get(symbol);
+        if(!row)return {symbol,status:"absent"};
+        const test=reviewRuns(row,limits);
+        const entries=row.entries.slice(0,test.periods);
+        const status=test.missing?"missing":!test.consistent?"failed":quiet&&test.alert?"excluded":"pass";
+        const issues=[];
+        if(entries.some(e=>e.result&&e.result.pnl<=0))issues.push("return");
+        if(entries.some(e=>e.result&&e.result.dd>test.cap))issues.push("drawdown");
+        if(entries.some(e=>e.result&&e.result.trades<test.trades))issues.push("trades");
+        return {symbol,status,test,issues};
+      });
+      const passed=cells.filter(c=>c.status==="pass");
+      if(passed.length<minimum||required&&!passed.some(c=>c.symbol===required))continue;
+      if(full&&cells.some(c=>!c.test||c.test.missing))continue;
+      matches.push({id,count:passed.length,cells});
+    }
+    matches.sort((a,b)=>b.count-a.count||Number(a.id.slice(3))-Number(b.id.slice(3)));
+    return {matches,total:ids.size,minimum,required,full,quiet};
+  }
+
+  function exportCross({matches,minimum,required,full,quiet}){
+    const lines=["ea_id,passing_markets,market,status,issues,passing_runs,missing_runs,latest_alert,runs,dd_cap_pct,min_trades,drop_pp,rise_pp,min_markets,required_market,require_full,exclude_alerts"];
+    for(const {id,count,cells} of matches){
+      const {periods,cap,trades,drop,rise}=cells.find(c=>c.test).test;
+      for(const {symbol,status,test,issues} of cells){
+        lines.push([id,count,symbol,status,issues?.join("|"),test?.passed,test?.missing??periods,
+          test?.comparable?test.alert:"",periods,cap,trades,drop,rise,minimum,required,full,quiet].join(","));
+      }
+    }
+    return lines.join("\r\n");
+  }
+
   function screen(rows,mode,limits){
     return rows.filter(r=>{
       if(mode==="alert")return reviewRuns(r,limits).alert;
@@ -121,7 +165,7 @@
   }
 
   if(typeof module==="object"&&module.exports){
-    module.exports={historyRows,reviewRuns,screen,exportRows,compareHistory,exportComparison,exportScreen};
+    module.exports={crossScreen,exportCross,historyRows,reviewRuns,screen,exportRows,compareHistory,exportComparison,exportScreen};
     return;
   }
   const host=document.getElementById("ea-history");
@@ -283,6 +327,46 @@
         item.top+"/"+item.listed,item.worst.toFixed(2)+"%"])add(tr,"td",value);
     }
   }
+  const cross=field("cross");
+  function showCross(){
+    if(!cross)return;
+    const result=crossScreen(source,limits(),{minimum:Number(field("minimum").value),
+      required:field("required").value,full:field("full").checked,quiet:field("quiet").checked});
+    const count=result.matches.length;
+    cross.querySelector("summary").textContent=t("Cross-market screen","跨市场持续达标筛选")+" · "+count+" / "+result.total;
+    const board=field("matrix");
+    board.replaceChildren();
+    field("cross-save").disabled=!count;
+    field("cross-save").onclick=()=>download("QA-cross-market",exportCross(result));
+    if(!count)add(board,"p",t("No EA meets all selected conditions.","没有 EA 同时满足所选条件。"));
+    const labels={return:t("Nonpositive","未盈利"),drawdown:t("DD over cap","回撤超限"),trades:t("Few trades","笔数不足")};
+    for(const {id,cells,count} of result.matches){
+      const row=add(board,"div","","eah-cross-row");
+      add(row,"strong",id+" · "+count+"/4");
+      for(const {symbol,status,test,issues} of cells){
+        const cell=add(row,test?"button":"span",symbol);
+        cell.className=status==="absent"?"eah-unlisted":"eah-"+status;
+        const reason=status==="absent"?t("Unlisted","未入榜"):status==="missing"?t("Missing ","缺期 ")+test.missing:
+          status==="excluded"?t("Excluded","已排除"):status==="pass"?t("Pass","达标"):issues.map(k=>labels[k]).join(" / ");
+        add(cell,"small",reason+(test?.alert?t(" · Review"," · 复查"):""));
+        if(!test)continue;
+        cell.type="button";
+        cell.setAttribute("aria-label",id+" "+symbol+" "+cell.lastChild.textContent);
+        cell.onclick=()=>{
+          market.value=symbol;
+          mode.value="all";
+          other.value="";
+          cross.open=false;
+          all.open=false;
+          refresh();
+          ea.value=id;
+          draw();
+          ea.focus({preventScroll:true});
+          host.scrollIntoView({block:"start"});
+        };
+      }
+    }
+  }
   function refresh(){
     const previous=ea.value;
     const rows=source.get(market.value);
@@ -299,6 +383,7 @@
     ea.replaceChildren(...filtered.map(r=>new Option(r.id,r.id)));
     if(filtered.some(r=>r.id===previous))ea.value=previous;
     showMatches();
+    showCross();
     draw();
   }
   try{
@@ -308,8 +393,14 @@
     function resetLimits(){
       for(const [key,value] of Object.entries({drop:5,rise:5,periods:Math.min(3,runs.length),cap:20,trades:30}))
         field(key).value=String(value);
+      if(cross){
+        field("minimum").value="2";
+        field("required").value="";
+        field("full").checked=field("quiet").checked=false;
+      }
       refresh();
     }
+    if(cross)cross.onchange=showCross;
     field("reset").onclick=resetLimits;
     for(const input of field("limits").querySelectorAll("select"))input.onchange=refresh;
     market.onchange=mode.onchange=refresh;
@@ -318,6 +409,10 @@
     host.hidden=false;
     const link=document.querySelector('a[href="#ea-history"]');
     if(link)link.hidden=false;
+    if(cross&&location.hash==="#eah-cross"){
+      cross.open=true;
+      cross.scrollIntoView({block:"start"});
+    }
     if(location.hash==="#ea-history")host.scrollIntoView({block:"start"});
   }catch{host.hidden=true;}
 })(globalThis);
