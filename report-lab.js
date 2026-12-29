@@ -1,5 +1,20 @@
 (() => {
   "use strict";
+  // Match the input ledger's eight decimal places before multiplying by the close count.
+  function costPreview(net,best,count,raw){
+    if(!Number.isFinite(net)||!Number.isFinite(best)||best<0||!Number.isSafeInteger(count)||count<1||
+       typeof raw!=="string"||!/^(?:\d{1,9}(?:[.,]\d{1,8})?|[.,]\d{1,8})$/.test(raw.trim()))return null;
+    const [whole,part=""]=raw.trim().replace(",",".").split(".");
+    const cost=BigInt((whole||"0")+part.padEnd(8,"0"));
+    const units=value=>BigInt(value.toFixed(8).replace(".",""));
+    const cash=value=>Number(value)/1e8;
+    const extra=cost*BigInt(count),before=units(net),without=before-units(best);
+    return {extra:cash(extra),after:cash(before-extra),afterWithout:best?cash(without-extra):null,
+      perClose:net/count,withoutPerClose:best?cash(without)/count:null};
+  }
+  if(typeof module==="object"&&module.exports&&typeof document==="undefined"){
+    module.exports={costPreview};return;
+  }
   const zh = document.documentElement.lang === "zh-CN";
   const t = (en,cn) => zh ? cn : en;
   const $ = id => document.getElementById("tr-" + id);
@@ -158,9 +173,61 @@
       t("Observed equity " + pct(100 * x.equityDrawdown) + ".", "已观测净值回撤 " + pct(100 * x.equityDrawdown) + "。");
     line(t("Drawdown","回撤"), t("Balance ", "余额回撤 ") +
       pct(x.balanceDrawdown == null ? null : 100 * x.balanceDrawdown) + " · " + dd);
+    feeCheck(box,x,best);
     return without;
   }
 
+  function feeCheck(box,x,best){
+    const panel=append(box,"section","","tr-cost-check");
+    panel.setAttribute("data-private-local","");
+    append(panel,"h3",t("How much extra cost can these trades absorb?","每笔多付多少会耗尽利润？"));
+    const margin=costPreview(x.net,best,x.count,"0");
+    const amount=n=>n==null?"—":n!==0&&Math.abs(n)<.0001?fmt(n):n.toLocaleString(zh?"zh-CN":"en-US",{maximumFractionDigits:8});
+    const context=margin.perClose>0?
+      t("Break-even extra cost per close ≈ ","每笔平仓的额外成本达到约 ")+amount(margin.perClose)+t("."," 时，净利润归零。"):
+      margin.perClose<0?t("Already below zero. The average shortfall per close is ","当前已亏损，平均每笔差额为 ")+amount(-margin.perClose)+t(".","。"):
+        t("At break-even before any extra charges.","追加成本前已经持平。");
+    const reduced=margin.withoutPerClose>0?t(" With the best win set to zero, the limit falls to ≈ "," 最大盈利归零后，临界值降至约 ")+amount(margin.withoutPerClose)+t(".","。"):"";
+    append(panel,"p",context+reduced,"tr-cost-margin");
+    const controls=append(panel,"div","","tr-cost-controls");
+    const label=append(controls,"label",t("Extra per close · account currency","每笔追加成本 · 账户货币"));
+    const field=append(label,"input");
+    field.id="tr-extra";field.type="text";field.inputMode="decimal";field.autocomplete="off";
+    field.spellcheck=false;field.value="0";
+    const reset=append(controls,"button",t("Reset","重置"));reset.type="button";
+    const response=append(panel,"div");
+    response.setAttribute("aria-live","polite");
+    function recalculate(){
+      response.replaceChildren();
+      const preview=costPreview(x.net,best,x.count,field.value);
+      field.setAttribute("aria-invalid",String(!preview));
+      if(!preview){
+        append(response,"p",t("Enter a nonnegative amount under one billion, with up to eight decimal places. No thousands separators.",
+          "请输入小于十亿的非负金额，最多八位小数，不使用千位分隔符。"),"tr-cost-alert");
+        return;
+      }
+      const grid=append(response,"div","","tr-sensitivity");
+      for(const [name,value] of [[t("After extra costs","追加成本后"),preview.after],
+        [t("Also zero the best win","再将最大盈利归零"),preview.afterWithout]]){
+        const item=append(grid,"div");
+        append(item,"span",name);
+        append(item,"b",amount(value),value<0?"tr-cost-alert":"");
+      }
+      const message=preview.after<0?t("Loss after costs","追加成本后亏损"):
+        preview.after===0?t("Break-even after costs","追加成本后持平"):
+        preview.afterWithout===null?t("Positive after extra costs","追加成本后仍盈利"):
+        preview.afterWithout<=0?t("Profit depends on the largest win","盈利依赖最大一笔"):
+          t("Profit remains after both checks","两项检验后仍盈利");
+      append(response,"p",x.count+t(" closes · Extra cost "," 笔平仓 · 追加成本合计 ")+amount(preview.extra)+" · "+message);
+    }
+    field.oninput=recalculate;
+    reset.onclick=()=>{field.value="0";recalculate();field.focus();};
+    recalculate();
+    append(panel,"p",t("Already recorded costs stay in trading P&L. Add only unrecorded costs. Keep all closes and set the largest winning close to zero in the second test. Transfers are excluded.",
+      "已记录费用保留在交易净额中，只填写未计入的成本。第二项将原最大盈利归零，仍按全部平仓笔数扣费。出入金不计入。"),"tr-note");
+    const link=append(panel,"a",t("Pro · See a sample report on recovery and risk ↗","Pro · 试读回撤恢复与风险体检报告 ↗"),"link");
+    link.href=(zh?"/zh":"")+"/pro/#sample-files";link.target="_blank";link.rel="noopener noreferrer";
+  }
   function breakdown() {
     const x = report;
     const without = checkup(x);
@@ -507,8 +574,8 @@
   // Scope links to the active tool, never to imported records or rule inputs.
   const examples = {
     report: ["case-diagnosis",t("How much profit came from your best trades?","利润有多少来自最赚钱的几笔？"),
-      t("Pro lets you test costs and save an EA Doctor report. Try removing the biggest wins from a sample first.",
-        "Pro 可测试成本压力并导出 EA 体检报告。先用示例看看把最大盈利归零后还剩多少。"),
+      t("Pro adds drawdown recovery and performance alerts. Explore a sample with the largest wins removed.",
+        "Pro 可检查回撤恢复时间和近期表现变化。先用示例试算剔除多笔盈利后的结果。"),
       t("Try the profit check","试算盈利集中度")],
     simulation: ["demo",t("Need more than 500 paths?","想测试超过 500 条路径？"),
       t("Pro lets you choose up to 10,000 paths, capped at 5 million simulated trades. See how a loss limit changes the result.",
