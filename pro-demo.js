@@ -309,3 +309,34 @@ for(const trial of document.querySelectorAll("[data-case-trial]")){
   window.addEventListener("pageshow",reveal);
   reveal();
 })();
+// Filter static, verified links in place. Search terms never enter URLs or analytics.
+(() => {
+  const directory=document.getElementById("pro-directory");
+  if(!directory)return;
+  const zh=document.documentElement.lang.startsWith("zh");
+  const search=directory.querySelector("input");
+  const groups=Array.from(directory.querySelectorAll("[data-group]"));
+  const links=Array.from(directory.querySelectorAll("[data-kind]"));
+  const status=directory.querySelector(".pd-count");
+  let category="start";
+  function show(){
+    const terms=search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    let n=0;
+    links.forEach((link,i)=>{
+      const inGroup=category==="all"||(category==="start"?i<4:link.dataset.kind===category);
+      link.hidden=!inGroup||!terms.every(term=>link.dataset.terms.toLowerCase().includes(term));
+      if(!link.hidden)n++;
+    });
+    for(const button of groups)button.setAttribute("aria-pressed",String(button.dataset.group===category));
+    status.textContent=n?(zh?"显示 "+n+" / "+links.length+" 个入口":n+" of "+links.length+" shortcuts"):
+      (zh?"没有匹配的入口，试试其他关键词或重置。":"No matches. Try another term or reset.");
+  }
+  for(const button of groups)button.onclick=()=>{
+    category=button.dataset.group;search.value="";show();
+  };
+  search.oninput=()=>{category=search.value.trim()?"all":"start";show();};
+  directory.querySelector(".pd-clear").onclick=()=>{category="start";search.value="";show();search.focus();};
+  show();
+  directory.querySelector(".pd-search").hidden=false;
+  directory.querySelector(".pd-filters").hidden=false;
+})();
