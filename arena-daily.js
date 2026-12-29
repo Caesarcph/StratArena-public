@@ -2027,6 +2027,8 @@
     el(home,"h2",t("Challenge a friend","好友同场挑战"));
     el(home,"p",t("Play up to three settled rounds, then send an invite. Your friend answers the same questions and can send both scores back. No accounts or season points.",
       "先挑战最多三场已结算的历史题，再复制邀请。好友答完同一组题后，可将双方比分发回。无需登录，不计赛季积分。"));
+    el(home,"p",t("Group mode · After playing, create a leaderboard for up to eight people. Send numbered invites, merge replies and download a results poster.",
+      "多人赛 · 答完后可创建最多 8 人的好友榜，分发编号邀请，合并回复并下载对战海报。"));
     const choices=el(home,"div",null,"dm-fields");
     const market=el(el(choices,"label",t("Market","市场")),"select");
     const rival=el(el(choices,"label",t("AI opponent","AI 对手")),"select");
@@ -2089,16 +2091,19 @@
       modelHome(snapshot);return true;
     }
     const featured=location.hash==="#daily-pick";
-    const friendly=location.hash.startsWith("#friend/")||location.hash.startsWith("#podium/");
+    const group=/^#(group|join)\//.test(location.hash);
+    const friendly=group||location.hash.startsWith("#friend/")||location.hash.startsWith("#podium/");
     if(featured||friendly||location.hash.startsWith("#play/")){
       stopPractice?.();
       root.replaceChildren();
       const landing=el(root,"div",null,"dl-invitation");
       const game=globalThis.arenaChallenge;
       if(friendly)landing.setAttribute("data-private-local","");
-      const invite=friendly?game?.resolveFriend?.(snapshot,labels,location.hash):
+      const invite=group?game?.resolveGroup?.(snapshot,labels,location.hash):friendly?game?.resolveFriend?.(snapshot,labels,location.hash):
         featured?game?.featuredReplay?.(snapshot,labels,Date.now()):game?.resolveReplay?.(snapshot,labels,location.hash);
-      if(invite?.scores?.length===2){
+      if(group&&invite&&!invite.seat){
+        game.groupPanel(landing,invite,labels,t,el);
+      }else if(invite?.scores?.length===2){
         el(landing,"h2",t("Friendly results","好友对战结果")+" · "+markets[invite.data.symbol][1]);
         game.friendPanel(landing,invite,labels,t,el);
       }else if(invite){
@@ -2172,7 +2177,7 @@
         if(location.hash==="#practice-markets")root.querySelector("#practice-markets")?.scrollIntoView({block:"start"});
         if(location.hash==="#my-challenge")root.querySelector("#my-challenge")?.scrollIntoView({block:"start"});
       }
-      if(root.querySelector(".dl-invitation")&&location.hash!=="#daily-pick"&&!/^#(play|friend|podium)\//.test(location.hash)){
+      if(root.querySelector(".dl-invitation")&&location.hash!=="#daily-pick"&&!/^#(play|friend|podium|join|group)\//.test(location.hash)){
         render(snapshot);
         if(location.hash==="#my-challenge")root.querySelector("#my-challenge")?.scrollIntoView();
       }

@@ -191,6 +191,145 @@
     return {...game,scores};
   }
 
+  // A room tag separates unrelated games. It is public, not an authentication credential.
+  function groupHash(game,seat=0){
+    const {data,rival,rounds,room,slots}=game;
+    const base=replayHash(data.symbol,rival,rounds).slice(6)+"/"+room+"/";
+    return seat?"#join/"+base+slots[0]+"/"+seat:"#group/"+base+slots;
+  }
+
+  function resolveGroup(snapshot,labels,hash){
+    if(typeof hash!=="string"||hash.length>128)return null;
+    const [route,symbol,rival,dates,room,values,position,...extra]=hash.split("/");
+    if(extra.length||!room||!/^[a-z0-9]{8}$/.test(room)||!values)return null;
+    const joining=route==="#join";
+    if(joining?!/^[2-8]$/.test(position)||!/^[0-3]$/.test(values):
+      route!=="#group"||position!==undefined||!/^\d[0-3-]{7}$/.test(values))return null;
+    const game=resolveReplay(snapshot,labels,["#play",symbol,rival,dates].join("/"));
+    if(!game||[...values].some(v=>v!=="-"&&Number(v)>game.rounds.length))return null;
+    const slots=joining?values+"-------":values,seat=joining?Number(position):0;
+    const entry={...game,room,slots,seat,scores:[Number(slots[0])]};
+    return groupHash(entry,seat)===hash?entry:null;
+  }
+
+  function mergeGroup(game,address){
+    if(typeof address!=="string"||address.length>240)throw Error("invalid");
+    const raw=address.trim();
+    const hash=raw.slice(raw.indexOf("#"));
+    const reply=resolveGroup(game.data,{[game.rival]:true},hash);
+    if(!reply||reply.seat||!["","https://quantarenas.com/ai-arena/seasons/","https://quantarenas.com/zh/ai-arena/seasons/"].includes(raw.slice(0,raw.indexOf("#")))||
+       reply.room!==game.room||reply.slots[0]!==game.slots[0]||groupHash({...game,slots:reply.slots})!==hash)
+      throw Error("invalid");
+    const slots=[...game.slots];
+    for(const [i,v] of [...reply.slots].entries()){
+      if(v==="-")continue;
+      if(slots[i]!=="-"&&slots[i]!==v)throw Error("conflict");
+      slots[i]=v;
+    }
+    if(slots.join("")===game.slots)throw Error("duplicate");
+    return {...game,slots:slots.join("")};
+  }
+
+  function groupRanks(game){
+    const humans=[];
+    for(const [i,v] of [...game.slots].entries())if(v!=="-")humans.push({seat:i+1,score:Number(v)});
+    humans.sort((a,b)=>b.score-a.score||a.seat-b.seat);
+    return humans.map(r=>({...r,rank:1+humans.filter(other=>other.score>r.score).length}));
+  }
+
+  function groupPanel(parent,game,labels,t,el){
+    const box=el(parent,"section",null,"play-group");
+    box.setAttribute("data-private-local","");
+    const rows=groupRanks(game),total=game.rounds.length;
+    const ai=game.rounds.filter(r=>(r.action==="long")===(r.move>0)).length;
+    const title=n=>n===1?t("Host","发起方"):t("Player ","选手 ")+n;
+    const ticker=game.data.symbol.replace("EURUSD=X","EUR/USD");
+    const dates=game.rounds.map(r=>r.signal).join(" / ");
+    const address=hash=>"https://quantarenas.com/"+t("","zh/")+"ai-arena/seasons/"+hash;
+    el(box,"small","QUANT ARENA · "+ticker+" · "+game.room);
+    el(box,"h2",t("Friends leaderboard","好友排行榜")+" · "+rows.length+"/8");
+    el(box,"p",dates);
+    const list=el(box,"div",null,"pg-scores");
+    for(const row of rows){
+      const item=el(list,"div");
+      el(item,"b","#"+row.rank);el(item,"span",title(row.seat));el(item,"strong",row.score+" / "+total);
+    }
+    el(box,"p",t("AI benchmark · ","AI 对照 · ")+labels[game.rival]+" · "+ai+" / "+total,"pg-ai");
+    el(box,"p",t("Historical practice. Player totals in links are editable and unverified. Ties share rank. AI is scored separately. No season credit.",
+      "历史练习。网址中的玩家总分可编辑，未经认证。同分并列，AI 单独计分，不计赛季积分。"));
+    const actions=el(box,"div",null,"play-friend-actions");
+    function button(parent,label,fn){
+      const b=el(parent,"button",label);b.type="button";b.onclick=fn;return b;
+    }
+    async function copy(url,status){
+      try{await navigator.clipboard.writeText(url);status.textContent=t("Link copied","链接已复制");}
+      catch{status.textContent=url;}
+    }
+    const info=el(box,"p");info.setAttribute("role","status");
+    button(actions,t("Copy current table","复制当前榜单"),()=>copy(address(groupHash(game)),info));
+    button(actions,t("Save poster · PNG","保存对战海报 PNG"),()=>{
+      const canvas=document.createElement("canvas");
+      canvas.width=1080;canvas.height=588+rows.length*82;
+      const c=canvas.getContext("2d");
+      if(!c){info.textContent=t("Image unavailable","无法生成海报");return;}
+      const rect=(x,y,w,h,color)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
+      function line(value,x,y,size,color="#edf5ff",width=944){
+        c.font="650 "+size+"px system-ui, Microsoft YaHei, sans-serif";
+        c.fillStyle=color;c.fillText(value,x,y,width);
+      }
+      const mint="#90eed5",ice="#aec7eb";
+      rect(0,0,1080,canvas.height,"#101928");rect(0,0,1080,12,mint);
+      line("QUANT ARENA    /    "+ticker,60,84,34,mint);
+      line(t("Friends leaderboard","好友排行榜"),60,173,63);
+      line(dates,60,230,31,ice);
+      let y=270;
+      for(const r of rows){
+        rect(60,y,960,72,r.rank===1?"#15433f":"#1b304a");
+        line("#"+r.rank,86,y+49,35,mint);
+        line(title(r.seat),235,y+49,34);
+        line(r.score+" / "+total,868,y+49,36,r.rank===1?mint:"#edf5ff");
+        y+=82;
+      }
+      line(t("AI benchmark · ","AI 对照 · ")+labels[game.rival]+"    "+ai+" / "+total,60,y+61,37,"#ffd08a");
+      line(t("Historical practice · Player scores are self-reported","历史练习 · 玩家自报成绩，未认证"),60,y+138,31,ice);
+      line(t("Challenge a friend","来挑战好友"),60,y+216,32);
+      line("quantarenas.com/"+t("","zh/")+"ai-arena/seasons/#friends",60,y+265,32,mint);
+      canvas.toBlob(blob=>{
+        if(!box.isConnected)return;
+        if(!blob){info.textContent=t("Image unavailable","无法生成海报");return;}
+        const a=document.createElement("a");
+        a.href=URL.createObjectURL(blob);a.download="QA-friends-"+game.room+".png";a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+      },"image/png");
+    });
+    if(rows.length<8){
+      const manage=el(box,"div",null,"pg-manage");
+      el(manage,"h3",t("Invite one friend per seat","每个席位邀请一位好友"));
+      el(manage,"p",t("Give each friend a different number. The invite includes the host score. Paste their reply links here one at a time. Save the latest table link to resume. Tables do not sync automatically.",
+        "给每位好友分配不同编号。邀请含发起方总分。收到回复后逐条粘贴到这里，保存最新榜单链接即可续接。榜单不会自动同步。"));
+      const bar=el(manage,"div",null,"play-friend-actions");
+      const seat=el(bar,"select");seat.setAttribute("aria-label",t("Open seat","空闲席位"));
+      for(let n=2;n<=8;n++)if(game.slots[n-1]==="-")seat.add(new Option(title(n),n));
+      const notice=el(manage,"p");notice.setAttribute("role","status");
+      button(bar,t("Copy seat invite","复制席位邀请"),()=>copy(address(groupHash(game,Number(seat.value))),notice));
+      const input=el(el(manage,"label",t("Reply or updated table link","好友回复或更新后的榜单链接")),"input");
+      input.type="text";input.maxLength=240;input.autocomplete="off";input.spellcheck=false;
+      const merge=()=>{
+        try{
+          const updated=mergeGroup(game,input.value);
+          location.hash=groupHash(updated);
+        }catch(e){
+          notice.textContent=e.message==="duplicate"?t("No new scores in this link.","这条链接没有新增成绩。"):
+            e.message==="conflict"?t("A seat has two different scores. Nothing changed.","同一席位有不同成绩，未合并。"):
+              t("Use a reply for this room and these exact rounds.","请使用同一房间、同一组题的回复链接。");
+        }
+      };
+      button(manage,t("Merge scores","合并成绩"),merge);
+      input.onkeydown=e=>{if(e.key==="Enter")merge();};
+    }
+    el(box,"a",t("Replay the questions →","重玩同一组题 →")).href=replayHash(game.data.symbol,game.rival,game.rounds);
+  }
+
   function friendPanel(parent,game,labels,t,el,mine=null){
     const {data,rival,rounds,scores=[]}=game;
     const total=rounds.length;
@@ -232,9 +371,17 @@
         }
       };
     }
-    if(!result)copy(scores.length?t("Copy both scores to send back","复制双方比分链接，发回好友"):t("Copy invite with my score","复制含我成绩的邀请"),
+    if(game.seat){
+      const slots=[...game.slots];slots[game.seat-1]=String(mine);
+      copy(t("Copy reply · Player ","复制回复 · 选手 ")+game.seat,groupHash({...game,slots:slots.join("")}));
+    }else if(!result)copy(scores.length?t("Copy both scores to send back","复制双方比分链接，发回好友"):t("Copy invite with my score","复制含我成绩的邀请"),
       friendHash(data.symbol,rival,rounds,values));
     copy(t("Copy questions only","仅复制题目链接"),replayHash(data.symbol,rival,rounds));
+    if(!scores.length){
+      const room=Math.random().toString(36).slice(2,10).padEnd(8,"0");
+      el(actions,"a",t("Start a group with my score · Up to 8 →","用我的成绩创建多人赛 · 最多 8 人 →"),"pg-start").href=
+        groupHash({data,rival,rounds,room,slots:String(mine)+"-------"});
+    }
     if(result)el(actions,"a",t("Replay these rounds →","重玩同一组题 →")).href=replayHash(data.symbol,rival,rounds);
     if(result){
       el(box,"p",t("Historical practice · No verified ranking or season credit.","历史练习，仅供娱乐，不计入正式排名和赛季积分。"));
@@ -491,6 +638,7 @@
       el(box,"b",ticker+" · "+labels[invitation.rival]);
       const dates=invitation.rounds.map(r=>r.signal);
       el(box,"small",t("Signal ","信号日 ")+(dates.length===1?dates[0]:dates[0]+" → "+dates.at(-1)));
+      if(invitation.seat)el(box,"b",t("Player ","选手 ")+invitation.seat+t(" · Return your link to the host after playing."," · 答完请将回复链接发给发起人。"));
       if (invitation.featured) el(box,"p",invitation.edition+t(" UTC · Historical practice. The market and opponent rotate daily. Finish to see the AI calls.",
         " UTC · 历史练习，每日轮换市场和对手，答完揭晓 AI 判断。"));
       else if(invitation.scores)el(box,"p",t("Finish the same historical rounds to compare scores. The invitation includes an unverified total in its address.",
@@ -663,7 +811,7 @@
             el(line,"span",item.shared ? t(`You ${item.mine} vs AI ${item.theirs} · ${item.shared}/${rounds.length} shared`,
               `你 ${item.mine} 对 AI ${item.theirs} · 同场 ${item.shared}/${rounds.length}`) : t("No shared calls","未共同作答"));
           }
-          friendPanel(stage,{data,rival:id,rounds,scores:invitation?.scores},labels,t,el,mine);
+          friendPanel(stage,{data,rival:id,rounds,scores:invitation?.scores,room:invitation?.room,slots:invitation?.slots,seat:invitation?.seat},labels,t,el,mine);
           invitation?.onFinish?.(stage);
           const again = el(stage,"button",t("Play again","再练一次"));
           again.type = "button";
@@ -722,7 +870,7 @@
       "本机练习 · 不参与公开排名或真实交易"));
     return () => { notice.textContent = ""; draw(); };
   }
-  const api = {deadline, save, read, practiceStatus, weeklyProgress, personalSeason, personalDuel, compare, friendHash, resolveFriend, friendPanel, replayHash, resolveReplay, featuredReplay, practiceRounds, replayReview, memberFile, scoreCard, weeklyCards, mount};
+  const api = {deadline, save, read, practiceStatus, weeklyProgress, personalSeason, personalDuel, compare, friendHash, resolveFriend, friendPanel, groupHash, resolveGroup, groupPanel, groupRanks, mergeGroup, replayHash, resolveReplay, featuredReplay, practiceRounds, replayReview, memberFile, scoreCard, weeklyCards, mount};
   if (typeof module === "object") module.exports = api;
   else root.arenaChallenge = api;
 })(globalThis);
