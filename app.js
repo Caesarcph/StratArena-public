@@ -1178,7 +1178,7 @@ function renderArena(route) {
         </div>
       </div>
 
-      <div class="table-card">
+      <div class="table-card app-arena-table">
         <table>
           <thead>
             <tr>

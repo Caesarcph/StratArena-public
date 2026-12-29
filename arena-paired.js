@@ -364,20 +364,21 @@
     return {symbol:book.symbol,minimum:book.minimum,penalty,history,periods,rows:history.at(-1).rows};
   };
 
+  // Downloads hold results only. Daily prices and returns belong to the market data vendor.
   arenaPaired.riskCsv=function(report){
-    const lines=["market,close,minimum,drawdown_weight,model,settled,net_return,max_drawdown,score,rank,eligible_closes,leading_closes,lead_streak,above_hold_closes,above_hold_streak"];
+    const lines=["market,close,minimum,drawdown_weight,model,settled,rank,eligible_closes,leading_closes,lead_streak,above_hold_closes,above_hold_streak"];
     for(const day of report.history)for(const r of day.rows){
       if(!r.rank)continue;
-      lines.push([report.symbol,day.date,report.minimum,report.penalty,r.key,r.settled,r.net,r.drawdown,
-        r.score,r.rank,r.eligible,r.leads,r.streak,r.above,r.ahead].join(","));
+      lines.push([report.symbol,day.date,report.minimum,report.penalty,r.key,r.settled,
+        r.rank,r.eligible,r.leads,r.streak,r.above,r.ahead].join(","));
     }
     return lines.join("\r\n")+"\r\n";
   };
 
   arenaPaired.returnCsv=function(book){
-    const all=[book.base,...book.rows];
-    const lines=[["market","close","minimum",...all.flatMap(r=>[r.key+"_usd",r.key+"_drawdown"])].join(",")];
-    book.dates.forEach((d,i)=>lines.push([book.symbol,d,book.minimum,...all.flatMap(r=>[r.nav[i].toFixed(6),r.underwater[i].toFixed(10)])].join(",")));
+    const lines=["market,from,through,minimum,account,rank,settled,direction_hits,net_return,max_drawdown,switches,excess_over_hold"];
+    for(const r of [...book.rows,book.base])lines.push([book.symbol,book.dates[0],book.dates.at(-1),book.minimum,
+      r.key,r.rank,r.settled,r.hits,r.net.toFixed(6),r.drawdown.toFixed(6),r.changes,r.excess.toFixed(6)].join(","));
     return lines.join("\r\n")+"\r\n";
   };
 
@@ -474,8 +475,8 @@
   };
 
   arenaPaired.archiveCsv = function(book,rows){
-    const lines=["model,market,market_as_of,signal,execution,settlement,submission,action,outcome,market_return"];
-    for(const r of rows)lines.push([book.key,r.symbol,r.asOf,r.date,r.execution,r.settlement,r.status,r.action,r.outcome,r.move].join(","));
+    const lines=["model,market,market_as_of,signal,execution,settlement,submission,action,outcome"];
+    for(const r of rows)lines.push([book.key,r.symbol,r.asOf,r.date,r.execution,r.settlement,r.status,r.action,r.outcome].join(","));
     return lines.join("\r\n")+"\r\n";
   };
 

@@ -731,10 +731,10 @@
         csv.type = "button";
         csv.onclick = () => {
           const lines = log.map(([r, p]) => [data.symbol, r.date, r.execution, r.settlement,
-            new Date(p.at).toISOString(), p.action, settled(r) ? r.marketReturn : "", settled(r) ? answer(r) === p.action : ""].join(","));
+            new Date(p.at).toISOString(), p.action, settled(r) ? answer(r) === p.action : ""].join(","));
           const a = document.createElement("a");
           a.download = "QA-practice-" + data.symbol.replace("=", "_") + ".csv";
-          a.href = URL.createObjectURL(new Blob(["symbol,signal,execution,settlement,saved_utc,pick,market_return,hit\r\n" + lines.join("\r\n")], {type:"text/csv"}));
+          a.href = URL.createObjectURL(new Blob(["symbol,signal,execution,settlement,saved_utc,pick,hit\r\n" + lines.join("\r\n")], {type:"text/csv"}));
           a.click();
           setTimeout(() => URL.revokeObjectURL(a.href), 2000);
         };

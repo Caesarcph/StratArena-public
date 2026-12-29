@@ -128,10 +128,32 @@
     }
     get(".am-note").textContent = t("Long counts agree throughout.", "本期两队每日看多票数都相同。");
   };
-  json("/data/ai_seasons.json").then(d => {
-    season = d;
-    market.replaceChildren(...d.markets.map(s => new Option(s, s)));
-    market.onchange = load;
-    return load();
-  }).catch(failed);
+  function start() {
+    json("/data/ai_seasons.json").then(d => {
+      season = d;
+      market.replaceChildren(...d.markets.map(s => new Option(s, s)));
+      market.onchange = load;
+      return load();
+    }).catch(failed);
+  }
+  // The price history is about 1 MB. Fetch it only when the reader gets near this section.
+  if (typeof IntersectionObserver !== "function") return start();
+  const near = new IntersectionObserver(entries => {
+    if (!entries.some(e => e.isIntersecting)) return;
+    near.disconnect();
+    start();
+  }, {rootMargin: "800px 0px"});
+  // Until the daily league above is drawn, this section sits just below the first screen.
+  const league = document.querySelector("#daily-league");
+  if (!league || league.childElementCount) near.observe(box);
+  else {
+    const drawn = new MutationObserver(watch);
+    const limit = setTimeout(watch, 6000);
+    function watch() {
+      drawn.disconnect();
+      clearTimeout(limit);
+      requestAnimationFrame(() => near.observe(box));
+    }
+    drawn.observe(league, {childList:true});
+  }
 })();

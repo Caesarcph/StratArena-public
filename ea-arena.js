@@ -1953,9 +1953,12 @@ function renderEARanking(route) {
     `<option value="${m.key}"${m.key === metric ? " selected" : ""}>${isZh ? m.labelZh : m.labelEn}</option>`
   ).join("");
 
+  // Phones show risk, return, drawdown and trades first. The sorted column always stays visible.
+  const core = ["rank", "id", "pnl_pct", "max_drawdown_pct", "total_trades"];
+  const extra = key => core.includes(key) || key === metric ? "" : " ea-rank-extra";
   const th = (key, label) => {
     const arrow = metric === key ? (dir === "desc" ? " ↓" : " ↑") : "";
-    return `<th class="ea-rank-th" data-rank-sort="${key}">${label}${arrow}</th>`;
+    return `<th class="ea-rank-th${extra(key)}" data-rank-sort="${key}">${label}${arrow}</th>`;
   };
 
   const tableRows = pageRows.map((r, i) => {
@@ -1972,17 +1975,17 @@ function renderEARanking(route) {
       : "";
     return `<tr class="ea-rank-row">
       <td class="ea-rank-num">${medal}</td>
-      <td class="ea-rank-id"><a href="?page=ea-detail&id=${r.id}">${r.id}</a>${match}${eaStudyLink(r.id, isZh)}</td>
-      <td class="ea-rank-name"><a href="?page=ea-detail&id=${r.id}">${escapeHtml(r.name)}</a></td>
-      <td>${eaCategoryBadge(r.category)}</td>
+      <td class="ea-rank-id"><a href="?page=ea-detail&id=${r.id}">${r.id}<span class="ea-rank-short"> ${escapeHtml(r.name)}</span></a>${match}${eaStudyLink(r.id, isZh)}</td>
+      <td class="ea-rank-name ea-rank-extra"><a href="?page=ea-detail&id=${r.id}">${escapeHtml(r.name)}</a></td>
+      <td class="${extra("category")}">${eaCategoryBadge(r.category)}</td>
       <td>${r.blowup ? `<a href="?page=ea-detail&id=${r.id}#blow-up-risk">${eaBlowupBadge(r.blowup, "cell")}</a>` : "—"}</td>
       <td class="ea-rank-metric ${pnlClass}">${r.pnl_pct > 0 ? "+" : ""}${r.pnl_pct.toFixed(2)}%</td>
-      <td class="ea-rank-metric ${srClass}">${r.sharpe_ratio.toFixed(2)}</td>
-      <td class="ea-rank-metric ${wrClass}">${r.win_rate.toFixed(1)}%</td>
-      <td class="ea-rank-metric">${r.annual_return.toFixed(2)}%</td>
+      <td class="ea-rank-metric ${srClass}${extra("sharpe_ratio")}">${r.sharpe_ratio.toFixed(2)}</td>
+      <td class="ea-rank-metric ${wrClass}${extra("win_rate")}">${r.win_rate.toFixed(1)}%</td>
+      <td class="ea-rank-metric${extra("annual_return")}">${r.annual_return.toFixed(2)}%</td>
       <td class="ea-rank-metric ${ddClass}">${r.max_drawdown_pct.toFixed(2)}%</td>
-      <td class="ea-rank-metric ${r.recovery_factor > 0 ? "ea-bt-profit" : "ea-bt-loss"}">${r.recovery_factor.toFixed(2)}</td>
-      <td class="ea-rank-metric" title="${isZh ? "可比较的 Python 结果中盈利的品种数" : "Profitable markets out of markets with a comparable Python result"}">${r.markets.profitable}/${r.markets.reliable}</td>
+      <td class="ea-rank-metric ${r.recovery_factor > 0 ? "ea-bt-profit" : "ea-bt-loss"}${extra("recovery_factor")}">${r.recovery_factor.toFixed(2)}</td>
+      <td class="ea-rank-metric${extra("markets_profitable")}" title="${isZh ? "可比较的 Python 结果中盈利的品种数" : "Profitable markets out of markets with a comparable Python result"}">${r.markets.profitable}/${r.markets.reliable}</td>
       <td class="ea-rank-metric">${r.total_trades}</td>
     </tr>`;
   }).join("");
@@ -2034,6 +2037,7 @@ function renderEARanking(route) {
     </div>
 
     ${renderEACost(rows.map(r=>({id:r.id,result:btIndex[r.id][activeSymbol]})),isZh,true,activeSymbol)}
+    <label class="ea-rank-all"><input type="checkbox"> ${isZh ? "显示全部指标" : "Show every metric"}</label>
     <div class="ea-rank-table-wrap">
       <table class="ea-rank-table">
         <thead><tr>

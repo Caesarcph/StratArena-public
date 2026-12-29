@@ -1370,7 +1370,7 @@
       inputs.onchange=draw;draw();
     }
     const tools=el(board,"div",null,"dm-links");
-    const save=el(tools,"button",t("Export all curves · CSV","导出全部曲线 CSV"));
+    const save=el(tools,"button",t("Export results · CSV","导出成绩汇总 CSV"));
     save.type="button";
     save.onclick=()=>{
       const a=document.createElement("a");

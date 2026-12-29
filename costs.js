@@ -360,7 +360,8 @@
     download.href = safePath(universes.get(state.universe).ref?.path || index.summary.path);
     download.hidden = false;
     const universePairs = pairs.filter(pair => pair.universeKey === state.universe);
-    setOptions(controls.strategy, [["", T.all], ...universePairs.map(pair => [pair.strategyId, pair.strategyId])]);
+    setOptions(controls.strategy, [["", T.all], ...universePairs.map(pair =>
+      [pair.strategyId, [pair.strategyId, T.names?.[pair.strategyId]].filter(Boolean).join(" · ")])]);
     for (const [key, select] of Object.entries(controls)) select.value = state[key];
     byId("share-url").value = location.href;
     renderComparison(universePairs);
@@ -383,12 +384,15 @@
         const value = scenario(pair), window = pair.windows[state.window];
         const button = node("button", pair.strategyId, { type: "button", class: "cost-strategy-button", "data-strategy": pair.strategyId });
         button.addEventListener("click", () => change("strategy", pair.strategyId));
-        return [button, percent(value.strategy.totalReturn), percent(window.gross.strategy.totalReturn),
+        const label = node("span"), name = T.names?.[pair.strategyId];
+        label.append(button);
+        if (name) label.append(node("small", name));
+        return [label, percent(value.strategy.totalReturn), percent(value.strategy.maxDrawdown), percent(window.gross.strategy.totalReturn),
           value.rank.status === "ranked" ? `${value.rank.value} / ${value.rank.cohortSize}` : T.incomparable,
           value.rank.status === "ranked" ? `${value.rank.deltaFromZeroCost > 0 ? "+" : ""}${value.rank.deltaFromZeroCost}` : "—",
           `${number(value.strategy.totalFeesPaid)} ${unit(value.strategy.feesPaidUnit)}`, percent(value.excessReturn)];
       });
-      const group = table([T.strategy, T.net, T.gross, T.rank, T.delta, T.fees, T.excess], rows, caption);
+      const group = table([T.strategy, T.net, T.drawdown, T.gross, T.rank, T.delta, T.fees, T.excess], rows, caption);
       group.dataset.cohort = groupId; results.append(group);
     }
     for (const pair of unavailable) {

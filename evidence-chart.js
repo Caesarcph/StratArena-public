@@ -141,8 +141,12 @@
         recent.addEventListener("click", () => scale.setVisibleLogicalRange({ from: rows.length - 60, to: last }));
         actions.append(recent);
       }
-      chart.subscribeCrosshairMove(({ time, logical }) => {
-        if (time && Number.isInteger(logical) && rows[logical]) read(logical);
+      // A pointer that only rests where the chart appeared must not undo a date chosen by keyboard.
+      let resting = false;
+      const noteMove = event => { resting = !event.movementX && !event.movementY; };
+      for (const type of ["mouseover", "mousemove"]) canvas.addEventListener(type, noteMove, true);
+      chart.subscribeCrosshairMove(({ time, logical, sourceEvent }) => {
+        if (sourceEvent && !resting && time && Number.isInteger(logical) && rows[logical]) read(logical);
       });
       slider.addEventListener("input", () => {
         const index = Number(slider.value);

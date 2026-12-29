@@ -326,7 +326,7 @@
         await loadScript("/vendor/lightweight-charts/lightweight-charts.standalone.production.js?v=5.3.0", vendorIntegrity);
       }
       if (globalThis.LightweightCharts?.version() !== "5.3.0") fail("Unexpected chart library version");
-      if (!globalThis.QAEvidenceChart) await loadScript("/evidence-chart.js?v=20261202lwc1");
+      if (!globalThis.QAEvidenceChart) await loadScript("/evidence-chart.js?v=20261229key");
       globalThis.QAEvidenceChart.render(chartOutput, rows, { zh });
       if (comparison) globalThis.QAEvidenceCheck.render(comparison, series, manifest, zh);
       chartButton.hidden = true;
