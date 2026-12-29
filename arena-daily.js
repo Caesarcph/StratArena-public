@@ -810,11 +810,13 @@
   function practiceHub(snapshot, visit) {
     if (!globalThis.arenaChallenge?.practiceStatus) return null;
     const hub = el(root,"section",null,"dl-practice");
+    hub.id="practice-markets";
     hub.setAttribute("data-private-local","");
     const panelTitle = t("My daily challenges","我的每日挑战");
     hub.setAttribute("aria-label",panelTitle);
     const heading = el(hub,"div",null,"dl-head");
     el(heading,"b",panelTitle);
+    if(globalThis.arenaChallenge?.personalSeason)el(heading,"a",t("My season →","我的赛季 →"),"dp-season-link").href="#my-season";
     const count = el(heading,"span");
     count.setAttribute("role","status");
     const progress = el(hub,"details",null,"dp-progress");
@@ -1664,6 +1666,7 @@
     el(head,"a",t("All decisions →","全部决策 →")).href="#decision-center";
     el(home,"h2",t("AI league hub","AI 赛事中心"));
     const nav=el(home,"nav",null,"dm-links");
+    if(globalThis.arenaChallenge?.personalSeason)el(nav,"a",t("My season","我的赛季")).href="#my-season";
     for(const [url,text] of [["#weekly",t("Weekly recap","每周回顾")],["#standings",t("Direction ranks","方向命中榜")],
         ["#returns",t("Returns","模拟收益榜")],["#risk",t("Risk ranks","风险榜")],["#daily-pick",t("Daily challenge","每日挑战")]]){
       el(nav,"a",text).href=url;
@@ -1902,7 +1905,118 @@
     draw();
     root.scrollIntoView({block:"start"});
   }
+  function personalHome(snapshot){
+    stopPractice?.();root.replaceChildren();
+    const game=globalThis.arenaChallenge;
+    const home=el(root,"section",null,"dm-home dp-season");
+    home.dataset.privateLocal="";
+    const header=el(home,"div",null,"dl-head");
+    el(header,"small",t("PERSONAL PRACTICE · UTC","个人练习 · UTC"));
+    el(header,"a",t("← League hub","← 赛事中心")).href="#league";
+    el(home,"h2",t("My monthly season","我的月度赛季"));
+    el(home,"p",t("A pick locked before the deadline checks you in once per UTC day, even across markets. Historical replays are excluded. Records are local to this browser and do not affect public standings.",
+      "在截止前锁定判断即签到。同一 UTC 日参加多个市场只记一天。历史重玩不计入。战绩保存在本浏览器，不计入公开排名。"));
+    const main=el(home,"div");
+    const titles={start:t("First lock","首次锁定"),streak:t("Three in a row","连续三天"),week:t("Seven in a row","连续七天"),
+      markets:t("Four markets","四市场挑战"),settled:t("Five results","五场结算"),month:t("15 active days","月内签到 15 天")};
+    let timer,month="",rival="kronos";
+    function draw(){
+      if(!home.isConnected)return;
+      clearTimeout(timer);
+      main.replaceChildren();
+      let book;
+      const now=Date.now();
+      try{book=game.personalSeason(localStorage,snapshot,now,month);}
+      catch{
+        el(main,"p",t("Local storage is unavailable. Enable it to review locked picks.","无法读取本地存储，启用后可查看已锁定的判断。"),"dr-gap");
+        return;
+      }
+      timer=setTimeout(draw,book.next-now+25);
+      const controls=el(main,"div",null,"dl-head");
+      const select=el(el(controls,"label",t("Season ","赛季 ")),"select");
+      for(const m of book.months)select.add(new Option(m,m));
+      select.value=book.month;
+      select.onchange=()=>{month=select.value===book.current?"":select.value;draw();main.querySelector("select").focus({preventScroll:true});};
+      el(controls,"a",t("Open daily challenges →","参加每日挑战 →")).href="#practice-markets";
+      if(book.month===book.current){
+        const status=el(main,"div",null,"ds-status");
+        el(status,"strong",book.checked?t("Checked in today","今日已签到"):t("No pick locked today","今日尚未签到"));
+        el(status,"span",book.today+" UTC · "+t("Current streak ","当前连续签到 ")+book.streak+t(book.streak===1?" day":" days"," 天"));
+      }
+      const stats=el(main,"div",null,"dm-stats");
+      for(const [caption,value] of [[t("Active days","签到天数"),book.dates.length],[t("Best streak","月内最长连续"),book.best],
+        [t("Hits / settled","命中 / 结算"),book.graded?book.hits+"/"+book.graded:"—"],[t("Awaiting results","待出结果"),book.rows.length-book.graded]]){
+        const card=el(stats,"div");el(card,"span",caption);el(card,"strong",value);
+      }
+      const done=book.goals.filter(g=>g.earned).length;
+      el(main,"h3",t("Season milestones","赛季成就")+" · "+done+"/"+book.goals.length);
+      const badges=el(main,"div",null,"dp-badges");
+      for(const goal of book.goals){
+        const badge=el(badges,"div");badge.dataset.earned=String(goal.earned);
+        el(badge,"b",(goal.earned?"✓ ":"")+titles[goal.id]);
+        el(badge,"span",goal.earned?t("Earned","已达成"):goal.value+" / "+goal.goal);
+        const bar=el(badge,"progress");bar.max=goal.goal;bar.value=Math.min(goal.value,goal.goal);
+        bar.setAttribute("aria-label",titles[goal.id]);
+      }
+      el(main,"h3",t("Check-in calendar","签到日历")+" · "+book.month);
+      const calendar=el(main,"div",null,"dp-month");
+      for(const name of t(["Mo","Tu","We","Th","Fr","Sa","Su"],["一","二","三","四","五","六","日"]))el(calendar,"small",name);
+      const first=new Date(book.month+"-01T00:00:00Z");
+      for(let i=0;i<(first.getUTCDay()+6)%7;i++)el(calendar,"div");
+      const selected=el(main,"p");selected.setAttribute("role","status");
+      const results=el(main,"div",null,"dp-season-log");
+      function show(date){
+        results.replaceChildren();
+        const items=book.rows.filter(r=>!date||r.locked===date);
+        selected.textContent=(date||t("All days","全部日期"))+" · "+items.length+t(items.length===1?" pick":" picks"," 次判断");
+        for(const button of calendar.querySelectorAll("button"))button.setAttribute("aria-pressed",String(button.dataset.day===date));
+        for(const r of items){
+          const row=el(results,"div");
+          el(row,"b",r.locked+" · "+markets[r.symbol][1]);
+          el(row,"span",(r.action==="long"?t("Long","持有"):t("Cash","空仓"))+" · "+
+            (r.hit===null?t("Awaiting result","待出结果"):r.hit?t("Hit","命中"):t("Miss","未命中")));
+          el(row,"small",t("Signal ","信号 ")+r.signal+t(" · Due "," · 结算 ")+r.due);
+        }
+        if(!items.length)el(results,"p",t("Lock a pick during an open challenge to start your record.","在开放的每日挑战中锁定判断，即可开始记录。"));
+      }
+      for(let i=1;i<=31;i++){
+        const d=new Date(first.getTime()+(i-1)*86400000).toISOString().slice(0,10);
+        if(!d.startsWith(book.month+"-"))break;
+        const on=book.dates.includes(d);
+        const tile=el(calendar,on?"button":"span",String(i));
+        if(d===book.today)tile.setAttribute("aria-current","date");
+        if(on){
+          tile.type="button";tile.dataset.day=d;tile.setAttribute("aria-label",d);
+          tile.onclick=()=>show(tile.getAttribute("aria-pressed")==="true"?"":d);
+        }
+      }
+      show("");
+      const versus=el(main,"section",null,"dp-season-duel");
+      el(versus,"h3",t("My season vs AI","本月人机对战"));
+      const opponent=el(el(versus,"label",t("Opponent ","对手 ")),"select");
+      for(const [key,label] of Object.entries(labels))opponent.add(new Option(label,key));
+      opponent.value=rival;
+      const score=el(versus,"p");score.setAttribute("role","status");
+      function compare(){
+        rival=opponent.value;
+        const result=game.personalDuel(book.rows,rival);
+        score.textContent=result.count?t("You ","你 ")+result.mine+" · "+labels[rival]+" "+result.theirs+
+          t(" · Shared settlements "," · 共同结算 ")+result.count+t(" · Disagreements "," · 分歧 ")+result.split:
+          t("No jointly settled calls with this opponent.","与该对手暂无共同结算。");
+      }
+      opponent.onchange=compare;compare();
+    }
+    const sync=e=>{if(e.key===null||e.key.startsWith("qa:practice:v1:"))draw();};
+    const visible=()=>{if(!document.hidden)draw();};
+    window.addEventListener("storage",sync);
+    document.addEventListener("visibilitychange",visible);
+    stopPractice=()=>{clearTimeout(timer);window.removeEventListener("storage",sync);document.removeEventListener("visibilitychange",visible);};
+    draw();root.scrollIntoView({block:"start"});
+  }
   function openRound(snapshot) {
+    if(location.hash==="#my-season"&&globalThis.arenaChallenge?.personalSeason){
+      personalHome(snapshot);return true;
+    }
     if(location.hash==="#league"&&globalThis.arenaPaired?.leagueHome){
       leagueHome(snapshot);return true;
     }
@@ -1996,6 +2110,8 @@
         if(openRound(snapshot))return;
         render(snapshot);
         if(location.hash==="#decision-center")root.scrollIntoView({block:"start"});
+        if(location.hash==="#practice-markets")root.querySelector("#practice-markets")?.scrollIntoView({block:"start"});
+        if(location.hash==="#my-challenge")root.querySelector("#my-challenge")?.scrollIntoView({block:"start"});
       }
       if(root.querySelector(".dl-invitation")&&location.hash!=="#daily-pick"&&!location.hash.startsWith("#play/")){
         render(snapshot);
@@ -2009,7 +2125,7 @@
         if(table){table.open=true;table.scrollIntoView();}
       } else openRound(snapshot);
     });
-    if (["#team-trial", "#paper-funds", "#decision-center", "#daily-team", "#my-challenge", "#consensus", "#attendance", "#market-duels", "#daily-results"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
+    if (["#practice-markets", "#team-trial", "#paper-funds", "#decision-center", "#daily-team", "#my-challenge", "#consensus", "#attendance", "#market-duels", "#daily-results"].includes(location.hash)) document.querySelector(location.hash)?.scrollIntoView();
   }
   start().catch(() => {
     root.textContent = t("Daily data unavailable. See the separate rule replay below.", "每日赛数据暂不可用。下方为独立规则回放。");

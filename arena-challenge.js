@@ -108,6 +108,57 @@
     return {streak,best,weeks,days,goal:3,next:(today+1)*day};
   }
 
+  function personalSeason(storage,snapshot,now,month){
+    if(!Number.isSafeInteger(now))throw Error("Invalid time");
+    const today=new Date(now).toISOString().slice(0,10);
+    const current=today.slice(0,7);
+    const events=[],seen=new Set();
+    for(const symbol of symbols){
+      const data=symbol==="BTC-USD"?snapshot:snapshot.markets?.[symbol];
+      if(data?.symbol!==symbol||!Number.isFinite(date(data.date))||!Array.isArray(data.rounds))continue;
+      for(const row of data.rounds){
+        const id=key(data,row);
+        if(seen.has(id)||row.date>data.date||!/^[a-f0-9]{64}$/.test(row.inputHash))continue;
+        const pick=read(storage,data,row);
+        if(!pick||pick.at>now)continue;
+        seen.add(id);
+        const locked=new Date(pick.at).toISOString().slice(0,10);
+        const resolved=row.settlement<=today&&row.settlement<=data.date&&
+          Number.isFinite(row.marketReturn)&&row.marketReturn>=-1;
+        const hit=action=>(action==="long")===(row.marketReturn>0);
+        const rivals={};
+        if(resolved)for(const [k,entry] of Object.entries(row.entries||{})){
+          if(k!=="passive"&&/^[a-z][a-z0-9_-]{0,31}$/.test(k)&&entry?.status==="accepted"&&valid(entry.action))
+            rivals[k]=hit(entry.action);
+        }
+        events.push({symbol,signal:row.date,locked,at:pick.at,due:row.settlement,action:pick.action,
+          hit:resolved?hit(pick.action):null,rivals});
+      }
+    }
+    events.sort((a,b)=>b.at-a.at||a.symbol.localeCompare(b.symbol));
+    const months=[...new Set([current,...events.map(e=>e.locked.slice(0,7))])].sort().reverse();
+    if(!months.includes(month))month=current;
+    const rows=events.filter(e=>e.locked.startsWith(month+"-"));
+    const dates=[...new Set(rows.map(e=>e.locked))].sort();
+    const progress=weeklyProgress([{activity:events}],now);
+    const best=weeklyProgress([{activity:rows}],now).best;
+    const graded=rows.filter(e=>e.hit!==null).length;
+    const hits=rows.filter(e=>e.hit).length;
+    const marketCount=new Set(rows.map(e=>e.symbol)).size;
+    const goals=[
+      ["start",dates.length,1],["streak",best,3],["week",best,7],
+      ["markets",marketCount,4],["settled",graded,5],["month",dates.length,15]
+    ].map(([id,value,goal])=>({id,value,goal,earned:value>=goal}));
+    return {today,current,month,months,rows,dates,graded,hits,marketCount,best,goals,streak:progress.streak,
+      next:progress.next,checked:dates.includes(today)};
+  }
+
+  function personalDuel(rows,rival){
+    const shared=rows.filter(r=>r.hit!==null&&Object.hasOwn(r.rivals,rival));
+    return {count:shared.length,mine:shared.filter(r=>r.hit).length,theirs:shared.filter(r=>r.rivals[rival]).length,
+      split:shared.filter(r=>r.hit!==r.rivals[rival]).length};
+  }
+
   function compare(storage, data, rival) {
     const rounds = data.rounds.map(row => {
       const pick = read(storage, data, row);
@@ -594,7 +645,7 @@
       "本机练习 · 不参与公开排名或真实交易"));
     return () => { notice.textContent = ""; draw(); };
   }
-  const api = {deadline, save, read, practiceStatus, weeklyProgress, compare, replayHash, resolveReplay, featuredReplay, practiceRounds, replayReview, memberFile, scoreCard, weeklyCards, mount};
+  const api = {deadline, save, read, practiceStatus, weeklyProgress, personalSeason, personalDuel, compare, replayHash, resolveReplay, featuredReplay, practiceRounds, replayReview, memberFile, scoreCard, weeklyCards, mount};
   if (typeof module === "object") module.exports = api;
   else root.arenaChallenge = api;
 })(globalThis);
