@@ -250,7 +250,7 @@
     parent.append(el);
     return el;
   };
-  let source,filtered=[];
+  let source,batch,filtered=[];
   const other=field("other");
   function drawComparison(pair){
     const section=add(output,"section","","eah-pair");
@@ -277,15 +277,74 @@
     file.type="button";
     file.onclick=()=>download("QA-pair-"+pair.symbol+"-"+pair.left+"-"+pair.right,exportComparison(pair));
   }
-  function download(filename,body){
+  function download(filename,body,extension="csv"){
     const link=document.createElement("a");
-    link.download=filename+".csv";
-    link.href=URL.createObjectURL(new Blob([body],{type:"text/csv;charset=utf-8"}));
+    link.download=filename+"."+extension;
+    link.href=URL.createObjectURL(new Blob([body],{type:extension==="json"?"application/json":"text/csv;charset=utf-8"}));
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),2000);
   }
   function limits(){
     return Object.fromEntries(["drop","rise","periods","cap","trades"].map(k=>[k,Number(field(k).value)]));
+  }
+  function screenRules(){
+    return {...limits(),minimum:Number(field("minimum").value),required:field("required").value,
+      full:field("full").checked,quiet:field("quiet").checked};
+  }
+  function planFile(pins){
+    const rules=screenRules();
+    const baseline=crossScreen(source,rules,rules).matches.map(row=>row.id);
+    const ranks={},metrics={};
+    const latest=symbols.map(s=>new Map(source.get(s).map(row=>[row.id,row.entries[0].result])));
+    for(const id of new Set([...pins,...baseline])){
+      ranks[id]=latest.map(m=>m.get(id)?.rank??null);
+      metrics[id]=latest.map(m=>{
+        const r=m.get(id);
+        return r?[r.pnl,r.dd]:null;
+      });
+    }
+    const name=pins.length?pins.join(" + ").slice(0,48):t("Cross-market screen","跨市场筛选")+" · "+batch.day;
+    return {kind:"qa-ea-watch-v1",name,day:batch.day,version:batch.version,rules,pins,baseline,ranks,metrics,rankDrop:5};
+  }
+  function handoff(box,pins,count){
+    if(!box)return;
+    box.replaceChildren();
+    box.hidden=!pins.length&&!count;
+    if(box.hidden)return;
+    const pair=pins.length===2;
+    const test=pins.length===1?reviewRuns(source.get(market.value).find(r=>r.id===pins[0]),limits()):null;
+    const task=!pins.length?"screen":pair?"pair":test.missing?"gap":test.alert||test.declining?"review":"watch";
+    box.dataset.task=task;
+    const titles={
+      screen:t("Which EAs will still qualify next time?","下一期还有哪些 EA 达标？"),
+      pair:t("Recheck both EAs on the next run","下期一起复查这两个 EA"),
+      gap:t("Recheck this EA across incomplete runs","跟踪缺期 EA 的后续入榜情况"),
+      review:t("Keep this result for your next review","保留本期结果，跟踪后续变化"),
+      watch:t("Track this EA across four markets","跟踪这个 EA 在四个市场的表现")
+    };
+    add(box,"strong",titles[task]);
+    const description=pins.length?pins.join(" + ")+t(" will be pinned. The plan also includes your cross-market rules and matches.",
+      " 将加入收藏。方案也包含当前跨市场条件和达标名单。"):
+      count+t(" matches with your filters and the latest ranks. Pro shows new matches and departures when you reopen the file.",
+        " 个达标 EA，附筛选条件和本期名次。下次用 Pro 打开文件可查看新增和移出的候选。");
+    add(box,"p",description);
+    const actions=add(box,"div","","hero-actions");
+    const savePlan=add(actions,"button",t("Save plan free · JSON","免费保存方案 · JSON"),"button primary");
+    savePlan.type="button";
+    savePlan.onclick=()=>{
+      const plan=planFile(pins);
+      download("QA-EA-"+(pins.join("-")||"screen")+"-"+batch.day,JSON.stringify(plan),"json");
+    };
+    const previewLink=add(actions,"a",t("Try a sample report →","免费试读报告 →"),"link");
+    previewLink.href=t("/pro/","/zh/pro/")+"#desk-preview";
+    const member=add(actions,"a",pins.length?t("Pro · Research desk ↗","Pro · 研究工作台 ↗"):t("Pro · Watch portfolios ↗","Pro · 收藏组合 ↗"),"link");
+    member.href="https://members.quantarenas.com/#tool="+(pins.length?"research":"ea-watch")+"&lang="+t("en","zh");
+    for(const link of [previewLink,member]){
+      link.target="_blank";
+      link.rel="noopener noreferrer";
+    }
+    add(box,"small",t("The file stays on your device. Save any open work first. In Pro, choose Open local plan to review "+batch.day+" against later runs.",
+      "文件保存在本机。请先保存原有工作，再在 Pro 中选择「导入本机方案」，即可将 "+batch.day+" 的记录与后续批次对比。"));
   }
   const warnings={
     reversal:t("Profit turned to loss","由盈转亏"),
@@ -320,6 +379,7 @@
     other.disabled=!alternatives.length;
     save.disabled=ea.disabled=!record;
     save.onclick=null;
+    handoff(field("plan"),record?[ea.value,...(other.value?[other.value]:[])]:[],0);
     if(!record){
       add(output,"p",t("No EA meets this filter across all available runs.","当前筛选没有匹配的 EA。"));
       return;
@@ -399,8 +459,9 @@
   const cross=field("cross");
   function showCross(){
     if(!cross)return;
-    const result=crossScreen(source,limits(),{minimum:Number(field("minimum").value),
-      required:field("required").value,full:field("full").checked,quiet:field("quiet").checked});
+    const rules=screenRules();
+    const result=crossScreen(source,rules,rules);
+    handoff(field("screen-plan"),[],result.matches.length);
     const count=result.matches.length;
     cross.querySelector("summary").textContent=t("Cross-market screen","跨市场持续达标筛选")+" · "+count+" / "+result.total;
     const board=field("matrix");
@@ -458,6 +519,7 @@
   try{
     const runs=JSON.parse(field("data").textContent);
     source=new Map(symbols.map(symbol=>[symbol,historyRows(runs,symbol)]));
+    batch=runs[0];
     for(let n=2;n<=runs.length;n++)field("periods").add(new Option(String(n),n));
     function resetLimits(){
       for(const [key,value] of Object.entries({drop:5,rise:5,periods:Math.min(3,runs.length),cap:20,trades:30}))
