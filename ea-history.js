@@ -35,8 +35,37 @@
     });
   }
 
-  function screen(rows,mode){
+  function reviewRuns(record,limits={}){
+    const {entries}=record;
+    const {drop=5,rise=5,periods=Math.min(3,entries.length),cap=20,trades=30}=limits;
+    if(![drop,rise].every(v=>[1,3,5,10,20].includes(v))||![10,20,30,50,100].includes(cap)||
+        ![1,10,30,50,100].includes(trades)||!Number.isInteger(periods)||periods<2||periods>entries.length)
+      throw Error("Invalid history limits");
+    const [a,b,c]=entries.map(e=>e.result);
+    const reasons=[];
+    const comparable=!!(a&&b);
+    const returnChange=comparable?Number((a.pnl-b.pnl).toFixed(2)):null;
+    const ddChange=comparable?Number((a.dd-b.dd).toFixed(2)):null;
+    if(comparable){
+      if(a.pnl<0&&b.pnl>0)reasons.push("reversal");
+      if(returnChange<=-drop)reasons.push("return");
+      if(ddChange>=rise)reasons.push("drawdown");
+    }
+    const threeListed=!!(a&&b&&c);
+    const declining=threeListed&&a.pnl<b.pnl&&b.pnl<c.pnl;
+    const window=entries.slice(0,periods);
+    const passed=window.filter(e=>e.result&&e.result.pnl>0&&e.result.dd<=cap&&e.result.trades>=trades).length;
+    const missing=window.filter(e=>!e.result).length;
+    return {drop,rise,periods,cap,trades,comparable,returnChange,ddChange,reasons,threeListed,declining,
+      alert:reasons.length>0,passed,missing,consistent:passed===periods};
+  }
+
+  function screen(rows,mode,limits){
     return rows.filter(r=>{
+      if(mode==="alert")return reviewRuns(r,limits).alert;
+      if(mode==="declining")return reviewRuns(r,limits).declining;
+      if(mode==="consistent")return reviewRuns(r,limits).consistent;
+      if(mode==="incomplete")return !reviewRuns(r,limits).comparable;
       const n=r.entries.length;
       if(mode==="always")return r.listed===n;
       if(mode==="positive")return r.profitable===n;
@@ -55,10 +84,15 @@
     return lines.join("\r\n")+"\r\n";
   }
 
-  function exportScreen(rows) {
-    const lines=["market,ea_id,first_batch,last_batch,runs,listed,current_streak,profitable_when_listed,top_ten,worst_listed_dd_pct"];
-    for(const r of rows)lines.push([r.symbol,r.id,r.entries.at(-1).date,r.entries[0].date,r.entries.length,
-      r.listed,r.streak,r.profitable,r.top,r.worst].join(","));
+  function exportScreen(rows,limits) {
+    const lines=["market,ea_id,first_batch,last_batch,runs,listed,current_streak,profitable_when_listed,top_ten,worst_listed_dd_pct,return_change_pp,dd_change_pp,return_drop_limit_pp,dd_rise_limit_pp,review_flags,three_run_decline,recent_runs,dd_cap_pct,min_trades,passed_runs,missing_runs,consistent"];
+    for(const r of rows){
+      const test=reviewRuns(r,limits);
+      lines.push([r.symbol,r.id,r.entries.at(-1).date,r.entries[0].date,r.entries.length,
+        r.listed,r.streak,r.profitable,r.top,r.worst,test.returnChange,test.ddChange,test.drop,test.rise,
+        test.comparable?test.reasons.join("|")||"clear":"missing",test.threeListed?Number(test.declining):null,
+        test.periods,test.cap,test.trades,test.passed,test.missing,Number(test.consistent)].join(","));
+    }
     return lines.join("\r\n")+"\r\n";
   }
 
@@ -87,7 +121,7 @@
   }
 
   if(typeof module==="object"&&module.exports){
-    module.exports={historyRows,screen,exportRows,compareHistory,exportComparison,exportScreen};
+    module.exports={historyRows,reviewRuns,screen,exportRows,compareHistory,exportComparison,exportScreen};
     return;
   }
   const host=document.getElementById("ea-history");
@@ -137,6 +171,32 @@
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),2000);
   }
+  function limits(){
+    return Object.fromEntries(["drop","rise","periods","cap","trades"].map(k=>[k,Number(field(k).value)]));
+  }
+  const warnings={
+    reversal:t("Profit turned to loss","由盈转亏"),
+    return:t("Return drop reached limit","收益降幅达到阈值"),
+    drawdown:t("Drawdown increase reached limit","回撤增幅达到阈值")
+  };
+  function verdict(test){
+    if(!test.comparable)return t("Latest pair incomplete","最近两期不齐");
+    return test.alert?test.reasons.map(key=>warnings[key]).join(" · "):t("No trigger","未触发");
+  }
+  function explain(record){
+    const test=reviewRuns(record,limits());
+    const box=add(output,"div","","eah-diagnosis");
+    box.dataset.alert=test.alert?"review":test.comparable?"clear":"missing";
+    add(box,"strong",verdict(test));
+    if(test.comparable){
+      const diff=n=>(n>0?"+":"")+n.toFixed(2);
+      add(box,"div",t(`Latest vs prior · Return ${diff(test.returnChange)} pp · Drawdown ${diff(test.ddChange)} pp`,
+        `本期对上期 · 收益率变化 ${diff(test.returnChange)} 个百分点 · 回撤变化 ${diff(test.ddChange)} 个百分点`));
+    }
+    if(test.declining)add(box,"div",t("Returns fell across the last three runs.","最近三期收益率逐期下降。"));
+    add(box,"div",t(`Passed ${test.passed}/${test.periods} recent runs · ${test.missing} missing`,
+      `最近 ${test.periods} 期中 ${test.passed} 期达标 · 缺少 ${test.missing} 期`));
+  }
   function draw(){
     output.replaceChildren();
     const record=filtered.find(r=>r.id===ea.value);
@@ -165,6 +225,7 @@
       add(tile,"span",title);
       add(tile,"strong",value);
     }
+    explain(record);
     const opponent=alternatives.find(r=>r.id===other.value);
     if(opponent)drawComparison(compareHistory(record,opponent));
     const log=add(output,"div","","eah-log");
@@ -203,7 +264,7 @@
     board.replaceChildren();
     all.hidden=filtered.length===0;
     all.querySelector("summary").textContent=t("All matching EAs · ","查看全部匹配 EA · ")+filtered.length;
-    exportAll.onclick=()=>download("QA-history-"+market.value+"-"+mode.value,exportScreen(filtered));
+    exportAll.onclick=()=>download("QA-history-"+market.value+"-"+mode.value,exportScreen(filtered,limits()));
     for(const item of filtered){
       const tr=board.insertRow();
       const label=add(tr,"th","");
@@ -217,13 +278,24 @@
         ea.focus({preventScroll:true});
         host.scrollIntoView({block:"start"});
       };
-      for(const value of [item.listed+"/"+item.entries.length,item.streak,item.profitable+"/"+item.listed,
+      const test=reviewRuns(item,limits());
+      for(const value of [verdict(test),test.passed+"/"+test.periods,item.listed+"/"+item.entries.length,item.streak,item.profitable+"/"+item.listed,
         item.top+"/"+item.listed,item.worst.toFixed(2)+"%"])add(tr,"td",value);
     }
   }
   function refresh(){
     const previous=ea.value;
-    filtered=screen(source.get(market.value),mode.value);
+    const rows=source.get(market.value);
+    const config=limits();
+    const checks=rows.map(r=>reviewRuns(r,config));
+    field("active").textContent=t(
+      `Return −${config.drop} pp · Drawdown +${config.rise} pp. Last ${config.periods} runs · Positive return, DD ≤ ${config.cap}%, trades ≥ ${config.trades}.`,
+      `收益率降 ${config.drop} 个百分点 · 回撤增 ${config.rise} 个百分点。近 ${config.periods} 期均盈利、回撤 ≤ ${config.cap}%、交易 ≥ ${config.trades} 笔。`);
+    const count=test=>checks.filter(test).length;
+    field("counts").textContent=t(
+      `Review ${count(r=>r.alert)} · Incomplete pair ${count(r=>!r.comparable)} · Consistent ${count(r=>r.consistent)}/${rows.length}`,
+      `触发复查 ${count(r=>r.alert)} · 两期不齐 ${count(r=>!r.comparable)} · 持续达标 ${count(r=>r.consistent)}/${rows.length}`);
+    filtered=screen(rows,mode.value,config);
     ea.replaceChildren(...filtered.map(r=>new Option(r.id,r.id)));
     if(filtered.some(r=>r.id===previous))ea.value=previous;
     showMatches();
@@ -232,9 +304,17 @@
   try{
     const runs=JSON.parse(field("data").textContent);
     source=new Map(symbols.map(symbol=>[symbol,historyRows(runs,symbol)]));
+    for(let n=2;n<=runs.length;n++)field("periods").add(new Option(String(n),n));
+    function resetLimits(){
+      for(const [key,value] of Object.entries({drop:5,rise:5,periods:Math.min(3,runs.length),cap:20,trades:30}))
+        field(key).value=String(value);
+      refresh();
+    }
+    field("reset").onclick=resetLimits;
+    for(const input of field("limits").querySelectorAll("select"))input.onchange=refresh;
     market.onchange=mode.onchange=refresh;
     ea.onchange=other.onchange=draw;
-    refresh();
+    resetLimits();
     host.hidden=false;
     const link=document.querySelector('a[href="#ea-history"]');
     if(link)link.hidden=false;
