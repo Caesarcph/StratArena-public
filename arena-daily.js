@@ -926,6 +926,7 @@
       el(intro,"a",t("Daily challenge →","每日精选挑战 →"),"dl-featured").href="#daily-pick";
     }
     el(intro,"a",t("Play against AI ↓","挑战 AI ↓")).href="#my-challenge";
+    if(globalThis.arenaPaired?.modelArchive)el(intro,"a",t("Model profiles →","模型主页 →"),"dm-enter").href="#model/kronos";
     const compareCalls=el(intro,"a",t("Attendance ↓","出勤对照 ↓"));
     compareCalls.href="#attendance";
     compareCalls.onclick=()=>{
@@ -1035,6 +1036,7 @@
         const record = math.profile(data, pick.value, index);
         const r = row.entries[pick.value];
         el(results, "b", r?.model || labels[pick.value]);
+        if(globalThis.arenaPaired?.modelArchive)el(results,"a",t(" · Four-market profile →"," · 查看四市场档案 →")).href="#model/"+pick.value+"/"+row.date;
         el(results, "p", t("Calls ", "有效判断 ") + record.calls + t(" · Long ", " · 持有 ") + record.long +
           t(" · Cash ", " · 空仓 ") + record.cash + t(" · Flips ", " · 转向 ") + record.flips);
         el(results, "p", record.settled ? t("Direction hits ", "方向命中 ") + record.hits + "/" + record.settled :
@@ -1189,7 +1191,147 @@
     el(panel,"a",fresh?t("Play today’s pick →","挑战今日精选 →"):t("Try another matchup →","换组题再挑战 →")).href=next.hash;
   }
 
+  function modelHome(snapshot){
+    const [,key,stamp,...extra]=location.hash.split("/");
+    const dates=[...new Set(Object.keys(markets).flatMap(symbol=>{
+      const m=symbol==="BTC-USD"?snapshot:snapshot.markets?.[symbol];
+      return (m?.rounds||[]).filter(r=>r.date<=m.date).map(r=>r.date);
+    }))].sort().reverse();
+    if(!Object.hasOwn(labels,key)||extra.length||(stamp!==undefined&&!dates.includes(stamp))||!dates.length){
+      render(snapshot);
+      el(root,"p",t("Profile unavailable. Check the model or date.","档案不可用，请核对模型和日期。"),"dr-gap");
+      root.scrollIntoView();
+      return;
+    }
+    const book=globalThis.arenaPaired.modelArchive(snapshot,key,stamp||dates[0],globalThis.arenaInsights);
+    stopPractice?.();
+    root.replaceChildren();
+    const home=el(root,"section",null,"dm-home");
+    const head=el(home,"div",null,"dl-head");
+    el(head,"small",t("PAPER LEAGUE · MODEL PROFILE","模拟赛 · 模型主页"));
+    el(head,"a",t("← All decisions","← 返回每日决策")).href="#decision-center";
+    el(home,"h2",labels[key]);
+    const bar=el(home,"div",null,"dm-fields");
+    function select(parent,title,items,value){
+      const input=el(el(parent,"label",title),"select");
+      for(const [v,label] of items)input.add(new Option(label,v));
+      input.value=value;
+      return input;
+    }
+    const player=select(bar,t("Participant","参赛方"),Object.entries(labels),key);
+    const date=select(bar,t("Through signal day","截至信号日"),[["",t("Latest","最新")],...dates.map(d=>[d,d])],stamp||"");
+    player.onchange=date.onchange=()=>{location.hash="#model/"+player.value+(date.value?"/"+date.value:"");};
+    const links=el(home,"div",null,"dm-links");
+    el(links,"a",t("Bookmark latest","收藏最新档案")).href="#model/"+key;
+    el(links,"a",t("Dated link · ","固定日期链接 · ")+book.cutoff).href="#model/"+key+"/"+book.cutoff;
+    const graded=rows=>rows.filter(r=>r.outcome==="hit"||r.outcome==="miss");
+    const ratio=rows=>rows.length?rows.filter(r=>r.outcome==="hit").length+"/"+rows.length:"—";
+    const scored=graded(book.rows);
+    const metrics=el(home,"div",null,"dm-stats");
+    for(const [label,value] of [[t("Accepted calls","有效判断"),book.rows.filter(r=>r.action).length],
+      [t("Hits / settled","命中 / 结算"),ratio(scored)],[t("Pending","待结算"),book.rows.filter(r=>r.outcome==="pending").length],
+      [t("Missing calls","缺席"),book.rows.filter(r=>r.outcome==="missing").length]]){
+      const tile=el(metrics,"div");
+      el(tile,"span",label);el(tile,"strong",value);
+    }
+    el(home,"p",t("One observation per market and signal. Each market stops at its last published signal by this date. No decision means no score. A flat move counts for cash. Short histories and model changes limit comparisons.",
+      "每个市场的每次信号单独计数，按各市场截至所选日期最后一个已公布信号结算。无判断不计分，持平计空仓命中。样本少或模型版本变化会影响对比。"));
+    el(home,"p",t("Up to 10 recent signals per market, oldest first. Select a mark to review. ✓ hit, × miss, … pending, – absent, · not entered, ? missing result.",
+      "各市场最近 10 个信号从早到晚排列，点击符号回看。✓ 命中　× 未命中　… 待结算　– 缺席　· 未参赛　? 缺结算"),"dm-key");
+    const grid=el(home,"div",null,"dm-grid");
+    const outcomes={hit:t("Hit","命中"),miss:t("Miss","未命中"),pending:t("Pending","待结算"),
+      unresolved:t("Result missing","缺结算"),missing:t("Absent","缺席"),notEntered:t("Not entered","未参赛")};
+    const side=a=>a==="long"?t("Long","持有"):a==="cash"?t("Cash","空仓"):"—";
+    for(const m of book.markets){
+      const card=el(grid,"section");
+      const last=book.rows.find(r=>r.symbol===m.symbol);
+      const top=el(card,"div",null,"dl-head");
+      el(top,"b",markets[m.symbol][1]);el(top,"time",m.asOf);
+      el(card,"strong",last.action?side(last.action)+" · "+outcomes[last.outcome]:outcomes[last.outcome]);
+      el(card,"p",t("Hit / settled ","命中 / 结算 ")+(m.settled?m.hits+"/"+m.settled:"—")+t(" · Flips "," · 转向 ")+m.flips);
+      el(card,"p",side("long")+" "+m.long+" · "+side("cash")+" "+m.cash+" · "+outcomes.pending+" "+m.pending);
+      el(card,"p",outcomes.missing+" "+m.missing+" · "+outcomes.notEntered+" "+m.notEntered+" · "+outcomes.unresolved+" "+m.unresolved);
+      const recent=book.rows.filter(r=>r.symbol===m.symbol).slice(0,10).reverse();
+      const strip=el(card,"div",null,"dm-strip");
+      strip.setAttribute("aria-label",t("Recent rounds, oldest first","最近场次，从早到晚"));
+      const marks={hit:"✓",miss:"×",pending:"…",missing:"–",notEntered:"·",unresolved:"?"};
+      for(const r of recent){
+        const item=el(strip,"a",marks[r.outcome]);
+        item.dataset.outcome=r.outcome;
+        item.href="#daily-results/"+r.symbol+"/"+r.date+"/"+key;
+        item.title=r.date+" · "+side(r.action)+" · "+outcomes[r.outcome];
+        item.setAttribute("aria-label",item.title);
+      }
+      const rival=key==="openai"?"kronos":"openai";
+      el(card,"a",t("Compare with ","对比 ")+labels[rival]+" →").href="#duels/"+m.symbol+"/"+m.asOf+"/"+key+"/"+rival;
+    }
+    el(home,"h3",t("Decision archive","逐场记录"));
+    const filters=el(home,"div",null,"dm-fields");
+    const market=select(filters,t("Market","市场"),[["",t("All markets","全部市场")],...book.markets.map(m=>[m.symbol,markets[m.symbol][1]])],"");
+    const filter=select(filters,t("Outcome","结果"),[["",t("All outcomes","全部结果")],["settled",t("All settled","全部已结算")],...Object.entries(outcomes)],"");
+    const month=select(filters,t("Signal month","信号月份"),[["",t("All months","全部月份")],...[...new Set(book.rows.map(r=>r.date.slice(0,7)))].map(v=>[v,v])],"");
+    const months=el(home,"details",null,"dm-months");
+    el(months,"summary",t("Monthly record by signal date","按信号月份查看表现"));
+    const summary=el(months,"div");
+    function showMonths(rows){
+      summary.replaceChildren();
+      const periods=new Map();
+      for(const row of rows){
+        const month=row.date.slice(0,7);
+        if(!periods.has(month))periods.set(month,[]);
+        periods.get(month).push(row);
+      }
+      for(const [stamp,entries] of periods){
+        const line=el(summary,"div",null,"dl-head");
+        el(line,"b",stamp);
+        const scored=graded(entries);
+        el(line,"span",t("Hits ","命中 ")+ratio(scored)+" · "+side("long")+" "+ratio(scored.filter(r=>r.action==="long"))+
+          " · "+side("cash")+" "+ratio(scored.filter(r=>r.action==="cash"))+" · "+outcomes.pending+" "+entries.filter(r=>r.outcome==="pending").length);
+      }
+    }
+    const count=el(home,"p");count.setAttribute("role","status");
+    const save=el(home,"button",t("Export filtered CSV","导出筛选明细 CSV"));
+    const log=el(home,"div",null,"dm-log");
+    const more=el(home,"button",t("Show 12 more","再看 12 条"));
+    save.type=more.type="button";
+    function draw(){
+      const rows=book.rows.filter(r=>(!market.value||r.symbol===market.value)&&r.date.startsWith(month.value));
+      showMonths(rows);
+      const active=graded(rows);
+      const visible=rows.filter(r=>!filter.value||(filter.value==="settled"?r.move!==null:r.outcome===filter.value));
+      count.textContent=t("Market and month · Hits ","所选市场与月份 · 命中 ")+ratio(active)+" · "+side("long")+" "+ratio(active.filter(r=>r.action==="long"))+
+        " · "+side("cash")+" "+ratio(active.filter(r=>r.action==="cash"))+t(" · Filtered rows "," · 筛选后记录 ")+visible.length;
+      log.replaceChildren();
+      save.disabled=!visible.length;
+      if(!visible.length)el(log,"p",t("No records match these filters.","没有符合条件的记录。"));
+      save.onclick=()=>{
+        if(!visible.length)return;
+        const a=document.createElement("a");
+        a.href=URL.createObjectURL(new Blob([globalThis.arenaPaired.archiveCsv(book,visible)],{type:"text/csv;charset=utf-8"}));
+        a.download="QA-"+key+"-"+book.cutoff+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+      };
+      let offset=0;
+      function append(){
+        for(const r of visible.slice(offset,offset+12)){
+          const row=el(log,"article");
+          el(row,"b",markets[r.symbol][1]+" · "+r.date);
+          el(row,"span",side(r.action)+" · "+outcomes[r.outcome]+(r.move===null?"":" · "+t("Market ","标的 ")+pct(r.move)));
+          el(row,"small",r.action?(r.model||labels[key]):absence(r.status,key));
+          el(row,"a",t("Round →","查看场次 →")).href="#daily-results/"+r.symbol+"/"+r.date+"/"+key;
+        }
+        offset+=12;
+        more.hidden=offset>=visible.length;
+      }
+      more.onclick=append;append();
+    }
+    market.onchange=filter.onchange=month.onchange=draw;
+    draw();
+    root.scrollIntoView({block:"start"});
+  }
   function openRound(snapshot) {
+    if(location.hash.startsWith("#model/")&&globalThis.arenaPaired?.modelArchive){
+      modelHome(snapshot);return true;
+    }
     const featured=location.hash==="#daily-pick";
     if(featured||location.hash.startsWith("#play/")){
       stopPractice?.();
@@ -1261,6 +1403,11 @@
     }
     if (!openRound(snapshot)) render(snapshot);
     window.addEventListener("hashchange", () => {
+      if(root.querySelector(".dm-home")&&!location.hash.startsWith("#model/")){
+        if(openRound(snapshot))return;
+        render(snapshot);
+        if(location.hash==="#decision-center")root.scrollIntoView({block:"start"});
+      }
       if(root.querySelector(".dl-invitation")&&location.hash!=="#daily-pick"&&!location.hash.startsWith("#play/")){
         render(snapshot);
         if(location.hash==="#my-challenge")root.querySelector("#my-challenge")?.scrollIntoView();

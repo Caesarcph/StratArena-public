@@ -167,6 +167,41 @@
     }
     return {kind:"qa-models-v1",items};
   };
+  // Reuse the public settlement rules and stop each market at its own last published signal.
+  arenaPaired.modelArchive = function(snapshot,key,cutoff,math){
+    if(!day(cutoff)||!(key==="desk"||independent.includes(key)))throw Error("Invalid archive");
+    const markets=[],rows=[];
+    for(const symbol of ["BTC-USD","SPY","GLD","EURUSD=X"]){
+      const data=symbol==="BTC-USD"?snapshot:snapshot.markets?.[symbol];
+      if(data?.symbol!==symbol||!day(data.date)||!Array.isArray(data.rounds))continue;
+      const index=data.rounds.findLastIndex(r=>day(r.date)&&r.date<=cutoff&&r.date<=data.date);
+      if(index<0)continue;
+      const asOf=data.rounds[index].date;
+      const rounds=data.rounds.slice(0,index+1);
+      const records=math.roundResults({date:asOf,rounds},key);
+      if(records.length!==rounds.length)continue;
+      const stats=math.profile(data,key,index);
+      const group={symbol,asOf,...stats,pending:0,unresolved:0,missing:0,notEntered:0};
+      for(const [i,r] of records.entries()){
+        const outcome=!r.action?r.status==="not_entered"?"notEntered":"missing":
+          r.correct===null?r.settlement>asOf?"pending":"unresolved":r.correct?"hit":"miss";
+        if(!["hit","miss"].includes(outcome))group[outcome]++;
+        const model=rounds[i].entries[key]?.model;
+        rows.push({symbol,asOf,date:r.date,execution:r.execution,settlement:r.settlement,action:r.action,
+          status:r.status,outcome,move:r.action?r.move:null,model:r.action&&typeof model==="string"?model:""});
+      }
+      markets.push(group);
+    }
+    rows.sort((a,b)=>b.date.localeCompare(a.date));
+    return {key,cutoff,markets,rows};
+  };
+
+  arenaPaired.archiveCsv = function(book,rows){
+    const lines=["model,market,market_as_of,signal,execution,settlement,submission,action,outcome,market_return"];
+    for(const r of rows)lines.push([book.key,r.symbol,r.asOf,r.date,r.execution,r.settlement,r.status,r.action,r.outcome,r.move].join(","));
+    return lines.join("\r\n")+"\r\n";
+  };
+
   arenaPaired.teamSetup = teamSetup;
   arenaPaired.trio = trio;
 
