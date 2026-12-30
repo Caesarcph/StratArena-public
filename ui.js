@@ -216,9 +216,9 @@ function renderDataNotice(page) {
 
 function updateFooterMeta() {
   const meta = document.getElementById("footer-meta");
-  // The home page has this line in its HTML and does not load the results.
-  if (!meta || !store.performance) return;
-  const updated = store.performance.updated;
+  // The line is in the HTML. Views without the results keep its date.
+  if (!meta || !store.strategies.length) return;
+  const updated = store.performance?.updated || meta.textContent.match(/\d{4}-\d\d-\d\d/)?.[0];
   const parts = [];
   if (updated) parts.push(t("footer.data_updated", { date: updated }));
   parts.push(t("footer.counts", { strategies: store.strategies.length, eas: (store.eaCatalog || []).length }));

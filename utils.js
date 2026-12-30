@@ -3,37 +3,6 @@
 // global functions. Only function declarations live here: shared state and
 // constants (store, TRADING_DAYS, ...) stay in app.js and are read at call time.
 
-function generateSeries(seed, points, trend, vol) {
-  const rng = mulberry32(seed);
-  const dates = [];
-  const strategy = [];
-  const benchmark = [];
-  let value = 1;
-  let bench = 1;
-  const start = new Date();
-  start.setDate(start.getDate() - points);
-  const dailyTrend = trend / 252;
-  const dailyVol = vol / Math.sqrt(252);
-
-  for (let i = 0; i < points; i += 1) {
-    const date = new Date(start);
-    date.setDate(start.getDate() + i);
-    const shock = randomNormal(rng) * dailyVol;
-    let ret = dailyTrend + shock;
-    if (rng() < 0.02) {
-      ret -= dailyVol * (1 + rng());
-    }
-    value = Math.max(0.2, value * (1 + ret));
-    bench = Math.max(0.2, bench * (1 + dailyTrend * 0.6 + shock * 0.7));
-
-    dates.push(date.toISOString().slice(0, 10));
-    strategy.push(round(value, 4));
-    benchmark.push(round(bench, 4));
-  }
-
-  return { dates, strategy, benchmark };
-}
-
 function sliceSeries(series, window) {
   if (window === "Max") {
     return series;
@@ -324,13 +293,19 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
+// Like toFixed, without a minus sign on a value that rounds to zero.
+function fixedText(value, digits) {
+  const text = value.toFixed(digits);
+  return Number(text) === 0 ? text.replace("-", "") : text;
+}
+
 function formatMetric(value, key) {
   if (!Number.isFinite(value)) return "--";
   if (key === "score") {
-    return value.toFixed(1);
+    return fixedText(value, 1);
   }
   if (key === "ratio") {
-    return value.toFixed(2);
+    return fixedText(value, 2);
   }
   if (
     key === "totalReturn" ||
@@ -339,28 +314,28 @@ function formatMetric(value, key) {
     key === "winRate" ||
     key === "turnover"
   ) {
-    return `${(value * 100).toFixed(2)}%`;
+    return `${fixedText(value * 100, 2)}%`;
   }
-  return value.toFixed(2);
+  return fixedText(value, 2);
 }
 
 function formatPercent(value, digits = 2) {
   if (!Number.isFinite(value)) return "--";
-  return `${(value * 100).toFixed(digits)}%`;
+  return `${fixedText(value * 100, digits)}%`;
 }
 
 function formatNumber(value) {
   if (!Number.isFinite(value)) return "--";
-  return value.toFixed(0);
+  return fixedText(value, 0);
 }
 
 function formatCompareValue(value, format) {
   if (!Number.isFinite(value)) return "--";
   if (format === "percent") {
-    return `${(value * 100).toFixed(2)}%`;
+    return `${fixedText(value * 100, 2)}%`;
   }
   if (format === "ratio") {
-    return value.toFixed(2);
+    return fixedText(value, 2);
   }
   return Math.round(value).toString();
 }
@@ -392,12 +367,29 @@ function downloadFile(filename, content, type = "text/plain;charset=utf-8") {
   document.dispatchEvent(new CustomEvent("qa:download-ready", { detail: { anchor: trigger } }));
 }
 
-function downloadCanvasAsPng(canvasId, filename) {
+function downloadCanvasAsPng(canvasId, filename, caption = "") {
   const trigger = document.activeElement;
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
   const link = document.createElement("a");
-  link.href = canvas.toDataURL("image/png");
+  // The page color behind the lines and the site name below them, so that the picture reads anywhere.
+  const style = getComputedStyle(document.documentElement);
+  const picture = document.createElement("canvas");
+  const pen = picture.getContext("2d");
+  const scale = canvas.width / canvas.clientWidth || 1;
+  const edge = Math.round(16 * scale);
+  picture.width = canvas.width + edge * 2;
+  picture.height = canvas.height + edge * 3;
+  pen.fillStyle = style.getPropertyValue("--surface").trim();
+  pen.fillRect(0, 0, picture.width, picture.height);
+  pen.drawImage(canvas, edge, edge);
+  pen.fillStyle = style.getPropertyValue("--muted").trim();
+  pen.font = `${Math.round(12 * scale)}px "Space Grotesk", sans-serif`;
+  pen.textAlign = "right";
+  pen.fillText("quantarenas.com", picture.width - edge, picture.height - edge * 0.75);
+  pen.textAlign = "left";
+  pen.fillText(caption, edge, picture.height - edge * 0.75);
+  link.href = picture.toDataURL("image/png");
   link.download = filename;
   document.body.appendChild(link);
   link.click();
@@ -579,33 +571,6 @@ function uniqueTags(strategies) {
     strategy.tags.forEach((tag) => tags.add(tag));
   });
   return Array.from(tags).sort();
-}
-
-function instrumentHash(symbol) {
-  let hash = 0;
-  for (let i = 0; i < symbol.length; i += 1) {
-    hash = (hash << 5) - hash + symbol.charCodeAt(i);
-    hash |= 0;
-  }
-  return Math.abs(hash % 1000);
-}
-
-function mulberry32(seed) {
-  let t = seed;
-  return function () {
-    t += 0x6d2b79f5;
-    let r = Math.imul(t ^ (t >>> 15), t | 1);
-    r ^= r + Math.imul(r ^ (r >>> 7), r | 61);
-    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function randomNormal(rng) {
-  let u = 0;
-  let v = 0;
-  while (u === 0) u = rng();
-  while (v === 0) v = rng();
-  return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
 }
 
 function round(value, digits) {

@@ -9,9 +9,10 @@ const DATA_FILES = {
   eaAnalysis: "data/ea_analysis.json",
   eaAnalysisDir: "data/ea-analysis",
   eaBacktestIndex: "data/backtest_results_index.json",
-  metricsExt: "data/metrics_ext.json"
+  strategyMetrics: "data/strategy-metrics",
+  eaRecords: "data/ea-records"
 };
-const CHART_LIB = "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js";
+const CHART_LIB = "/vendor/chartjs/chart.umd.js?v=4.4.1";
 const FAVORITES_KEY = "favorites";
 const CATEGORY_TOP_COUNT = 5;
 const TRADING_DAYS = 252;
@@ -31,9 +32,9 @@ const COMPARE_METRICS = [
   { key: "sortino", labelKey: "metric.sortino_ratio", format: "ratio" },
   { key: "calmar", labelKey: "metric.calmar_ratio", format: "ratio" },
   { key: "maxDrawdown", labelKey: "metric.max_drawdown", format: "percent" },
-  { key: "volatility", labelKey: "metric.volatility", format: "percent" },
+  { key: "volatility", labelKey: "metric.volatility", format: "percent", better: "lower" },
   { key: "winRate", labelKey: "metric.win_rate", format: "percent" },
-  { key: "trades", labelKey: "metric.trades", format: "number" }
+  { key: "trades", labelKey: "metric.trades", format: "number", better: "none" }
 ];
 const BENCHMARK_OPTIONS = [
   { value: "buy-hold", labelKey: "benchmark.buy_hold" },
@@ -118,6 +119,7 @@ const seriesCache = new Map();
 const store = {
   strategies: [],
   performance: null,
+  metricsExt: {},
   changelog: [],
   eaCatalog: [],
   eaAnalysis: {},
@@ -136,12 +138,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
 function showLoadError(err) {
   console.error(err);
-  document.getElementById("app").innerHTML = `<section class="section"><h2>${t("common.failed_load_title")}</h2><p>${t("common.failed_load_desc")}</p></section>`;
+  document.getElementById("app").innerHTML = `<section class="section"><h1 class="page-title">${t("common.failed_load_title")}</h1><p>${t("common.failed_load_desc")}</p></section>`;
 }
 
 function ensureChartLib() {
-  if (typeof window.Chart !== "undefined") return;
-  // CDN blocked or offline: keep the page usable without charts.
+  if (typeof window.Chart !== "undefined") return applyChartTheme();
+  // Blocked or offline: keep the page usable without charts.
   console.warn("Chart.js failed to load; charts are disabled.");
   window.Chart = class ChartUnavailable {
     constructor(ctx, config) {
@@ -185,9 +187,32 @@ async function init() {
 
 // The home and not-found pages are written into the HTML and need no data.
 // They load the lists for search and recent visits; every other view loads all.
+// Text and EA views need the lists only.
 async function showRoute() {
-  if (!PRERENDERED_PAGES.has(getRoute().page)) await loadData();
+  const page = getRoute().page;
+  if (!PRERENDERED_PAGES.has(page)) await loadViewData(page);
   render();
+}
+
+const LIST_ONLY_PAGES = new Set([
+  "ea-arena", "ea-ranking", "ea-detail", "research", "methodology", "faq", "about", "privacy-policy", "terms", "changelog"
+]);
+
+function loadViewData(page) {
+  if (page === "changelog") return Promise.all([loadLists(), loadChangelog()]);
+  return LIST_ONLY_PAGES.has(page) ? loadLists() : loadData();
+}
+
+function hasViewData(page) {
+  if (!store.strategies.length) return false;
+  if (page === "changelog") return store.changelog.length > 0;
+  return LIST_ONLY_PAGES.has(page) || Boolean(store.performance);
+}
+
+function loadChangelog() {
+  return fetchJson(DATA_FILES.changelog).then((changelog) => {
+    store.changelog = changelog.entries || [];
+  });
 }
 
 let listsLoad = null;
@@ -196,8 +221,8 @@ let dataLoad = null;
 function loadLists() {
   listsLoad = listsLoad || Promise.all([
     fetchJson(DATA_FILES.strategies),
-    // Slim EA list (ids, names, categories, ratings); the full catalog with
-    // descriptions is only fetched on EA detail pages.
+    // Slim EA list (ids, names, categories, ratings); descriptions come
+    // with the record of a single EA.
     fetchJson(DATA_FILES.eaIndex).catch(() => fetchJson(DATA_FILES.eaCatalog).catch(() => []))
   ]).then(([strategies, eaIndex]) => {
     store.strategies = strategies.strategies || [];
@@ -211,10 +236,9 @@ function loadLists() {
 
 function loadData() {
   dataLoad = dataLoad || Promise.all([
-    fetchJson(DATA_FILES.performance), fetchJson(DATA_FILES.changelog), loadLists(), loadChartLib()
-  ]).then(([performance, changelog]) => {
+    fetchJson(DATA_FILES.performance), loadLists(), loadChartLib()
+  ]).then(([performance]) => {
     store.performance = performance || { instruments: [], windows: [] };
-    store.changelog = changelog.entries || [];
   }).catch((err) => {
     dataLoad = null;
     throw err;
@@ -225,7 +249,7 @@ function loadData() {
 // EA pages load only what they need:
 //   ea-arena   nothing extra (the slim index carries the "analyzed" flag)
 //   ea-ranking backtest index (~120 KB gzip)
-//   ea-detail  full catalog + backtest index + that one EA's analysis file
+//   ea-detail  that one EA's record (catalog entry and results) and analysis file
 const EA_DATA_PAGES = new Set(["ea-arena", "ea-detail", "ea-ranking"]);
 const eaLoads = new Map();
 const eaLoaded = new Set();
@@ -249,7 +273,8 @@ function eaDataKeys(route) {
   if (route.page === "ea-ranking") return ["backtests"];
   if (route.page === "ea-detail") {
     const id = route.params.get("id") || "";
-    return ["catalog", "backtests", `analysis:${id}`];
+    if (!/^EA-\d+$/.test(id)) return []; // The page says that this EA was not found.
+    return [`record:${id}`, `analysis:${id}`];
   }
   return [];
 }
@@ -262,20 +287,19 @@ function loadEAKey(key) {
       })
     );
   }
-  if (key === "catalog") {
+  if (key.startsWith("record:")) {
+    const id = key.slice("record:".length);
     return loadOnce(key, () =>
-      fetchJson(DATA_FILES.eaCatalog).then((catalog) => {
-        if (!Array.isArray(catalog)) return;
-        // Keep the fields the slim index decides: analysed flag, category (from the
-        // code analysis, as on the static pages) and blow-up risk.
-        const slim = new Map(store.eaCatalog.map((ea) => [ea.id, ea]));
+      fetchJson(`${DATA_FILES.eaRecords}/${id}.json`).then(({ ea, backtests }) => {
+        if (backtests) store.eaBacktestIndex = { ...store.eaBacktestIndex, [id]: backtests };
+        // Fields of the slim index win: analysed flag, category (from the code
+        // analysis, as on the static pages) and blow-up risk.
         const indexOnly = ["analyzed", "category", "facts", "unread", "blowup", "bf", "bm", "bp", "bt", "h1", "mt5", "h1Stats", "mt5Stats"];
-        store.eaCatalog = catalog.map((ea) => {
-          const extra = slim.get(ea.id);
-          if (!extra) return ea;
-          const merged = { ...ea };
-          indexOnly.forEach((key) => {
-            if (extra[key] !== undefined) merged[key] = extra[key];
+        store.eaCatalog = store.eaCatalog.map((slim) => {
+          if (slim.id !== id) return slim;
+          const merged = { ...slim, ...ea };
+          indexOnly.forEach((field) => {
+            if (slim[field] !== undefined) merged[field] = slim[field];
           });
           return merged;
         });
@@ -284,7 +308,6 @@ function loadEAKey(key) {
   }
   if (key.startsWith("analysis:")) {
     const id = key.slice("analysis:".length);
-    if (!/^EA-\d+$/.test(id)) return Promise.resolve();
     return loadOnce(key, () =>
       fetchJson(`${DATA_FILES.eaAnalysisDir}/${id}.json`).then((analysis) => {
         if (analysis && typeof analysis === "object") store.eaAnalysis[id] = analysis;
@@ -302,27 +325,19 @@ function ensureEAData(route) {
   return Promise.all(missingEAData(route).map(loadEAKey));
 }
 
-// Extended metrics (curve statistics, score components) live in a separate
-// file that only detail and compare pages need.
-const EXT_METRIC_PAGES = new Set(["strategy", "compare"]);
-let metricsExtState = "idle";
-
-function needsMetricsExt(route) {
-  return EXT_METRIC_PAGES.has(route.page) && Boolean(store.performance?.extendedMetricsFile) && metricsExtState !== "done";
+// Extended metrics (curve statistics, score components) are one small file per
+// strategy, written by scripts/publish_site.py. Only the detail page shows them.
+function missingMetricsId(route) {
+  if (route.page !== "strategy" || !store.performance?.extendedMetricsFile) return null;
+  const id = route.params.get("id") || store.strategies[0]?.id;
+  return store.strategies.some((strategy) => strategy.id === id) && !store.metricsExt[id] ? id : null;
 }
 
-function ensureMetricsExt() {
-  if (metricsExtState !== "idle") return Promise.resolve();
-  metricsExtState = "loading";
-  return fetchJson(store.performance.extendedMetricsFile || DATA_FILES.metricsExt)
-    .then((ext) => {
-      store.metricsExt = ext && typeof ext === "object" ? ext : {};
-    })
-    .catch(() => {
-      store.metricsExt = {};
-    })
-    .then(() => {
-      metricsExtState = "done";
+function loadStrategyMetrics(id) {
+  return fetchJson(`${DATA_FILES.strategyMetrics}/${id}.json`)
+    .catch(() => null)
+    .then((metrics) => {
+      store.metricsExt[id] = metrics && typeof metrics === "object" ? metrics : {};
     });
 }
 
@@ -336,6 +351,7 @@ function hasLivePerformanceData() {
 // Equity curves live in per-instrument files (data/equity/*.json) so a page
 // only downloads the series it actually draws.
 const equityLoaded = new Set();
+const equityFailed = new Set();
 const equityPending = new Map();
 
 function equityFileFor(symbol) {
@@ -359,12 +375,14 @@ function loadEquity(symbol) {
         perf.equity[symbol] = {
           dates: entry.dates || sharedDates,
           strategy: entry.strategy,
-          benchmark: entry.benchmark
+          // Stored once per file; an entry has its own only if it differs.
+          benchmark: entry.benchmark || file.benchmark
         };
       });
     })
     .catch((err) => {
       console.warn(`Equity data unavailable for ${symbol}`, err);
+      equityFailed.add(symbol);
     })
     .then(() => {
       equityLoaded.add(symbol);
@@ -374,14 +392,34 @@ function loadEquity(symbol) {
   return promise;
 }
 
+function retryEquity() {
+  equityFailed.forEach((symbol) => {
+    equityLoaded.delete(symbol);
+    equityPending.delete(symbol);
+  });
+  equityFailed.clear();
+  render();
+}
+
+function renderCurveNotice(route) {
+  if (!requiredEquitySymbols(route).some((symbol) => equityFailed.has(symbol))) return "";
+  return `
+    <div class="data-notice warn" role="status" data-curve-notice>
+      <span class="data-notice-dot" aria-hidden="true"></span>
+      <div>
+        <strong>${t("notice.curves_title")}</strong>
+        <span>${t("notice.curves_desc")}</span>
+        <button class="button ghost small" type="button" data-retry-curves>${t("common.try_again")}</button>
+      </div>
+    </div>`;
+}
+
+const BENCHMARK_SYMBOLS = { spy: ["SPY"], "60-40": ["SPY", "GLD"], "risk-parity": ["RISK-PARITY"] };
+
 function requiredEquitySymbols(route) {
   const params = route.params;
   const instrument = params.get("instrument");
   switch (route.page) {
-    case "arena":
-    case "favorites":
-      // Leaderboards only need the pre-computed metrics.
-      return hasLivePerformanceData() ? [] : [instrument || defaultInstrument()];
     case "compare":
       return [instrument || defaultInstrument()];
     case "lab":
@@ -389,15 +427,11 @@ function requiredEquitySymbols(route) {
     case "strategy": {
       const strategyId = params.get("id") || store.strategies[0]?.id;
       const strategy = store.strategies.find((item) => item.id === strategyId);
-      const symbols = [
+      // The cross-asset chart loads its other markets when it comes into view.
+      return [
         instrument || (strategy ? dataInstruments(strategy)[0] : null) || defaultInstrument(),
-        "SPY",
-        "GLD"
+        ...(BENCHMARK_SYMBOLS[params.get("benchmark")] || [])
       ];
-      const compare = (params.get("compare") || "").split(",").filter(Boolean);
-      symbols.push(...(compare.length ? compare : strategy?.recommendedCompare || []));
-      if (params.get("benchmark") === "risk-parity") symbols.push("RISK-PARITY");
-      return symbols;
     }
     default:
       return [];
@@ -711,6 +745,7 @@ function toggleTheme() {
 
 function setTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
+  applyChartTheme();
   const icon = document.getElementById("theme-icon");
   const label = document.getElementById("theme-label");
   if (icon && label) {
@@ -865,15 +900,20 @@ function render() {
     return;
   }
 
-  if (!store.strategies.length) {
+  if (!hasViewData(route.page)) {
+    const pendingHref = window.location.href;
     showLoading(app, route, `<section class="section"><h2>${t("common.loading")}</h2></section>`);
+    loadViewData(route.page).then(() => {
+      if (window.location.href === pendingHref && hasViewData(route.page)) render();
+    }).catch(showLoadError);
     return;
   }
 
-  if (needsMetricsExt(route)) {
+  const metricsId = missingMetricsId(route);
+  if (metricsId) {
     const pendingHref = window.location.href;
     showLoading(app, route, `<section class="section page-loading"><div class="loading-spinner" aria-hidden="true"></div><p>${t("common.loading")}</p></section>`);
-    ensureMetricsExt().then(() => {
+    loadStrategyMetrics(metricsId).then(() => {
       if (window.location.href === pendingHref) render();
     });
     return;
@@ -965,13 +1005,35 @@ function render() {
       app.innerHTML = renderFaq();
       break;
   }
+  const curveNotice = renderCurveNotice(route);
+  if (curveNotice) {
+    app.insertAdjacentHTML("afterbegin", curveNotice);
+    app.querySelector("[data-retry-curves]").addEventListener("click", retryEquity);
+  }
   if (typeof window.afterRender === "function") {
     window.afterRender(route);
   }
 }
 
-function getRoute() {
+// Anyone can write a link to this page, and these values are shown in it.
+const PARAM_SHAPES = {
+  instrument: /^[A-Z0-9=-]{1,20}$/,
+  window: /^(1M|3M|6M|1Y|3Y|5Y|Max)$/,
+  benchmark: /^(buy-hold|spy|60-40|risk-parity)$/
+};
+
+function addressParams() {
   const params = new URLSearchParams(window.location.search);
+  for (const [key, value] of [...params]) {
+    // Only the search text ("q") may hold any character; it is escaped where it is shown.
+    const shape = PARAM_SHAPES[key];
+    if (shape ? !shape.test(value) : key !== "q" && /[<>"'`]/.test(value)) params.delete(key);
+  }
+  return params;
+}
+
+function getRoute() {
+  const params = addressParams();
   const hasPageParam = params.has("page");
   let page = params.get("page");
   let fromPath = false;
@@ -1105,7 +1167,7 @@ function renderArena(route) {
     <section class="section">
       <div class="section-header">
         <div>
-          <h2>${t("arena.title")}</h2>
+          <h1 class="page-title">${t("arena.title")}</h1>
           <p>${t("arena.desc")}</p>
           <a class="button ghost arena-cost-link" href="/${getLang() === "zh" ? "zh/" : ""}costs/">${t("arena.costs_link")}</a>
         </div>
@@ -1117,7 +1179,7 @@ function renderArena(route) {
 
       <div class="filter-bar">
         <div class="filter-group">
-          <label>${t("common.instrument")}</label>
+          <label for="arena-instrument">${t("common.instrument")}</label>
           <input id="arena-instrument" list="arena-instrument-list" value="${state.instrument}" />
           <datalist id="arena-instrument-list">
             ${instruments
@@ -1129,8 +1191,8 @@ function renderArena(route) {
           </datalist>
         </div>
         <div class="filter-group">
-          <label>${t("common.window")}</label>
-          <div class="chip-group">
+          <span class="filter-label">${t("common.window")}</span>
+          <div class="chip-group" role="group" aria-label="${t("common.window")}">
             ${windows
               .map(
                 (item) => `
@@ -1142,7 +1204,7 @@ function renderArena(route) {
           </div>
         </div>
         <div class="filter-group">
-          <label>${t("arena.ranking_metric")}</label>
+          <label for="arena-metric">${t("arena.ranking_metric")}</label>
           <select id="arena-metric">
             ${metrics
               .map(
@@ -1155,7 +1217,7 @@ function renderArena(route) {
           </select>
         </div>
         <div class="filter-group">
-          <label>${t("common.top_n")}</label>
+          <label for="arena-top">${t("common.top_n")}</label>
           <select id="arena-top">
             ${[10, 25, 50]
               .map(
@@ -1168,7 +1230,7 @@ function renderArena(route) {
           </select>
         </div>
         <div class="filter-group">
-          <label>${t("common.threshold")}</label>
+          <label for="arena-threshold">${t("common.threshold")}</label>
           <div class="toggle">
             <input id="arena-threshold" type="checkbox" ${
               state.threshold ? "checked" : ""
@@ -1194,7 +1256,7 @@ function renderArena(route) {
                 <button data-sort="maxDrawdown">${t("metric.max_drawdown")}</button>
               </th>
               <th>${t("common.trades")}</th>
-              <th></th>
+              <th>${t("common.view_item")}</th>
             </tr>
           </thead>
           <tbody>
@@ -1273,7 +1335,7 @@ function renderCategoryControls(state) {
   return `
     <div class="category-controls">
       <div class="filter-group">
-        <label>${t("common.instrument")}</label>
+        <label for="category-instrument">${t("common.instrument")}</label>
         <select id="category-instrument">
           ${instruments
             .map(
@@ -1286,8 +1348,8 @@ function renderCategoryControls(state) {
         </select>
       </div>
       <div class="filter-group">
-        <label>${t("common.window")}</label>
-        <div class="chip-group">
+        <span class="filter-label">${t("common.window")}</span>
+        <div class="chip-group" role="group" aria-label="${t("common.window")}">
           ${windows
             .map(
               (item) => `
@@ -1456,7 +1518,7 @@ function renderCorrelationMatrix(strategies, instrument, window) {
         <table class="correlation-table">
           <thead>
             <tr>
-              <th></th>
+              <th>${t("common.strategy")}</th>
               ${data.ids.map((id) => `<th>${id}</th>`).join("")}
             </tr>
           </thead>
@@ -1508,7 +1570,7 @@ function renderStrategies(route) {
     <section class="section">
       <div class="section-header">
         <div>
-          <h2>${t("strategy.library_title")}</h2>
+          <h1 class="page-title">${t("strategy.library_title")}</h1>
           <p>${t("strategy.library_desc")}</p>
         </div>
         <div class="chip-group">
@@ -1526,8 +1588,8 @@ function renderStrategies(route) {
           )}" />
         </div>
         <div class="filter-group">
-          <label>${t("common.tags")}</label>
-          <div class="chip-group">
+          <span class="filter-label">${t("common.tags")}</span>
+          <div class="chip-group" role="group" aria-label="${t("common.tags")}">
             ${tags
               .map(
                 (tag) => `
@@ -1587,7 +1649,7 @@ function renderFavorites(route) {
     <section class="section">
       <div class="section-header">
         <div>
-          <h2>${t("nav.favorites")}</h2>
+          <h1 class="page-title">${t("nav.favorites")}</h1>
           <p>${t("strategy.favorites_saved", { count: saved.length })}</p>
           ${saved.length ? `<button type="button" class="chip" data-private-local id="export-favorite-ids">${t("favorites.export_ids")}</button>` : ""}
         </div>
@@ -1641,7 +1703,7 @@ function renderStrategyDetail(route) {
   const strategyId = route.params.get("id") || store.strategies[0].id;
   const strategy = store.strategies.find((item) => item.id === strategyId);     
   if (!strategy) {
-    return `<section class="section"><h2>${t("strategy.not_found")}</h2></section>`;
+    return `<section class="section"><h1 class="page-title">${t("strategy.not_found")}</h1></section>`;
   }
 
   const instrument =
@@ -1662,7 +1724,7 @@ function renderStrategyDetail(route) {
       <div class="strategy-header">
         <div>
           <div class="eyebrow">${strategy.id}</div>
-          <h2>${strategy.name}</h2>
+          <h1 class="page-title">${strategy.name}</h1>
           <p>${escapeHtml(strategyDisplay(strategy, "description") || "")}</p>
           <div class="tag-row">
             ${strategy.tags.map((tag) => `<span class="tag">${tag}</span>`).join("")}
@@ -1670,8 +1732,8 @@ function renderStrategyDetail(route) {
           <div class="hero-actions">
             ${
               returnTo
-                ? `<a class="button ghost" href="?${decodeURIComponent(
-                    returnTo
+                ? `<a class="button ghost" href="?${escapeHtml(
+                    new URLSearchParams(returnTo).toString()
                   )}">${t("common.back_to_arena")}</a>`
                 : ""
             }
@@ -1702,7 +1764,7 @@ function renderStrategyDetail(route) {
       <div class="control-bar">
         <div class="control-row">
           <div class="control-group">
-            <label>${t("common.instrument")}</label>
+            <label for="detail-instrument">${t("common.instrument")}</label>
             <select id="detail-instrument">
               ${dataInstruments(strategy)
                 .map(
@@ -1715,8 +1777,8 @@ function renderStrategyDetail(route) {
             </select>
           </div>
           <div class="control-group">
-            <label>${t("common.window")}</label>
-            <div class="chip-group">
+            <span class="filter-label">${t("common.window")}</span>
+            <div class="chip-group" role="group" aria-label="${t("common.window")}">
               ${(store.performance.windows || [])
                 .map(
                   (item) => `
@@ -1728,7 +1790,7 @@ function renderStrategyDetail(route) {
             </div>
           </div>
           <div class="control-group">
-            <label>${t("common.benchmark")}</label>
+            <label for="detail-benchmark">${t("common.benchmark")}</label>
             <select id="detail-benchmark">
               ${BENCHMARK_OPTIONS.map(
                 (option) => `
@@ -1739,8 +1801,8 @@ function renderStrategyDetail(route) {
             </select>
           </div>
           <div class="control-group">
-            <label>${t("common.scale")}</label>
-            <div class="chip-group">
+            <span class="filter-label">${t("common.scale")}</span>
+            <div class="chip-group" role="group" aria-label="${t("common.scale")}">
               <button class="chip ${scale === "linear" ? "active" : ""}" data-scale="linear">${t("common.linear")}</button>
               <button class="chip ${scale === "logarithmic" ? "active" : ""}" data-scale="logarithmic">${t("common.log")}</button>
             </div>
@@ -1769,7 +1831,7 @@ function renderStrategyDetail(route) {
           <div class="chart-header">
             <div>
               <strong>${t("strategy.equity_vs_benchmark")}</strong>
-              <div class="muted">${t("strategy.benchmark_line", { instrument, window, benchmark: benchmarkLabel })}</div>
+              <div class="muted">${t("strategy.benchmark_line", { instrument, window, benchmark: benchmarkLabel })} · ${t("strategy.normalized_to_one")}</div>
             </div>
             <div class="chart-actions">
               <button class="button ghost small" data-export-csv="strategy">${t("common.export_csv")}</button>
@@ -1784,7 +1846,7 @@ function renderStrategyDetail(route) {
           <div class="chart-header">
             <div>
               <strong>${t("strategy.cross_asset_comparison")}</strong>
-              <div class="muted">${t("strategy.normalized_to_one")}</div>
+              <div class="muted" data-cross-note>${t("strategy.normalized_to_one")}</div>
             </div>
             <div class="chart-actions">
               <button class="button ghost small" data-export-chart="compare-chart" data-export-name="cross-asset">${t("common.export_png")}</button>
@@ -2241,10 +2303,11 @@ function renderArticleCard(article) {
   `;
 }
 
-// A paragraph is a string; a bullet list is an array of strings. **bold**, `code` and [links](/to/site/pages/) are supported.
+// A paragraph is a string; a bullet list is an array of strings. **bold**, `code`, [links](/to/site/pages/) and email addresses are supported.
 function contentInline(text) {
   return escapeHtml(String(text ?? ""))
     .replace(/\[([^[\]]+)\]\((\/(?!\/)[A-Za-z0-9_./#-]*)\)/g, '<a href="$2">$1</a>')
+    .replace(/(^|[^\w@.+-])([\w.+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})\b/g, '$1<a href="mailto:$2">$2</a>')
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/`([^`]+)`/g, "<code>$1</code>");
 }
@@ -2288,14 +2351,14 @@ function renderContentPage(key) {
   const pages = typeof CONTENT_PAGES === "undefined" ? null : CONTENT_PAGES;
   const page = pages ? pages[key] : null;
   if (!page) {
-    return `<section class="section"><h2>${t("common.not_found")}</h2></section>`;
+    return `<section class="section"><h1 class="page-title">${t("common.not_found")}</h1></section>`;
   }
   const meta = page.updated ? t("common.updated", { date: page.updated }) : "";
   return `
   <section class="section content-page">
     <div class="content-hero">
       <div>
-        <h2>${tc(page.title)}</h2>
+        <h1 class="page-title">${tc(page.title)}</h1>
         <p>${tc(page.subtitle)}</p>
           ${meta ? `<div class="content-meta">${meta}</div>` : ""}
         </div>
@@ -2324,7 +2387,7 @@ function renderResearchIndex() {
   <section class="section content-page">
     <div class="content-hero">
       <div>
-        <h2>${researchMeta ? tc(researchMeta.title) : t("nav.research")}</h2>
+        <h1 class="page-title">${researchMeta ? tc(researchMeta.title) : t("nav.research")}</h1>
         <p>${intro}</p>
         <div class="content-meta">${note}</div>
         </div>
@@ -2360,7 +2423,7 @@ function renderResearchArticle(route) {
   if (!article) {
     return `
       <section class="section">
-        <h2>${t("research.article_not_found")}</h2>
+        <h1 class="page-title">${t("research.article_not_found")}</h1>
         <p>${t("research.return_to_index_prefix")} <a class="link" href="?page=research">${t("research.index_label")}</a>.</p>
       </section>
     `;
@@ -2378,7 +2441,7 @@ function renderResearchArticle(route) {
       <div class="content-hero">
         <div>
       <div class="eyebrow">${article.category}</div>
-      <h2>${tc(article.title)}</h2>
+      <h1 class="page-title">${tc(article.title)}</h1>
       <p>${tc(article.summary)}</p>
           ${renderArticleMeta(article)}
           ${renderTagRow(article.tags)}
@@ -2405,7 +2468,7 @@ function renderFaq() {
     <section class="section content-page">
       <div class="content-hero">
         <div>
-          <h2>${t("faq.title")}</h2>
+          <h1 class="page-title">${t("faq.title")}</h1>
           <p>${t("faq.desc")}</p>
         </div>
       </div>
@@ -2415,7 +2478,7 @@ function renderFaq() {
             (item) => `
       <div class="card faq-card">
         <h3>${tc(item.question)}</h3>
-        <p>${tc(item.answer)}</p>
+        <p>${contentInline(tc(item.answer))}</p>
       </div>
         `
           )
@@ -2434,7 +2497,7 @@ function renderChangelog() {
     <section class="section">
       <div class="section-header">
         <div>
-          <h2>${t("changelog.title")}</h2>
+          <h1 class="page-title">${t("changelog.title")}</h1>
           <p>${t("changelog.desc")}</p>
         </div>
       </div>
@@ -2497,7 +2560,7 @@ function renderCompare(route) {
     <section class="section">
       <div class="section-header">
         <div>
-          <h2>${t("compare.title")}</h2>
+          <h1 class="page-title">${t("compare.title")}</h1>
           <p>${t("compare.desc")}</p>
         </div>
       </div>
@@ -2505,7 +2568,7 @@ function renderCompare(route) {
       <div class="compare-controls">
         <div class="filter-bar">
           <div class="filter-group">
-            <label>${t("common.instrument")}</label>
+            <label for="compare-instrument">${t("common.instrument")}</label>
             <select id="compare-instrument">
               ${instruments
                 .map(
@@ -2518,8 +2581,8 @@ function renderCompare(route) {
             </select>
           </div>
           <div class="filter-group">
-            <label>${t("common.window")}</label>
-            <div class="chip-group">
+            <span class="filter-label">${t("common.window")}</span>
+            <div class="chip-group" role="group" aria-label="${t("common.window")}">
               ${windows
                 .map(
                   (item) => `
@@ -2540,6 +2603,7 @@ function renderCompare(route) {
           <div class="strategy-selector-grid">
             ${store.strategies
               .filter((s) => s.instruments.includes(instrument))
+              .sort((a, b) => selected.includes(b.id) - selected.includes(a.id))
               .map(
                 (strategy) => `
               <label class="strategy-checkbox ${
@@ -2566,7 +2630,7 @@ function renderCompare(route) {
           <div class="chart-header">
             <div>
               <strong>${t("compare.equity_curves")}</strong>
-              <div class="muted">${instrument} - ${window} (${t("compare.normalized_to_one")})</div>
+              <div class="muted">${escapeHtml(instrument)} - ${escapeHtml(window)} (${t("compare.normalized_to_one")})</div>
             </div>
             <div class="chart-actions">
               <button class="button ghost small" data-compare-share>${t("common.copy_share_link")}</button>
@@ -2581,7 +2645,7 @@ function renderCompare(route) {
 
         <div class="compare-table-card">
           <div class="compare-table-header">
-            <h3>${t("compare.performance_metrics")}</h3>
+            <h2>${t("compare.performance_metrics")}</h2>
             <div class="chart-actions">
               <button class="button ghost small" data-export-compare="csv">${t("common.export_csv")}</button>
               <button class="button ghost small" data-export-compare="report">${t("common.export_report")}</button>
@@ -2605,6 +2669,12 @@ function renderCompare(route) {
           : `
         <div class="compare-empty">
           <p>${emptyMessage}</p>
+          ${selectionCount ? "" : `<a class="button ghost small" data-compare-top href="?${new URLSearchParams({
+            page: "compare",
+            instrument,
+            window,
+            strategies: topStrategiesForInstrument(instrument, window, 3).map((strategy) => strategy.id).join(",")
+          }).toString().replaceAll("&", "&amp;")}">${t("compare.top_three")}</a>`}
         </div>
       `
       }
@@ -2629,8 +2699,8 @@ function renderCompareMetricRows(strategies, instrument, window) {
     .map((config) => {
       const values = metricsData.map((m) => m[config.key]);
       const numericValues = values.filter((value) => Number.isFinite(value));
-      const best = numericValues.length ? Math.max(...numericValues) : null;
-      const worst = numericValues.length ? Math.min(...numericValues) : null;
+      const ranked = numericValues.length && config.better !== "none" ? [Math.min(...numericValues), Math.max(...numericValues)] : [null, null];
+      const [worst, best] = config.better === "lower" ? ranked.reverse() : ranked;
 
       return `
         <tr>
@@ -2991,7 +3061,7 @@ function bindStrategyDetail(route) {
       if (!chartId) return;
       const exportName = button.dataset.exportName || chartId;
       const filename = `${strategyId}-${exportInstrument}-${exportWindow}-${exportName}.png`;
-      downloadCanvasAsPng(chartId, filename);
+      downloadCanvasAsPng(chartId, filename, `${strategyId} · ${exportInstrument} · ${exportWindow}`);
     });
   });
 
@@ -3029,7 +3099,7 @@ function drawStrategyCharts(route) {
           datasets: [
             {
               label: t("common.strategy"),
-              data: aligned.strategy,
+              data: startAtOne(aligned.strategy),
               borderColor: "#1f6f78",
               backgroundColor: "rgba(31, 111, 120, 0.2)",
               borderWidth: 2,
@@ -3038,7 +3108,7 @@ function drawStrategyCharts(route) {
             },
             {
               label: benchmarkSeries.label,
-              data: aligned.benchmark,
+              data: startAtOne(aligned.benchmark),
               borderColor: "#e16b3a",
               backgroundColor: "rgba(225, 107, 58, 0.2)",
               borderWidth: 2,
@@ -3063,33 +3133,7 @@ function drawStrategyCharts(route) {
     );
   }
 
-  const compareCtx = document.getElementById("compare-chart");
-  if (compareCtx) {
-    const datasets = compareList.map((item, index) => {
-      const line = normalizeSeries(sliceSeries(getSeries(strategy.id, item), window));
-      return {
-        label: item,
-        data: line.strategy,
-        borderColor: palette(index),
-        borderWidth: 2,
-        pointRadius: 0,
-        tension: 0.25
-      };
-    });
-    registerChart(
-      new Chart(compareCtx, {
-        type: "line",
-        data: { labels: windowed.dates, datasets },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          interaction: { mode: "index", intersect: false },
-          plugins: { legend: { position: "bottom" } },
-          scales: { y: { type: scale } }
-        }
-      })
-    );
-  }
+  drawCrossAssetChart(strategy.id, compareList, window, windowed.dates, scale);
 
   // Drawdown Chart
   const drawdownCtx = document.getElementById("drawdown-chart");
@@ -3150,6 +3194,56 @@ function drawStrategyCharts(route) {
   renderParamSensitivity(strategy.id, instrument);
   renderParamRobustness(strategy.id, instrument);
   drawRollingMetrics(windowed);
+}
+
+let crossAssetObserver = null;
+
+function whenNear(element, callback) {
+  crossAssetObserver?.disconnect();
+  crossAssetObserver = null;
+  if (typeof IntersectionObserver === "undefined") return callback();
+  crossAssetObserver = new IntersectionObserver((entries, observer) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    observer.disconnect();
+    callback();
+  }, { rootMargin: "300px" });
+  crossAssetObserver.observe(element);
+}
+
+function drawCrossAssetChart(strategyId, symbols, window, dates, scale) {
+  const canvas = document.getElementById("compare-chart");
+  if (!canvas) return;
+  const note = document.querySelector("[data-cross-note]");
+  const draw = () => {
+    if (!canvas.isConnected) return;
+    const missing = symbols.filter((symbol) => equityFailed.has(symbol));
+    if (note) note.textContent = missing.length ? t("strategy.cross_missing", { markets: missing.join(", ") }) : t("strategy.normalized_to_one");
+    const datasets = symbols.map((symbol, index) => ({
+      label: symbol,
+      data: startAtOne(valuesOnDates(getSeries(strategyId, symbol), dates)),
+      borderColor: palette(index),
+      borderWidth: 2,
+      pointRadius: 0,
+      tension: 0.25
+    })).filter((line) => !missing.includes(line.label));
+    registerChart(
+      new Chart(canvas, {
+        type: "line",
+        data: { labels: dates, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: { legend: { position: "bottom" } },
+          scales: { y: { type: scale } }
+        }
+      })
+    );
+  };
+  const pending = symbols.filter(isEquityPending);
+  if (!pending.length) return draw();
+  if (note) note.textContent = t("common.loading");
+  whenNear(canvas.parentElement, () => Promise.all(pending.map(loadEquity)).then(draw));
 }
 
 function arenaState(params) {
@@ -3217,8 +3311,7 @@ function valueForSort(metrics, key) {
   return metrics[key] ?? 0;
 }
 
-// Markets a strategy actually has backtest results for. With live data we
-// never fall back to generated placeholder series.
+// Markets a strategy actually has backtest results for.
 function dataInstruments(strategy) {
   const metrics = store.performance.strategies?.[strategy.id]?.metrics;
   if (!hasLivePerformanceData() || !metrics) return strategy.instruments;
@@ -3251,14 +3344,7 @@ function getMetricsFor(strategyId, instrument, window) {
     const ext = store.metricsExt?.[strategyId]?.[instrument]?.[window];
     return ext ? { ...metrics, ...ext } : metrics;
   }
-  if (hasLivePerformanceData()) {
-    return MISSING_METRICS;
-  }
-  const series = getSeries(strategyId, instrument);
-  const windowed = sliceSeries(series, window);
-  const calculated = calcMetrics(windowed);
-  calculated.arenaScore = calcArenaScore(calculated);
-  return calculated;
+  return MISSING_METRICS;
 }
 
 function getSeries(strategyId, instrument) {
@@ -3283,14 +3369,7 @@ function getSeries(strategyId, instrument) {
     return result;
   }
 
-  const seed = perf.seed || 1000;
-  const trend = perf.trend || 0.12;
-  const vol = perf.vol || 0.16;
-  const points = 1260;
-  const offset = instrumentHash(instrument);
-  const generated = generateSeries(seed + offset, points, trend, vol);
-  seriesCache.set(key, generated);
-  return generated;
+  return { dates: [], strategy: [], benchmark: [] };
 }
 
 function getBenchmarkLabel(value) {
@@ -3331,6 +3410,22 @@ function sliceBenchmarkSeries(series, window) {
   };
   const sliced = sliceSeries(wrapped, window);
   return { dates: sliced.dates, values: sliced.strategy };
+}
+
+// Two lines can only be compared when both start at the same value.
+function startAtOne(values) {
+  const base = values.find((value) => value) || 1;
+  return values.map((value) => (value === null ? null : value / base));
+}
+
+// The strategy's value on each date: markets close on different days, so a day
+// without trading keeps the last value.
+function valuesOnDates(series, dates) {
+  let index = -1;
+  return dates.map((date) => {
+    while (index + 1 < series.dates.length && series.dates[index + 1] <= date) index += 1;
+    return index < 0 ? null : series.strategy[index];
+  });
 }
 
 function alignBenchmarkToStrategy(strategySeries, benchmarkSeries) {

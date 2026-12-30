@@ -278,7 +278,7 @@ function renderPortfolioSection(strategies, instrument, window) {
           <div class="chart-header">
             <div>
               <strong>${t("portfolio.equity_curve")}</strong>
-              <div class="muted">${instrument} - ${window}</div>
+              <div class="muted">${escapeHtml(instrument)} - ${escapeHtml(window)}</div>
             </div>
           </div>
           <div class="chart-body">

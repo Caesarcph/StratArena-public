@@ -140,7 +140,8 @@
       checkAbort(signal);
       ensure(typeof relative === "string" && allowedPath(relative), "invalid-path", "Unsafe evidence path");
       const url = new URL("/" + relative, origin.origin).href;
-      const response = await fetcher(url, { credentials: "same-origin", redirect: "error", cache: "no-store", signal });
+      // "no-cache" asks the server each time, but an unchanged file is not sent again.
+      const response = await fetcher(url, { credentials: "same-origin", redirect: "error", cache: "no-cache", signal });
       ensure(response && response.ok, "http-" + (response && response.status), "Evidence HTTP " + (response && response.status));
       ensure(!response.redirected && response.url === url, "redirect-rejected", "Evidence response redirected or changed origin/path");
       const header = response.headers && response.headers.get("content-length");

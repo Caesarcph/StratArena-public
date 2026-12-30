@@ -455,6 +455,14 @@ function renderEAEvidenceFilters(all, selected, isZh) {
   ${incomplete ? `<p class="small-note">${isZh ? "部分条目缺少证据索引，可在详情页查看记录。" : "The evidence index is incomplete. Open individual EA pages to see their records."}</p>` : ""}`;
 }
 
+// Dollars with thousands separators; whole amounts have no cents.
+function eaCash(value) {
+  if (!Number.isFinite(value)) return "—";
+  const digits = Number.isInteger(value) ? 0 : 2;
+  const amount = Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return (value < 0 ? "−$" : "$") + amount;
+}
+
 function renderEAPublishedLinks(ea, isZh) {
   const links = [];
   if (ea.category !== "Utility" && ea.is_trading !== false && /^EA-\d+$/.test(ea.id)) {
@@ -467,7 +475,7 @@ function renderEAPublishedLinks(ea, isZh) {
       isZh ? "查看含该 EA 的历史 MT5 对照" : "Read the historical MT5 comparison for this EA"]);
   }
   return links.length ? `<p class="small-note">${links.map(([url, label]) =>
-    `<a href="${url}">${label}</a>`).join(" · ")}</p>` : "";
+    `<a class="link" href="${url}">${label}</a>`).join(" · ")}</p>` : "";
 }
 
 function renderEAArena(route) {
@@ -625,8 +633,8 @@ function renderEAArenaPage(s, all, items, analyzedCount, catChips, riskChips, ra
         ${eaRangeLabLink(getLang() === "zh")}
       </div>
       <div class="ea-toolbar">
-        <input type="search" class="ea-search" placeholder="${getLang() === "zh" ? "按名称、ID 或作者搜索 EA…" : "Search EAs by name, ID, or author…"}" value="${escapeHtml(s.search)}" data-ea-search />
-        <select class="ea-sort" data-ea-sort>
+        <input type="search" class="ea-search" aria-label="${getLang() === "zh" ? "搜索 EA" : "Search EAs"}" placeholder="${getLang() === "zh" ? "按名称、ID 或作者搜索 EA…" : "Search EAs by name, ID, or author…"}" value="${escapeHtml(s.search)}" data-ea-search />
+        <select class="ea-sort" data-ea-sort aria-label="${getLang() === "zh" ? "排序方式" : "Sort by"}">
           <option value="name" ${s.sort === "name" ? "selected" : ""}>${getLang() === "zh" ? "名称 A-Z" : "Name A-Z"}</option>
           <option value="category" ${s.sort === "category" ? "selected" : ""}>${getLang() === "zh" ? "分类" : "Category"}</option>
           <option value="risk" ${s.sort === "risk" ? "selected" : ""}>${getLang() === "zh" ? "风险等级" : "Risk Level"}</option>
@@ -812,7 +820,7 @@ function renderEADetail(route) {
   const id = route.params.get("id");
   const ea = (store.eaCatalog || []).find((e) => e.id === id);
   if (!ea) {
-    return `<section class="section"><h2>${getLang() === "zh" ? "未找到 EA" : "EA Not Found"}</h2><p>${getLang() === "zh" ? `不存在 ID 为 \"${id}\" 的智能交易系统。` : `No Expert Advisor with ID "${id}".`}</p><a class="button ghost" href="?page=ea-arena">${getLang() === "zh" ? "返回 EA 竞技场" : "Back to EA Arena"}</a></section>`;
+    return `<section class="section"><h1 class="page-title">${getLang() === "zh" ? "未找到 EA" : "EA Not Found"}</h1><p>${getLang() === "zh" ? `不存在 ID 为 \"${escapeHtml(id || "")}\" 的智能交易系统。` : `No Expert Advisor with ID "${escapeHtml(id || "")}".`}</p><a class="button ghost" href="?page=ea-arena">${getLang() === "zh" ? "返回 EA 竞技场" : "Back to EA Arena"}</a></section>`;
   }
 
   const analysis = store.eaAnalysis[id];
@@ -1654,22 +1662,21 @@ function renderEAMarket(result, isZh) {
   }
   const signedClass = value => value > 0 ? "ea-bt-profit" : value < 0 ? "ea-bt-loss" : "";
   const percent = (value, decimals = 2) => Number.isFinite(value) ? value.toFixed(decimals) + "%" : "—";
-  const cash = value => Number.isFinite(value) ? "$" + value.toLocaleString() : "—";
   const tile = (label, value, cls = "") => `<div class="ea-bt-metric ${cls}"><span class="ea-bt-label">${label}</span><span class="ea-bt-value">${value}</span></div>`;
   let timestamp = "";
   if (result.timestamp) {
     const date = new Date(result.timestamp);
-    if (Number.isFinite(date.valueOf())) timestamp = tile(isZh ? "运行日期" : "Run date", date.toLocaleDateString());
+    if (Number.isFinite(date.valueOf())) timestamp = tile(isZh ? "运行日期" : "Run date", date.toISOString().slice(0, 10));
   }
   return `${note}${renderEAHourlyClockNote(result, isZh)}
     <div class="ea-bt-summary" id="ea-bt-summary">
       <div class="ea-bt-metric ea-bt-metric-main ${signedClass(result.pnl_pct)}">
         <span class="ea-bt-label">${isZh ? "总盈亏" : "Total P&amp;L"}</span>
         <span class="ea-bt-value">${result.pnl_pct > 0 ? "+" : ""}${percent(result.pnl_pct)}</span>
-        <span class="ea-bt-sub">${Number.isFinite(result.pnl) ? "$" + result.pnl.toFixed(2) : "—"}</span>
+        <span class="ea-bt-sub">${eaCash(result.pnl)}</span>
       </div>
-      ${tile(isZh ? "初始资金" : "Start value", cash(result.start_value))}
-      ${tile(isZh ? "最终资金" : "End value", cash(result.end_value))}
+      ${tile(isZh ? "初始资金" : "Start value", eaCash(result.start_value))}
+      ${tile(isZh ? "最终资金" : "End value", eaCash(result.end_value))}
     </div>
     <div class="ea-bt-grid" id="ea-bt-grid">
       ${tile(isZh ? "总交易数" : "Trades", result.total_trades)}
@@ -1850,7 +1857,7 @@ function eaTradeStatTiles(bt, isZh) {
   const tile = (label, value, cls = "") => `<div class="ea-bt-metric"><span class="ea-bt-label">${label}</span><span class="ea-bt-value ${cls}">${value}</span></div>`;
   return tile(isZh ? "最长连亏" : "Longest losing streak", `${bt.max_consec_losses}${isZh ? " 笔" : ""}`)
     + tile(isZh ? "平均持仓" : "Avg holding time", held)
-    + tile(isZh ? "每笔期望" : "Expectancy per trade", exp === null ? "—" : `${exp >= 0 ? "+" : "−"}$${Math.abs(exp).toFixed(2)}`, exp > 0 ? "ea-bt-profit" : exp < 0 ? "ea-bt-loss" : "");
+    + tile(isZh ? "每笔期望" : "Expectancy per trade", exp === null ? "—" : (exp > 0 ? "+" : "") + eaCash(exp), exp > 0 ? "ea-bt-profit" : exp < 0 ? "ea-bt-loss" : "");
 }
 
 // Net return divided by the maximum drawdown (both in %).
@@ -2009,7 +2016,7 @@ function renderEARanking(route) {
           ? `基于 H1 回测的 EA 排名。选择品种和指标，比较历史结果。`
           : `Rank EAs by H1 backtest metrics. Select a market and metric to compare results.`}
           <a class="link" href="?page=ea-arena&amp;evidence=study&amp;lang=${isZh ? "zh" : "en"}">${isZh ? "筛选有专题试读的 EA" : "Find EAs with study previews"} →</a></p>
-        <a href="/${isZh ? "zh/" : ""}ea-compare/">${isZh ? "按同一品种对比两套 EA →" : "Compare two EAs on the same market →"}</a>
+        <a class="link" href="/${isZh ? "zh/" : ""}ea-compare/">${isZh ? "按同一品种对比两套 EA →" : "Compare two EAs on the same market →"}</a>
         ${eaRangeLabLink(isZh)}
       </div>
     </div>
@@ -2028,8 +2035,8 @@ function renderEARanking(route) {
     <div class="ea-rank-controls">
       <div class="ea-bt-symbols">${symbolTabs}</div>
       <div class="ea-rank-metric-select">
-        <label>${isZh ? "排序指标" : "Sort by"}</label>
-        <select data-rank-metric>${metricOptions}</select>
+        <label for="ea-rank-metric">${isZh ? "排序指标" : "Sort by"}</label>
+        <select id="ea-rank-metric" data-rank-metric>${metricOptions}</select>
         <button class="ea-rank-dir-btn" data-rank-dir="${dir === "desc" ? "asc" : "desc"}" title="${isZh ? "切换排序方向" : "Toggle sort direction"}">
           ${dir === "desc" ? "↓" : "↑"}
         </button>

@@ -1,7 +1,7 @@
 // Charts and tables on the strategy detail page (drawdown, monthly heatmap, parameter sensitivity, attribution, rolling metrics).
 // Split out of app.js; loaded before it as a classic script, so these stay
-// global functions. Only function declarations live here: shared state and
-// constants (store, TRADING_DAYS, ...) stay in app.js and are read at call time.
+// global functions. Shared state and constants (store, TRADING_DAYS, ...) stay in
+// app.js and are read at call time.
 
 function calcDrawdownSeries(values) {
   let peak = values[0] || 1;
@@ -48,7 +48,7 @@ function renderMonthlyHeatmap(container, series) {
       if (value !== undefined) {
         yearTotal *= (1 + value);
         const color = getHeatmapColor(value);
-        const displayValue = (value * 100).toFixed(1);
+        const displayValue = fixedText(value * 100, 1);
         html += `<td class="heatmap-cell" style="background:${color}">${displayValue}%</td>`;
       } else {
         html += `<td class="heatmap-cell empty">-</td>`;
@@ -56,7 +56,7 @@ function renderMonthlyHeatmap(container, series) {
     });
     const annualReturn = yearTotal - 1;
     const annualColor = getHeatmapColor(annualReturn);
-    html += `<td class="heatmap-cell annual" style="background:${annualColor}">${(annualReturn * 100).toFixed(1)}%</td>`;
+    html += `<td class="heatmap-cell annual" style="background:${annualColor}">${fixedText(annualReturn * 100, 1)}%</td>`;
     html += "</tr>";
   });
 
@@ -114,7 +114,7 @@ function renderParamRobustness(strategyId, instrument) {
   if (!container) return;
   const m = getMetricsFor(strategyId, instrument, "Max") || {};
   const hasGrid = Boolean(store.performance.strategies?.[strategyId]?.sensitivity?.[instrument]);
-  const ratio = (value) => (Number.isFinite(value) ? value.toFixed(2) : "--");
+  const ratio = (value) => (Number.isFinite(value) ? fixedText(value, 2) : "--");
   const glossary = `/${getLang() === "zh" ? "zh/" : ""}glossary/walk-forward-optimization/`;
   const lines = [];
   if (Number.isFinite(m.wfoOosSharpe) && Number.isFinite(m.wfoIsSharpe)) {
@@ -167,7 +167,7 @@ function drawAttribution(series) {
     attributionSummary.innerHTML = `
       <div class="metric-tile">
         <span>${t("metric.beta")}</span>
-        <strong>${attribution.beta.toFixed(2)}</strong>
+        <strong>${fixedText(attribution.beta, 2)}</strong>
       </div>
       <div class="metric-tile">
         <span>${t("metric.alpha_ann")}</span>
@@ -410,4 +410,62 @@ function formatParamLabel(key) {
     .replace(/_/g, " ")
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+// Chart.js follows the page: theme colors, page font and short dates along the bottom.
+const DARK_LINES = {
+  "#1f6f78": "#3ecf8e",
+  "#e16b3a": "#f0925f",
+  "#3d6e4e": "#a5c96a",
+  "#4b4e6d": "#a9acdf",
+  "#2f6fa5": "#6fb1ea",
+  "#c94c4c": "#ef7a7a",
+  "#6b4c9a": "#b79be6"
+};
+
+function shortDateLabel(value) {
+  const label = this.getLabelForValue(value);
+  const labels = this.getLabels();
+  if (!/^\d{4}-\d\d-\d\d$/.test(label)) return label;
+  const days = (Date.parse(labels[labels.length - 1]) - Date.parse(labels[0])) / 86400000;
+  return new Date(label).toLocaleDateString(getLang() === "zh" ? "zh-CN" : "en-US", {
+    timeZone: "UTC",
+    month: "short",
+    ...(days < 150 ? { day: "numeric" } : { year: "numeric" })
+  });
+}
+
+const chartThemePlugin = {
+  id: "siteTheme",
+  beforeUpdate(chart) {
+    const dark = document.documentElement.dataset.theme === "dark";
+    const themed = (color) => (dark && DARK_LINES[color]) || color;
+    chart.data.datasets.forEach((dataset) => {
+      ["borderColor", "backgroundColor"].forEach((key) => {
+        const first = `${key}Light`;
+        if (dataset[key] === undefined) return;
+        dataset[first] ??= dataset[key];
+        dataset[key] = Array.isArray(dataset[first]) ? dataset[first].map(themed) : themed(dataset[first]);
+      });
+    });
+  }
+};
+
+function applyChartTheme() {
+  if (!window.Chart?.version) return;
+  const style = getComputedStyle(document.documentElement);
+  const { defaults } = Chart;
+  defaults.color = style.getPropertyValue("--muted").trim();
+  defaults.borderColor = style.getPropertyValue("--stroke").trim();
+  defaults.font.family = getComputedStyle(document.body).fontFamily;
+  defaults.set("scales.category", { ticks: { maxRotation: 0, autoSkipPadding: 24, callback: shortDateLabel } });
+  if (!Chart.registry.plugins.items.siteTheme) Chart.register(chartThemePlugin);
+  // A drawn chart keeps the scale colors it started with, so set them again.
+  Object.values(Chart.instances).forEach((chart) => {
+    Object.values(chart.options.scales || {}).forEach((scale) => {
+      scale.ticks.color = defaults.color;
+      scale.grid.color = defaults.borderColor;
+    });
+    chart.update("none");
+  });
 }

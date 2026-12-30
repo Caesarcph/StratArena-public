@@ -344,11 +344,11 @@ def build(source_root, output_root, expected_index_sha256, *, registry_root=ROOT
                                                "sampledBps": list(DEFAULT_BPS), "bracket": bracket,
                                                "note": "First sampled crossing only; no uniqueness or unsampled-root claim."}}
                 charts[name] = _chart(result, bounds, max_chart_points)
+            # The run id commits to every monthly record hash, and the manifest lists them.
             provenance = {"runId": manifest["runId"], "inputHash": manifest["inputHash"],
                           "manifest": source_pair["manifest"], "manifestSha256": sha(raw),
                           "configHash": manifest["objects"]["config"]["sha256"],
                           "sourceHash": manifest["objects"]["source"]["sha256"],
-                          "recordHashes": manifest["identity"]["recordHashes"],
                           "pipelineCompatibility": compatibility,
                           "sourcePerformanceSha256": sha(performance_bytes) if performance_bytes is not None else None,
                           "costModelSourceSha256": tool_hashes["cost_scenarios.py"]}

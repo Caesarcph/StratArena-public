@@ -2,6 +2,9 @@
 (function(root) {
   'use strict';
   let previousAbort;
+  // The current publication is several megabytes: it loads once, when asked for,
+  // and stays for the next time the page is drawn.
+  let current=null,started=false;
   const text={
     title:['What changes when one strategy changes?','增减一个策略，会改变什么？'],
     intro:['Compare the same shared dates, with independent strategy sleeves and explicit allocation costs.','在相同的共同日期内，比较独立策略组合，并单独计算配置调整费用。'],
@@ -9,6 +12,7 @@
     operation:['Experiment','比较操作'],addition:['Add a strategy','添加策略'],removal:['Remove a strategy','移除策略'],subject:['Candidate / component','候选策略／现有成分'],
     alpha:['Candidate share after addition (%)','添加后候选策略占比（%）'],bps:['Cost per one-way risky turnover (bp)','单边风险资产换手成本（基点）'],cadence:['Allocation rebalance','配置再平衡'],
     monthly:['Monthly','每月'],quarterly:['Quarterly','每季度'],never:['No scheduled rebalance','不定期再平衡'],window:['Calendar lookback','日历观察窗口'],calculate:['Calculate from evidence','使用证据计算'],
+    start:['Load the full records','加载完整记录'],startNote:['This tool recalculates everything from the full daily records. It downloads several megabytes, so it loads only when you ask.','这个工具会用完整的每日记录重新计算，要下载几 MB 数据，所以点了才加载。'],
     loading:['Loading verified publication metadata…','正在核验发布索引…'],ready:['Choose the base and one change. Full records load only when you calculate.','选择基础组合和一个变动，点击计算后才加载完整记录。'],
     working:['Verifying complete records and calculating…','正在核验完整记录并计算…'],changed:['Settings changed. Calculate again to update the comparison.','设置已改变，请重新计算。'],
     unavailable:['Comparison unavailable','暂时无法比较'],empty:['Add at least one base component.','请先添加基础组合成分。'],weight:['Raw weight','原始权重'],
@@ -35,9 +39,10 @@
   function element(tag,value,attrs={}) { const el=document.createElement(tag);if(value!==undefined)el.textContent=value;Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,v));return el; }
   function render() {
     const options=values=>values.map(v=>`<option value="${v}">${text[v]?t(v):v}</option>`).join('');
-    return `<section class="section pm-worksheet" id="pm-app" data-private-local aria-busy="true">
+    return `<section class="section pm-worksheet" id="pm-app" data-private-local>
       <div class="section-header"><div><h2>${t('title')}</h2><p>${t('intro')}</p></div></div>
-      <div class="card"><h3>${t('base')}</h3><div class="pm-actions"><button type="button" id="pm-use">${t('use')}</button><select id="pm-base-choice" aria-label="${t('base')}"></select><button type="button" id="pm-add-base">${t('addBase')}</button></div><div id="pm-base"></div>
+      <div class="card" id="pm-intro"><p>${t('startNote')}</p><button class="button primary" id="pm-start" type="button">${t('start')}</button></div>
+      <div class="card" id="pm-form" hidden><h3>${t('base')}</h3><div class="pm-actions"><button type="button" id="pm-use">${t('use')}</button><select id="pm-base-choice" aria-label="${t('base')}"></select><button type="button" id="pm-add-base">${t('addBase')}</button></div><div id="pm-base"></div>
       <div class="pm-controls">
         <label>${t('operation')}<select id="pm-operation">${options(['addition','removal'])}</select></label>
         <label>${t('subject')}<select id="pm-subject"></select></label>
@@ -46,15 +51,16 @@
         <label>${t('cadence')}<select id="pm-cadence">${options(['monthly','quarterly','never'])}</select></label>
         <label>${t('window')}<select id="pm-window">${options(['1M','3M','6M','1Y','3Y','5Y','Max'])}</select></label>
       </div><p class="small-note">${t('limits')}</p><button class="button primary" id="pm-calculate" type="button" disabled>${t('calculate')}</button><p id="pm-status" role="status" aria-live="polite">${t('loading')}</p></div>
-      <div id="pm-results" hidden></div><div class="card pm-private-actions"><button type="button" id="pm-share" disabled>${t('share')}</button><input id="pm-share-url" readonly hidden aria-label="${t('share')}"><p class="small-note">${t('shareNote')}</p><h3>${t('saved')}</h3><label>${t('name')}<input id="pm-name" maxlength="80" autocomplete="off"></label><button type="button" id="pm-save" disabled>${t('save')}</button><div id="pm-saved"></div></div>
+      <div id="pm-results" hidden></div><div class="card pm-private-actions" id="pm-private" hidden><button type="button" id="pm-share" disabled>${t('share')}</button><input id="pm-share-url" readonly hidden aria-label="${t('share')}"><p class="small-note">${t('shareNote')}</p><h3>${t('saved')}</h3><label>${t('name')}<input id="pm-name" maxlength="80" autocomplete="off"></label><button type="button" id="pm-save" disabled>${t('save')}</button><div id="pm-saved"></div></div>
       </section>`;
   }
   async function mount(getBuilder) {
     const app=document.getElementById('pm-app'); if(!app)return;
     previousAbort?.abort();const lifetime=new AbortController();previousAbort=lifetime;
     const id=name=>app.querySelector('#pm-'+name), setStatus=value=>{id('status').textContent=value;};
-    const D=root.PortfolioDefinitions, loader=root.PortfolioEvidence?.createLoader(), engine=root.PortfolioMarginal;
-    if(!D||!loader||!engine){setStatus(t('unavailable'));return;}
+    const D=root.PortfolioDefinitions, loader=current?.loader||root.PortfolioEvidence?.createLoader(), engine=root.PortfolioMarginal;
+    const showForm=()=>{id('intro').hidden=true;id('form').hidden=false;id('private').hidden=false;};
+    if(!D||!loader||!engine){showForm();setStatus(t('unavailable'));return;}
     const store=root.PortfolioSavedDefinitions;
     let snapshot,base=[],verified=null,savedId=null,generation=0,calculation=null;
     const label=ref=>`${ref.strategyId} · ${ref.symbol} · ${ref.kind==='basket'?'['+ref.assets.join(' / ')+']':ref.assets.join(' / ')}`;
@@ -79,6 +85,7 @@
       const state=await store.list();if(!alive())return;
       const box=id('saved');box.replaceChildren();
       if(state.status!=='complete'){box.append(element('p',t('unavailable')+': '+state.reason));return;}
+      if(state.records.length)id('private').hidden=false;
       if(!state.records.length)box.append(element('p',t('noSaved'),{class:'muted'}));
       state.records.forEach(record=>{
         const row=element('div',undefined,{class:'pm-actions'}), load=element('button',t('load'),{type:'button'}),erase=element('button',t('erase'),{type:'button'});
@@ -166,7 +173,7 @@
       finally{lifetime.signal.removeEventListener('abort',abort);if(alive()&&token===generation){id('calculate').disabled=false;app.setAttribute('aria-busy','false');}}
     }
     async function loadDefinition(value,idValue=null,name='') {
-      invalidate(); const token=generation;snapshot=null;base=[];showBase();id('calculate').disabled=true;savedId=idValue;id('name').value=name;setStatus(t('loading'));app.setAttribute('aria-busy','true');
+      showForm();invalidate(); const token=generation;snapshot=null;base=[];showBase();id('calculate').disabled=true;savedId=idValue;id('name').value=name;setStatus(t('loading'));app.setAttribute('aria-busy','true');
       try {const definition=D.validate(value),loaded=await loader.loadSnapshot({indexSha256:definition.indexSha256,signal:lifetime.signal});if(!alive()||token!==generation)return;if(loaded.status!=='complete')throw new Error(loaded.reason);snapshot=loaded;base=definition.base;
         populate(id('base-choice'),snapshot.selections.filter(r=>r.status==='complete'));
         for(const key of ['operation','bps','cadence','window'])id(key).value=definition[key];id('alpha').value=(definition.alpha??.2)*100;showBase();id('subject').value=definition.candidate?.runId||definition.removeRunId||id('subject').value;await calculate();
@@ -182,12 +189,23 @@
     root.addEventListener('storage',event=>{if(event.key===D.key)savedList();},{signal:lifetime.signal});
     id('bps').value='10';id('window').value='5Y';await savedList();
     const shared=new URLSearchParams(location.search).get('pm');
-    if(shared){try{await loadDefinition(D.decode(shared));}catch(error){setStatus(t('unavailable')+': '+error.message);}return;}
-    snapshot=await loader.loadSnapshot({signal:lifetime.signal});if(!alive())return;
-    if(snapshot.status!=='complete'){app.setAttribute('aria-busy','false');setStatus(t('unavailable')+': '+snapshot.reason);return;}
-    populate(id('base-choice'),snapshot.selections.filter(r=>r.status==='complete'));
-    try{useBuilder();}catch(error){setStatus(t('unavailable')+': '+error.message);}
-    id('calculate').disabled=false;app.setAttribute('aria-busy','false');if(base.length)setStatus(t('ready'));
+    if(shared){showForm();try{await loadDefinition(D.decode(shared));}catch(error){setStatus(t('unavailable')+': '+error.message);}return;}
+    const start=async()=>{
+      started=true;showForm();
+      const token=generation;
+      if(current)snapshot=current.snapshot;
+      else{
+        app.setAttribute('aria-busy','true');
+        const loaded=await loader.loadSnapshot({signal:lifetime.signal});if(!alive()||token!==generation)return;
+        if(loaded.status!=='complete'){started=false;app.setAttribute('aria-busy','false');id('intro').hidden=false;setStatus(t('unavailable')+': '+loaded.reason);return;}
+        snapshot=loaded;current={loader,snapshot};
+      }
+      populate(id('base-choice'),snapshot.selections.filter(r=>r.status==='complete'));
+      try{useBuilder();}catch(error){setStatus(t('unavailable')+': '+error.message);}
+      id('calculate').disabled=false;app.setAttribute('aria-busy','false');if(base.length)setStatus(t('ready'));
+    };
+    id('start').addEventListener('click',start);
+    if(started)await start();
   }
   root.PortfolioMarginalUI={render,mount};
 })(window);

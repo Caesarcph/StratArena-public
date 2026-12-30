@@ -44,13 +44,17 @@ const TRANSLATIONS = {
     "nav.methodology": "Methodology",
     "nav.changelog": "Changelog",
     "nav.about": "About",
+    "footer.about": "About and contact",
     "nav.faq": "FAQ",
     "nav.privacy": "Privacy",
     "nav.terms": "Terms",
     "nav.theme_light": "Light",
     "nav.theme_dark": "Dark",
     "nav.switch_language": "Switch language",
+    "nav.home_label": "Quant Arena home",
+    "nav.toggle_menu": "Toggle menu",
     "common.loading": "Loading...",
+    "common.try_again": "Try again",
     "common.failed_load_title": "Failed to load data.",
     "common.failed_load_desc": "Check data files and reload.",
     "common.search": "Search",
@@ -148,7 +152,8 @@ const TRANSLATIONS = {
     "strategy.cross_asset_compare": "Cross-asset compare (max 5)",
     "strategy.equity_vs_benchmark": "Equity vs Benchmark",
     "strategy.cross_asset_comparison": "Cross-asset comparison",
-    "strategy.normalized_to_one": "Normalized to 1.0",
+    "strategy.normalized_to_one": "Lines start at 1.0",
+    "strategy.cross_missing": "Lines start at 1.0. Not loaded: {markets}",
     "strategy.drawdown": "Drawdown",
     "strategy.drawdown_desc": "Peak-to-trough decline over time",
     "strategy.monthly_heatmap": "Monthly Returns Heatmap",
@@ -188,11 +193,12 @@ const TRANSLATIONS = {
     "compare.selection_count": "{count}/5 selected",
     "compare.select_at_least_two": "Select at least two strategies to compare.",
     "compare.select_above": "Select strategies above to compare their performance.",
+    "compare.top_three": "Compare the current top three",
     "compare.title": "Strategy Comparator",
     "compare.desc": "Select 2-5 strategies to compare side-by-side.",
     "compare.select_strategies": "Select Strategies (2-5)",
     "compare.equity_curves": "Equity Curves Comparison",
-    "compare.normalized_to_one": "Normalized to 1.0",
+    "compare.normalized_to_one": "Lines start at 1.0",
     "compare.performance_metrics": "Performance Metrics",
     "compare.cost_comparison": "Compare after costs",
     "compare.correlation_matrix": "Correlation Matrix",
@@ -404,8 +410,10 @@ const TRANSLATIONS = {
     "recent.clear": "Clear",
     "recent.kind_strategy": "Strategy",
     "recent.kind_article": "Article",
-    "notice.sample_title": "Backtest data is being refreshed.",
-    "notice.sample_desc": "The figures below are illustrative placeholders, not real results.",
+    "notice.sample_title": "The results are being updated.",
+    "notice.sample_desc": "There are no figures to show right now. Please come back later.",
+    "notice.curves_title": "The curve data did not load.",
+    "notice.curves_desc": "The charts and comparisons that need it are empty for now.",
     "notice.stale_title": "Backtest data as of {date}.",
     "notice.stale_desc": "The daily refresh is paused, so recent market moves are not reflected yet.",
     "footer.explore": "Explore",
@@ -462,13 +470,17 @@ const TRANSLATIONS = {
     "nav.methodology": "方法论",
     "nav.changelog": "更新日志",
     "nav.about": "关于",
+    "footer.about": "关于与联系",
     "nav.faq": "常见问题",
     "nav.privacy": "隐私",
     "nav.terms": "条款",
     "nav.theme_light": "浅色",
     "nav.theme_dark": "深色",
     "nav.switch_language": "切换语言",
+    "nav.home_label": "Quant Arena 首页",
+    "nav.toggle_menu": "打开或关闭菜单",
     "common.loading": "加载中...",
+    "common.try_again": "再试一次",
     "common.failed_load_title": "数据加载失败。",
     "common.failed_load_desc": "请检查数据文件后重新加载。",
     "common.search": "搜索",
@@ -566,7 +578,8 @@ const TRANSLATIONS = {
     "strategy.cross_asset_compare": "跨资产对比（最多 5 个）",
     "strategy.equity_vs_benchmark": "策略净值 vs 基准",
     "strategy.cross_asset_comparison": "跨资产对比",
-    "strategy.normalized_to_one": "归一化至 1.0",
+    "strategy.normalized_to_one": "曲线都从 1.0 开始",
+    "strategy.cross_missing": "曲线都从 1.0 开始。没有加载成功：{markets}",
     "strategy.drawdown": "回撤",
     "strategy.drawdown_desc": "随时间变化的峰值到谷值跌幅",
     "strategy.monthly_heatmap": "月度收益热力图",
@@ -606,11 +619,12 @@ const TRANSLATIONS = {
     "compare.selection_count": "已选 {count}/5",
     "compare.select_at_least_two": "至少选择两个策略进行对比。",
     "compare.select_above": "请先在上方选择策略，再比较其表现。",
+    "compare.top_three": "对比目前的前三名",
     "compare.title": "策略对比器",
     "compare.desc": "选择 2-5 个策略进行并排对比。",
     "compare.select_strategies": "选择策略（2-5 个）",
     "compare.equity_curves": "净值曲线对比",
-    "compare.normalized_to_one": "归一化至 1.0",
+    "compare.normalized_to_one": "曲线都从 1.0 开始",
     "compare.performance_metrics": "绩效指标",
     "compare.cost_comparison": "扣费后对比",
     "compare.correlation_matrix": "相关性矩阵",
@@ -823,7 +837,9 @@ const TRANSLATIONS = {
     "recent.kind_strategy": "策略",
     "recent.kind_article": "文章",
     "notice.sample_title": "回测数据正在更新。",
-    "notice.sample_desc": "下面的数字只是占位示例，不是真实回测结果。",
+    "notice.sample_desc": "现在没有可显示的数字，请过一会儿再来。",
+    "notice.curves_title": "曲线数据没有加载成功。",
+    "notice.curves_desc": "要用到它的图和对比暂时是空的。",
     "notice.stale_title": "当前回测数据截至 {date}。",
     "notice.stale_desc": "每日自动更新暂停了，最近的行情还没算进去。",
     "footer.explore": "浏览",
@@ -951,15 +967,16 @@ function updateStaticText() {
   const footerNote = document.querySelector('.footer-note');
   if (footerNote) footerNote.textContent = getLang() === 'zh' ? '用于每日策略比较的静态研究竞技场。不构成投资建议。' : 'Static research arena for daily strategy comparison. Not financial advice.';
   const footerLinks = document.querySelectorAll('.footer-links a');
-  const footerKeys = ['nav.research', 'nav.methodology', 'nav.about', 'nav.faq', 'nav.privacy', 'nav.terms'];
+  const footerKeys = ['nav.research', 'nav.methodology', 'footer.about', 'nav.faq', 'nav.privacy', 'nav.terms'];
   footerLinks.forEach((link, index) => {
     const key = footerKeys[index];
     if (key) link.textContent = t(key);
   });
   const langToggle = document.getElementById('lang-toggle');
   const langLabel = document.getElementById('lang-label');
-  if (langToggle) langToggle.setAttribute('aria-label', t('nav.switch_language'));
-  if (langLabel) langLabel.textContent = getLang() === 'en' ? '中文' : 'EN';
+  const other = getLang() === 'en' ? '中文' : 'EN';
+  if (langToggle) langToggle.setAttribute('aria-label', `${t('nav.switch_language')}: ${other}`);
+  if (langLabel) langLabel.textContent = other;
 }
 
 function bindLangToggle() {

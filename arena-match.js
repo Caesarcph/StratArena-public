@@ -34,7 +34,7 @@
     const symbol = series.symbol;
     const {dates} = data.windows[symbol];
     const start = series.dates.indexOf(dates[0]);
-    const prices = series.strategies["MOM-10"].benchmark.slice(0, start + dates.length);
+    const prices = (series.strategies["MOM-10"].benchmark || series.benchmark).slice(0, start + dates.length);
     requireData(data.schemaVersion === 1 && ["active", "completed"].includes(data.state)
       && start >= 147 && dates.length >= 3 && prices.length === start + dates.length
       && dates.every((day, i) => day === series.dates[start + i] && (!i || day > dates[i - 1])));

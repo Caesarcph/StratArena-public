@@ -252,7 +252,7 @@ function renderLab(route) {
         <div class="chart-card lab-chart"><div class="chart-body"><canvas id="lab-chart"></canvas></div></div>
         <div class="card-grid two-col">
           <div class="table-card"><table>
-            <thead><tr><th></th><th>${t("lab.yours")}</th><th>${t("lab.buy_hold", { instrument: state.instrument })}</th></tr></thead>
+            <thead><tr><th>${t("common.metric")}</th><th>${t("lab.yours")}</th><th>${t("lab.buy_hold", { instrument: state.instrument })}</th></tr></thead>
             <tbody>
               ${labMetricRow(t("metric.total_return"), u.totalReturn, b.totalReturn, "totalReturn")}
               ${labMetricRow(t("metric.cagr"), u.cagr, b.cagr, "cagr")}
@@ -277,7 +277,7 @@ function renderLab(route) {
       <div class="section-header">
         <div>
           <div class="eyebrow">${t("lab.eyebrow")}</div>
-          <h2>${t("lab.title")}</h2>
+          <h1 class="page-title">${t("lab.title")}</h1>
           <p>${t("lab.desc")}</p>
         </div>
       </div>
