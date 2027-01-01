@@ -119,12 +119,12 @@ const qaBindArenaReplay = (() => {
 // The developer guide uses the site's manual-only tracker. No embed, query,
 // copied HTML, contact details, source website or link parameters are measured.
 const QA_DEV_EVENTS = Object.freeze(["dev_sample_csv", "dev_sample_json", "dev_widget_copy",
-  "dev_license_inquiry", "dev_widget_inquiry"]);
+  "dev_license_inquiry", "dev_widget_inquiry", "dev_scores_csv", "dev_scores_json", "dev_scores_inquiry"]);
 
 function qaDeveloperContext() {
   const path = location.pathname;
   if (window.self !== window.top || !["/developers/", "/zh/developers/"].includes(path) ||
-      !["", "#partners", "#mcp"].includes(location.hash) ||
+      !["", "#partners", "#mcp", "#scores"].includes(location.hash) ||
       location.href !== "https://quantarenas.com" + path + location.hash ||
       document.querySelector('link[rel="canonical"]')?.href !== location.origin + path ||
       !document.querySelector('meta[name="qa-analytics-surface"][content="static"]') ||
@@ -147,9 +147,10 @@ function qaBindDeveloperAnalytics() {
       if (!control.matches("button#copy-widget")) return;
     } else if (!control.matches("a[href]")) {
       return;
-    } else if (action === "sample_csv" || action === "sample_json") {
-      const format = action === "sample_csv" ? "csv" : "json";
-      if (control.href !== location.origin + "/developers/v1/consensus-sample." + format) return;
+    } else if (/^(sample|scores)_(csv|json)$/.test(action)) {
+      const [kind, format] = action.split("_");
+      const dataset = kind === "scores" ? "scores" : "consensus";
+      if (control.href !== location.origin + "/developers/v1/" + dataset + "-sample." + format) return;
     } else if (!control.href.startsWith("mailto:chenpeihao1997@gmail.com?")) return;
     if (qaTrackAnalyticsEvent(name)) sent.add(name);
   }
