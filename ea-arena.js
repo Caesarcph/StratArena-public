@@ -2017,6 +2017,7 @@ function renderEARanking(route) {
           : `Rank EAs by H1 backtest metrics. Select a market and metric to compare results.`}
           <a class="link" href="?page=ea-arena&amp;evidence=study&amp;lang=${isZh ? "zh" : "en"}">${isZh ? "筛选有专题试读的 EA" : "Find EAs with study previews"} →</a></p>
         <a class="link" href="/${isZh ? "zh/" : ""}ea-compare/">${isZh ? "按同一品种对比两套 EA →" : "Compare two EAs on the same market →"}</a>
+        <p><a class="link" href="/${isZh ? "zh/" : ""}developers/#ea${symbols.includes(activeSymbol) ? "-" + activeSymbol : ""}">${isZh ? "下载 EA 回测样本 · CSV / JSON" : "Download EA backtest samples · CSV / JSON"} →</a></p>
         ${eaRangeLabLink(isZh)}
       </div>
     </div>
