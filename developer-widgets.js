@@ -1,5 +1,12 @@
 (() => {
   "use strict";
+  const market = document.getElementById("score-market");
+  if (market) {
+    const boards = document.querySelectorAll("#scores .score-board");
+    const showBoard = () => boards.forEach((table,i) => { table.hidden = i !== market.selectedIndex; });
+    market.addEventListener("change", showBoard);
+    showBoard();
+  }
   const select = document.getElementById("widget-choice");
   const code = document.getElementById("widget-code");
   const button = document.getElementById("copy-widget");
