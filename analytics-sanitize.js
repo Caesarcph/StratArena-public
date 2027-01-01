@@ -116,7 +116,62 @@ const qaBindArenaReplay = (() => {
   };
 })();
 
+// The developer guide uses the site's manual-only tracker. No embed, query,
+// copied HTML, contact details, source website or link parameters are measured.
+const QA_DEV_EVENTS = Object.freeze(["dev_sample_csv", "dev_sample_json", "dev_widget_copy",
+  "dev_license_inquiry", "dev_widget_inquiry"]);
+
+function qaDeveloperContext() {
+  const path = location.pathname;
+  if (window.self !== window.top || !["/developers/", "/zh/developers/"].includes(path) ||
+      !["", "#partners", "#mcp"].includes(location.hash) ||
+      location.href !== "https://quantarenas.com" + path + location.hash ||
+      document.querySelector('link[rel="canonical"]')?.href !== location.origin + path ||
+      !document.querySelector('meta[name="qa-analytics-surface"][content="static"]') ||
+      !document.querySelector(".dev-catalog[data-private-local] #partners")) return null;
+  return { page: "developers", lang: path === "/developers/" ? "en" : "zh" };
+}
+
+function qaBindDeveloperAnalytics() {
+  if (!qaDeveloperContext()) return;
+  const panel = document.querySelector(".dev-catalog[data-private-local] #partners");
+  const sent = new Set();
+  let copyButton;
+  function record(control) {
+    const action = control?.dataset.qaDev;
+    const name = "dev_" + action;
+    if (!QA_DEV_EVENTS.includes(name) || sent.has(name) || document.hidden || !qaDeveloperContext() ||
+        !panel.contains(control) || control.closest("[hidden], [data-analytics-private], [data-watch-id], [data-saved-portfolio-id]") ||
+        control.closest("[data-private-local]") !== panel.closest(".dev-catalog")) return;
+    if (action === "widget_copy") {
+      if (!control.matches("button#copy-widget")) return;
+    } else if (!control.matches("a[href]")) {
+      return;
+    } else if (action === "sample_csv" || action === "sample_json") {
+      const format = action === "sample_csv" ? "csv" : "json";
+      if (control.href !== location.origin + "/developers/v1/consensus-sample." + format) return;
+    } else if (!control.href.startsWith("mailto:chenpeihao1997@gmail.com?")) return;
+    if (qaTrackAnalyticsEvent(name)) sent.add(name);
+  }
+  panel.addEventListener("click", event => {
+    if (!event.isTrusted) return;
+    const button = event.target.closest?.('button#copy-widget[data-qa-dev="widget_copy"]');
+    if (button) copyButton = button;
+    else record(event.target.closest?.("a[data-qa-dev]"));
+  }, true);
+  // Sent by the guide only after the clipboard promise resolves.
+  panel.addEventListener("qa-widget-copied", event => {
+    if (event.target !== copyButton) return;
+    copyButton = null;
+    record(event.target);
+  });
+}
+
 function qaAnalyticsEvent(name, props) {
+  if (QA_DEV_EVENTS.includes(name)) {
+    const context = qaDeveloperContext();
+    return context && !document.hidden ? { name, props: context } : null;
+  }
   if (QA_REPLAY_STEPS.includes(name)) {
     const context = qaReplayContext();
     return context ? {name, props:context} : null;
@@ -208,7 +263,14 @@ function qaSanitizeAnalyticsPayload(type, payload) {
     const tag = document.querySelector('script[data-before-send="qaAnalyticsBeforeSend"][data-website-id]');
     const website = tag && tag.getAttribute("data-website-id");
     if (!website || !/^[a-f0-9-]{36}$/i.test(website)) return false;
-    const context = qaAnalyticsContext(payload.url || location.href);
+    let context;
+    if (/^\/(?:zh\/)?developers\//.test(location.pathname)) {
+      const dev = qaDeveloperContext();
+      if (!dev || (payload.name !== undefined && !QA_DEV_EVENTS.includes(payload.name))) return false;
+      context = { ...dev, url: "/?page=developers&lang=" + dev.lang };
+    } else {
+      context = qaAnalyticsContext(payload.url || location.href);
+    }
     const clean = { website, hostname: location.hostname, url: context.url,
       title: `Quant Arena | ${context.page}`, language: context.lang, referrer: "" };
     if (payload.name !== undefined) {
@@ -679,6 +741,7 @@ function qaBindStudyJourney() {
 function qaBindPublicAnalytics() {
   if (document.__qaPublicAnalyticsBound) return;
   document.__qaPublicAnalyticsBound = true;
+  qaBindDeveloperAnalytics();
   qaBindStudyJourney();
   document.addEventListener("click", event => {
     const target = event.target.closest && event.target.closest("a");
