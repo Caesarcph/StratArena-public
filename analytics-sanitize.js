@@ -120,12 +120,12 @@ const qaBindArenaReplay = (() => {
 // copied HTML, contact details, source website or link parameters are measured.
 const QA_DEV_EVENTS = Object.freeze(["dev_sample_csv", "dev_sample_json", "dev_widget_copy",
   "dev_license_inquiry", "dev_widget_inquiry", "dev_scores_csv", "dev_scores_json", "dev_scores_inquiry",
-  "dev_ea_csv", "dev_ea_json", "dev_ea_inquiry"]);
+  "dev_ea_csv", "dev_ea_json", "dev_ea_inquiry", "dev_draft_email", "dev_draft_copy"]);
 
 function qaDeveloperContext() {
   const path = location.pathname;
   if (window.self !== window.top || !["/developers/", "/zh/developers/"].includes(path) ||
-      !["", "#partners", "#mcp", "#scores", "#ea", "#ea-EURUSD", "#ea-GBPUSD", "#ea-USDJPY", "#ea-XAUUSD", "#votes"].includes(location.hash) ||
+      !["", "#partners", "#mcp", "#scores", "#ea", "#ea-EURUSD", "#ea-GBPUSD", "#ea-USDJPY", "#ea-XAUUSD", "#votes", "#licensing"].includes(location.hash) ||
       location.href !== "https://quantarenas.com" + path + location.hash ||
       document.querySelector('link[rel="canonical"]')?.href !== location.origin + path ||
       !document.querySelector('meta[name="qa-analytics-surface"][content="static"]') ||
@@ -144,29 +144,33 @@ function qaBindDeveloperAnalytics() {
     if (!QA_DEV_EVENTS.includes(name) || sent.has(name) || document.hidden || !qaDeveloperContext() ||
         !panel.contains(control) || control.closest("[hidden], [data-analytics-private], [data-watch-id], [data-saved-portfolio-id]") ||
         control.closest("[data-private-local]") !== panel.closest(".dev-catalog")) return;
-    if (action === "widget_copy") {
-      if (!control.matches("button#copy-widget")) return;
+    if (action === "widget_copy" || action === "draft_copy") {
+      if (!control.matches(action === "widget_copy" ? "button#copy-widget" : "button#request-copy")) return;
     } else if (!control.matches("a[href]")) {
       return;
     } else if (/^(sample|scores|ea)_(csv|json)$/.test(action)) {
       const [kind, format] = action.split("_");
       const dataset = kind === "sample" ? "consensus" : kind;
       if (control.href !== location.origin + "/developers/v1/" + dataset + "-sample." + format) return;
-    } else if (!control.href.startsWith("mailto:chenpeihao1997@gmail.com?")) return;
+    } else if (action === "draft_email") {
+      if (control.id !== "request-open" || !control.href.startsWith("mailto:chenpeihao1997@gmail.com?")) return;
+    } else if (control.getAttribute("href") !== "#licensing" && !control.href.startsWith("mailto:chenpeihao1997@gmail.com?")) return;
     if (qaTrackAnalyticsEvent(name)) sent.add(name);
   }
   panel.addEventListener("click", event => {
     if (!event.isTrusted) return;
-    const button = event.target.closest?.('button#copy-widget[data-qa-dev="widget_copy"]');
+    const button = event.target.closest?.('button#copy-widget[data-qa-dev="widget_copy"],button#request-copy[data-qa-dev="draft_copy"]');
     if (button) copyButton = button;
     else record(event.target.closest?.("a[data-qa-dev]"));
   }, true);
   // Sent by the guide only after the clipboard promise resolves.
-  panel.addEventListener("qa-widget-copied", event => {
-    if (event.target !== copyButton) return;
-    copyButton = null;
-    record(event.target);
-  });
+  for (const [name,id] of [["qa-widget-copied","copy-widget"], ["qa-draft-copied","request-copy"]]) {
+    panel.addEventListener(name, event => {
+      if (event.target !== copyButton || event.target.id !== id) return;
+      copyButton = null;
+      record(event.target);
+    });
+  }
 }
 
 function qaAnalyticsEvent(name, props) {
