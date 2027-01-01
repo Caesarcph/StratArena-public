@@ -125,7 +125,7 @@ const QA_DEV_EVENTS = Object.freeze(["dev_sample_csv", "dev_sample_json", "dev_w
 function qaDeveloperContext() {
   const path = location.pathname;
   if (window.self !== window.top || !["/developers/", "/zh/developers/"].includes(path) ||
-      !["", "#partners", "#mcp", "#scores", "#ea", "#ea-EURUSD", "#ea-GBPUSD", "#ea-USDJPY", "#ea-XAUUSD"].includes(location.hash) ||
+      !["", "#partners", "#mcp", "#scores", "#ea", "#ea-EURUSD", "#ea-GBPUSD", "#ea-USDJPY", "#ea-XAUUSD", "#votes"].includes(location.hash) ||
       location.href !== "https://quantarenas.com" + path + location.hash ||
       document.querySelector('link[rel="canonical"]')?.href !== location.origin + path ||
       !document.querySelector('meta[name="qa-analytics-surface"][content="static"]') ||

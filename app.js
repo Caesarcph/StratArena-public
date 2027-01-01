@@ -1170,6 +1170,7 @@ function renderArena(route) {
           <h1 class="page-title">${t("arena.title")}</h1>
           <p>${t("arena.desc")}</p>
           <a class="button ghost arena-cost-link" href="/${getLang() === "zh" ? "zh/" : ""}costs/">${t("arena.costs_link")}</a>
+          <a class="button ghost" href="/${getLang() === "zh" ? "zh/" : ""}developers/#scores">${getLang() === "zh" ? "近一年排名样本 · CSV / JSON" : "1-year rank samples · CSV / JSON"}</a>
         </div>
         <details class="score-note">
           <summary>${t("arena.score_note_title")}</summary>
