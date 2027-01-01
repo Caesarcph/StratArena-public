@@ -7,6 +7,23 @@
     market.addEventListener("change", showBoard);
     showBoard();
   }
+  const ea = document.getElementById("ea-market");
+  if (ea) {
+    const panels = Array.from(document.querySelectorAll("#ea .ea-snapshot"));
+    const show = () => panels.forEach((panel,index) => { panel.hidden = index !== ea.selectedIndex; });
+    const follow = () => {
+      const index = panels.findIndex(panel => "#" + panel.id === location.hash);
+      if (index >= 0) ea.selectedIndex = index;
+      show();
+      if (index >= 0) document.getElementById("ea").scrollIntoView();
+    };
+    ea.addEventListener("change", () => {
+      show();
+      if (location.hash.startsWith("#ea")) history.replaceState(null, "", "#" + panels[ea.selectedIndex].id);
+    });
+    window.addEventListener("hashchange", follow);
+    follow();
+  }
   const select = document.getElementById("widget-choice");
   const code = document.getElementById("widget-code");
   const button = document.getElementById("copy-widget");
